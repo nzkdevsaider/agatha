@@ -13,6 +13,9 @@ interface DialogProps {
   busy?: boolean;
 }
 
+const supportsClosedBy =
+  typeof HTMLDialogElement !== "undefined" && "closedBy" in HTMLDialogElement.prototype;
+
 export function Dialog({
   open,
   onClose,
@@ -40,6 +43,16 @@ export function Dialog({
       onClose={onClose}
       onCancel={(event) => {
         if (busy) event.preventDefault();
+      }}
+      onClick={(event) => {
+        if (busy || supportsClosedBy || event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const insideContent =
+          rect.top <= event.clientY &&
+          event.clientY <= rect.bottom &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.right;
+        if (!insideContent) event.currentTarget.close();
       }}
       {...({ closedby: busy ? "none" : "any" } as Record<string, string>)}
       className={cn(
