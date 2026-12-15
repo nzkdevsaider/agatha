@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
 import { ZodError } from "zod";
+import { toAiPayload } from "../core/ai-payload";
 import {
   type CivilDate,
   type PayCycleId,
@@ -41,10 +42,7 @@ import { CatalogService } from "../services/catalog-service";
 import { ImportService } from "../services/import-service";
 import type { LedgerService } from "../services/ledger-service";
 import type { ProposalService } from "../services/proposal-service";
-import {
-  type QueryProjectionService,
-  enforcePayloadBudget,
-} from "../services/query-projection-service";
+import type { QueryProjectionService } from "../services/query-projection-service";
 import { type AutoBackupScheduler, createAtomicBackup } from "../storage/backup";
 import type { ReceiptStore } from "../storage/receipts";
 import { createAuthGuard } from "./auth-guard";
@@ -95,6 +93,8 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const aiChat =
     deps.aiChatService ??
     new AiChatService(deps.queryService, deps.proposalService, { redactPii }, fetch, auditService);
+  const forAi = <T>(data: T) =>
+    toAiPayload(data, { redactPii: aiChat.getPublicConfig().redactPii });
   const catalog =
     deps.catalogService ?? new CatalogService(deps.handle, deps.ledgerService, auditService);
   const importer =
@@ -408,8 +408,8 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const today = c.req.query("today")
       ? (CivilDateSchema.parse(c.req.query("today")) as CivilDate)
       : undefined;
-    const data = deps.queryService.getCycleSummary({ payCycleId, today, redactPii, forAi: true });
-    return c.json(enforcePayloadBudget(data));
+    const data = deps.queryService.getCycleSummary({ payCycleId, today, forAi: true });
+    return c.json(forAi(data));
   });
 
   app.get("/api/ai/read/projection", (c) => {
@@ -418,18 +418,18 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       cyclesCount: cycles,
       startCycleId: startCycleId as PayCycleId | undefined,
     });
-    return c.json(enforcePayloadBudget(data));
+    return c.json(forAi(data));
   });
 
   app.get("/api/ai/read/leaks", (c) => {
     const data = deps.queryService.getLeakReport();
-    return c.json(enforcePayloadBudget(data));
+    return c.json(forAi(data));
   });
 
   app.get("/api/ai/read/transactions", (c) => {
     const filter = AiTransactionsQuerySchema.parse(nonEmptyQuery(c.req.query()));
     const data = deps.queryService.queryTransactions(filter);
-    return c.json(enforcePayloadBudget(data));
+    return c.json(forAi(data));
   });
 
   app.get("/api/audit", (c) => {

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { toAiPayload } from "../core/ai-payload";
 import { type CivilDate, type PayCycleId, formatCivilDate } from "../core/calendar";
 import { cents, formatUsd } from "../core/money";
 import {
@@ -9,7 +10,7 @@ import {
 } from "../core/schemas";
 import type { AuditService } from "./audit-service";
 import type { ProposalService } from "./proposal-service";
-import { type QueryProjectionService, enforcePayloadBudget } from "./query-projection-service";
+import type { QueryProjectionService } from "./query-projection-service";
 
 export interface AiRuntimeConfig {
   baseUrl: string;
@@ -178,6 +179,10 @@ export class AiChatService {
       apiKey: initialConfig?.apiKey ?? process.env.AGATHA_AI_API_KEY ?? "",
       redactPii: initialConfig?.redactPii ?? process.env.AGATHA_AI_REDACT_PII !== "false",
     };
+  }
+
+  private forAi<T>(data: T) {
+    return toAiPayload(data, { redactPii: this.config.redactPii });
   }
 
   getPublicConfig(): AiPublicConfig {
@@ -469,20 +474,20 @@ export class AiChatService {
           accounts: Object.fromEntries(data.accounts.map((a) => [a.id, usd(a.balanceCents)])),
         },
       };
-      return JSON.stringify(enforcePayloadBudget(enriched));
+      return JSON.stringify(this.forAi(enriched));
     }
     if (name === "get_projection") {
       const data = this.queryService.getProjection({
         cyclesCount: typeof args.cyclesCount === "number" ? args.cyclesCount : 6,
       });
-      return JSON.stringify(enforcePayloadBudget(data));
+      return JSON.stringify(this.forAi(data));
     }
     if (name === "get_leak_report") {
-      return JSON.stringify(enforcePayloadBudget(this.queryService.getLeakReport()));
+      return JSON.stringify(this.forAi(this.queryService.getLeakReport()));
     }
     if (name === "query_transactions") {
       const filter = QueryTransactionsFilterSchema.parse(args);
-      return JSON.stringify(enforcePayloadBudget(this.queryService.queryTransactions(filter)));
+      return JSON.stringify(this.forAi(this.queryService.queryTransactions(filter)));
     }
     if (name === "propose_mutation") {
       const summary =

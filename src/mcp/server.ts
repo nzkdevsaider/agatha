@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { toAiPayload } from "../core/ai-payload";
 import type { CivilDate, PayCycleId } from "../core/calendar";
 import {
   CivilDateSchema,
@@ -12,7 +13,7 @@ import { openAgathaDb } from "../db/client";
 import { seedAgathaDb } from "../db/seed";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
-import { QueryProjectionService, enforcePayloadBudget } from "../services/query-projection-service";
+import { QueryProjectionService } from "../services/query-projection-service";
 
 export function createAgathaMcpServer(deps: {
   queryService: QueryProjectionService;
@@ -40,10 +41,10 @@ export function createAgathaMcpServer(deps: {
       const data = deps.queryService.getCycleSummary({
         payCycleId: payCycleId as PayCycleId | undefined,
         today: today as CivilDate | undefined,
-        redactPii,
+        forAi: true,
       });
       return {
-        content: [{ type: "text", text: JSON.stringify(enforcePayloadBudget(data)) }],
+        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
       };
     },
   );
@@ -63,7 +64,7 @@ export function createAgathaMcpServer(deps: {
         cyclesCount,
       });
       return {
-        content: [{ type: "text", text: JSON.stringify(enforcePayloadBudget(data)) }],
+        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
       };
     },
   );
@@ -83,7 +84,7 @@ export function createAgathaMcpServer(deps: {
         today: today as CivilDate | undefined,
       });
       return {
-        content: [{ type: "text", text: JSON.stringify(enforcePayloadBudget(data)) }],
+        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
       };
     },
   );
@@ -98,7 +99,7 @@ export function createAgathaMcpServer(deps: {
       const filter = QueryTransactionsFilterSchema.parse(args);
       const data = deps.queryService.queryTransactions(filter);
       return {
-        content: [{ type: "text", text: JSON.stringify(enforcePayloadBudget(data)) }],
+        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
       };
     },
   );
@@ -114,7 +115,7 @@ export function createAgathaMcpServer(deps: {
       const parsed = CreateProposalRequestSchema.parse(args);
       const result = deps.proposalService.createProposal({ ...parsed, source: "ai" });
       return {
-        content: [{ type: "text", text: JSON.stringify(result) }],
+        content: [{ type: "text", text: JSON.stringify(toAiPayload(result, { redactPii })) }],
       };
     },
   );

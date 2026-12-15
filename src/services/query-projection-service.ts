@@ -38,21 +38,6 @@ import {
 } from "../db/schema";
 import type { LedgerService } from "./ledger-service";
 
-const MAX_AI_PAYLOAD_CHARS = 14_000;
-
-export function enforcePayloadBudget<T>(payload: T): {
-  data: T;
-  truncated: boolean;
-  estimatedTokens: number;
-} {
-  const json = JSON.stringify(payload);
-  const estimatedTokens = Math.ceil(json.length / 4);
-  if (json.length <= MAX_AI_PAYLOAD_CHARS) {
-    return { data: payload, truncated: false, estimatedTokens };
-  }
-  return { data: payload, truncated: true, estimatedTokens };
-}
-
 export interface EnrichedObligation extends MaterializedObligation {
   id: string;
   transactionId: string | null;
