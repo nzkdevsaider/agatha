@@ -1,16 +1,9 @@
-import {
-  IconBrandTabler,
-  IconChecklist,
-  IconScale,
-  IconTable,
-  IconWorld,
-} from "@tabler/icons-react";
-import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { BookOpen, LayoutDashboard, ListChecks, SlidersHorizontal, Sparkles } from "lucide-react";
+import { type ComponentType, useCallback, useEffect, useState } from "react";
 import { AiChatDrawer } from "./components/AiChatDrawer";
 import { NotificationBell } from "./components/NotificationBell";
-import { Sidebar, SidebarBody, SidebarLink } from "./components/ui/sidebar";
 import { type Locale, useI18n } from "./i18n";
+import type { TranslationKey } from "./i18n/en";
 import { type DashboardView, api } from "./lib/api";
 import { cn } from "./lib/utils";
 import { CycleObligations } from "./pages/CycleObligations";
@@ -18,21 +11,68 @@ import { MissionControl } from "./pages/MissionControl";
 import { RulesPage } from "./pages/RulesPage";
 import { TabularLedger } from "./pages/TabularLedger";
 
-type TabId = "mission" | "obligations" | "ledger" | "rules";
+const ROUTES = [
+  { id: "mission", label: "nav.mission", icon: LayoutDashboard },
+  { id: "obligations", label: "nav.obligations", icon: ListChecks },
+  { id: "ledger", label: "nav.ledger", icon: BookOpen },
+  { id: "rules", label: "nav.rules", icon: SlidersHorizontal },
+] as const satisfies ReadonlyArray<{
+  id: string;
+  label: TranslationKey;
+  icon: ComponentType<{ className?: string }>;
+}>;
+
+type RouteId = (typeof ROUTES)[number]["id"];
+
+function routeFromHash(hash: string): RouteId {
+  const id = hash.replace(/^#\/?/, "");
+  return ROUTES.find((route) => route.id === id)?.id ?? "mission";
+}
+
+function useHashRoute(): RouteId {
+  const [route, setRoute] = useState(() => routeFromHash(window.location.hash));
+  useEffect(() => {
+    const onHashChange = () => setRoute(routeFromHash(window.location.hash));
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+  return route;
+}
+
+function LanguageSwitch() {
+  const { locale, setLocale, t } = useI18n();
+  return (
+    <fieldset className="flex gap-1 rounded-lg border border-line p-1 text-xs">
+      <legend className="sr-only">{t("actions.languageAria")}</legend>
+      {(["en", "es"] as const satisfies readonly Locale[]).map((code) => (
+        <button
+          key={code}
+          type="button"
+          aria-pressed={locale === code}
+          onClick={() => setLocale(code)}
+          className={cn(
+            "flex-1 rounded-md px-2 py-1 font-medium uppercase",
+            locale === code ? "bg-elevated text-fg" : "text-muted hover:text-fg",
+          )}
+        >
+          {code}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
 
 export function App() {
-  const { locale, setLocale, t } = useI18n();
-  const reducedMotion = useReducedMotion();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [tab, setTab] = useState<TabId>("mission");
+  const { t, tc, range } = useI18n();
+  const route = useHashRoute();
   const [dashboard, setDashboard] = useState<DashboardView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     try {
       setError(null);
-      const data = await api.getDashboard();
-      setDashboard(data);
+      setDashboard(await api.getDashboard());
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errors.loadDashboard"));
     }
@@ -42,193 +82,113 @@ export function App() {
     void loadDashboard();
   }, [loadDashboard]);
 
-  const links: Array<{
-    id: TabId;
-    label: string;
-    description: string;
-    href: string;
-    icon: React.ReactNode;
-  }> = [
-    {
-      id: "mission",
-      label: t("nav.mission"),
-      description: t("nav.missionDesc"),
-      href: "#mission",
-      icon: (
-        <IconBrandTabler
-          className={cn(
-            "h-5 w-5 shrink-0",
-            tab === "mission" ? "text-sky-400" : "text-neutral-700 dark:text-neutral-200",
-          )}
-        />
-      ),
-    },
-    {
-      id: "obligations",
-      label: t("nav.obligations"),
-      description: t("nav.obligationsDesc"),
-      href: "#obligations",
-      icon: (
-        <IconChecklist
-          className={cn(
-            "h-5 w-5 shrink-0",
-            tab === "obligations" ? "text-sky-400" : "text-neutral-700 dark:text-neutral-200",
-          )}
-        />
-      ),
-    },
-    {
-      id: "ledger",
-      label: t("nav.ledger"),
-      description: t("nav.ledgerDesc"),
-      href: "#ledger",
-      icon: (
-        <IconTable
-          className={cn(
-            "h-5 w-5 shrink-0",
-            tab === "ledger" ? "text-sky-400" : "text-neutral-700 dark:text-neutral-200",
-          )}
-        />
-      ),
-    },
-    {
-      id: "rules",
-      label: t("nav.rules"),
-      description: t("nav.rulesDesc"),
-      href: "#rules",
-      icon: (
-        <IconScale
-          className={cn(
-            "h-5 w-5 shrink-0",
-            tab === "rules" ? "text-sky-400" : "text-neutral-700 dark:text-neutral-200",
-          )}
-        />
-      ),
-    },
-  ];
+  const navLink = (routeDef: (typeof ROUTES)[number], variant: "side" | "tab") => {
+    const Icon = routeDef.icon;
+    const current = route === routeDef.id;
+    return (
+      <a
+        key={routeDef.id}
+        href={`#/${routeDef.id}`}
+        aria-current={current ? "page" : undefined}
+        className={cn(
+          variant === "side"
+            ? "flex items-center gap-3 rounded-lg px-3 py-2 text-sm"
+            : "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs",
+          current ? "bg-elevated font-medium text-fg" : "text-muted hover:text-fg",
+        )}
+      >
+        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{t(routeDef.label)}</span>
+      </a>
+    );
+  };
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] md:flex-row">
-      <Sidebar open={sidebarOpen} setOpen={setSidebarOpen} animate={!reducedMotion}>
-        <SidebarBody className="justify-between gap-10 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] md:sticky md:top-0 md:h-screen dark:bg-[var(--bg-surface)]">
-          <div className="flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
+    <div className="min-h-dvh bg-canvas text-fg md:flex">
+      <aside className="hidden w-56 shrink-0 flex-col justify-between border-r border-line bg-surface p-3 md:sticky md:top-0 md:flex md:h-dvh">
+        <div>
+          <a href="#/mission" className="mb-6 flex items-center gap-2 px-3 py-2 font-semibold">
+            {t("header.title")}
+          </a>
+          <nav aria-label={t("nav.ariaLabel")} className="flex flex-col gap-1">
+            {ROUTES.map((routeDef) => navLink(routeDef, "side"))}
+          </nav>
+        </div>
+        <LanguageSwitch />
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-canvas/85 px-4 py-3 backdrop-blur md:px-6">
+          <p className="min-w-0 truncate text-sm text-muted">
+            {dashboard ? (
+              <>
+                <span className="font-medium text-fg">
+                  {range(dashboard.window.startDate, dashboard.window.endDate)}
+                </span>{" "}
+                <span className="tabular-nums">
+                  {tc("cycle.daysLeft", dashboard.summary.remainingDays)}
+                </span>
+              </>
+            ) : (
+              t("header.loading")
+            )}
+          </p>
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => setTab("mission")}
-              className="relative z-20 flex items-center space-x-2 py-1 text-left text-sm font-normal"
+              onClick={() => setAssistantOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-elevated hover:text-fg"
             >
-              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-tl-lg rounded-tr-sm rounded-br-lg rounded-bl-sm bg-sky-500 text-xs font-bold text-slate-950">
-                A
-              </div>
-              {(sidebarOpen || reducedMotion) && (
-                <motion.span
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="whitespace-pre font-semibold text-[var(--text-primary)]"
-                >
-                  {t("header.title")}
-                </motion.span>
-              )}
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{t("ai.fabLabel")}</span>
+              <span className="sr-only sm:hidden">{t("ai.fabLabel")}</span>
             </button>
-
-            <nav aria-label={t("nav.ariaLabel")} className="mt-8 flex flex-col gap-2">
-              {links.map((link) => (
-                <SidebarLink
-                  key={link.id}
-                  link={link}
-                  title={`${link.label} — ${link.description}`}
-                  aria-current={tab === link.id ? "page" : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setTab(link.id);
-                    setSidebarOpen(false);
-                  }}
-                  className={cn(
-                    "rounded-lg px-1.5",
-                    tab === link.id && "bg-sky-500/15 font-semibold text-sky-300",
-                  )}
-                />
-              ))}
-            </nav>
-          </div>
-
-          <fieldset
-            aria-label={t("actions.languageAria")}
-            className="flex items-center justify-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 text-xs"
-          >
-            {(sidebarOpen || reducedMotion) && (
-              <IconWorld className="mx-1 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+            {dashboard && (
+              <NotificationBell
+                badgeCount={dashboard.pendingTentativeCount}
+                today={dashboard.today}
+                onMutated={loadDashboard}
+              />
             )}
-            <div
-              className={cn("flex gap-0.5", sidebarOpen || reducedMotion ? "flex-1" : "flex-col")}
-            >
-              {(["en", "es"] as const satisfies readonly Locale[]).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  aria-pressed={locale === code}
-                  onClick={() => setLocale(code)}
-                  className={cn(
-                    "flex-1 rounded-md px-1.5 py-1 font-medium uppercase transition-colors",
-                    locale === code
-                      ? "bg-sky-500 text-slate-950"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
-                  )}
-                >
-                  {code}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        </SidebarBody>
-      </Sidebar>
+          </div>
+        </header>
 
-      <div className="min-w-0 flex-1 pb-24">
-        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/40 px-6 py-3">
-          <p className="text-xs text-[var(--text-muted)]">
-            {dashboard
-              ? t("header.cycleMeta", {
-                  cycleId: dashboard.payCycleId,
-                  startDate: dashboard.window.startDate,
-                  endDate: dashboard.window.endDate,
-                  revision: dashboard.ledgerRevision,
-                })
-              : t("header.loading")}
-          </p>
-          {dashboard && (
-            <NotificationBell
-              badgeCount={dashboard.pendingTentativeCount}
-              today={dashboard.today}
-              onMutated={loadDashboard}
-            />
-          )}
-        </div>
-
-        <main className="mx-auto max-w-6xl px-6 py-6">
+        <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-6">
           {error && (
-            <p
-              role="alert"
-              className="mb-4 rounded-lg bg-rose-500/15 px-3 py-2 text-sm text-rose-300"
-            >
+            <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
               {error}
             </p>
           )}
           {dashboard && (
             <>
-              {tab === "mission" && <MissionControl dashboard={dashboard} />}
-              {tab === "obligations" && (
+              {route === "mission" && <MissionControl dashboard={dashboard} />}
+              {route === "obligations" && (
                 <CycleObligations dashboard={dashboard} onMutated={loadDashboard} />
               )}
-              {tab === "ledger" && (
+              {route === "ledger" && (
                 <TabularLedger dashboard={dashboard} onMutated={loadDashboard} />
               )}
-              {tab === "rules" && <RulesPage onMutated={loadDashboard} />}
+              {route === "rules" && <RulesPage onMutated={loadDashboard} />}
             </>
           )}
+          <div className="mt-10 md:hidden">
+            <LanguageSwitch />
+          </div>
         </main>
       </div>
 
-      <AiChatDrawer onMutated={loadDashboard} />
+      <nav
+        aria-label={t("nav.ariaLabel")}
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      >
+        {ROUTES.map((routeDef) => navLink(routeDef, "tab"))}
+      </nav>
+
+      <AiChatDrawer
+        open={assistantOpen}
+        onClose={() => setAssistantOpen(false)}
+        onMutated={loadDashboard}
+      />
     </div>
   );
 }

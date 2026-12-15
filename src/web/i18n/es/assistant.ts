@@ -1,0 +1,47 @@
+import type { assistant as source } from "../en/assistant";
+
+export const assistant: Record<keyof typeof source, string> = {
+  "ofx.openBtn": "Importar OFX",
+  "ofx.title": "Importar Estado de Cuenta (.OFX)",
+  "ofx.subtitle":
+    "Suba un archivo .OFX del banco para previsualizar movimientos, detectar duplicados por FITID o monto/fecha y elegir la acción por fila.",
+  "ofx.accountLabel": "Cuenta Destino",
+  "ofx.fileLabel": "Seleccionar archivo .OFX",
+  "ofx.bankMeta": "Banco: {bank} • Cuenta: {account} • Saldo del extracto: {balance}",
+  "ofx.status.new": "Nuevo",
+  "ofx.status.exact_fitid": "Ya Importado (FITID)",
+  "ofx.status.potential_duplicate": "Posible Duplicado",
+  "ofx.decision.import": "Importar",
+  "ofx.decision.skip": "Omitir",
+  "ofx.decision.replace": "Reemplazar existente",
+  "ofx.decision.keep_distinct": "Confirmar como distinto",
+  "ofx.matchedHint": "Coincide con: {desc} ({date})",
+  "ofx.commitBtn": "Importar Movimientos Seleccionados",
+  "ofx.resultNotice":
+    "Importación OFX completada: {imported} importados, {replaced} reemplazados, {skipped} omitidos.",
+  "ai.fabLabel": "Agente IA",
+  "ai.drawerTitle": "Asistente IA de Agatha",
+  "ai.tabChat": "Chat",
+  "ai.tabConnection": "Conexión",
+  "ai.emptyPrompt":
+    "Pregunte por su efectivo libre, fugas o próximas quincenas, o solicite preparar un movimiento para su aprobación.",
+  "ai.starter1": "¿Cuánto efectivo libre me queda en esta quincena?",
+  "ai.starter2": "¿Qué fugas o comprobantes faltantes tengo?",
+  "ai.starter3": "Propón un gasto discrecional de comida de $6.50 hoy",
+  "ai.inputPlaceholder": "Escriba una consulta o solicite una acción...",
+  "ai.sendBtn": "Enviar",
+  "ai.sending": "Consultando...",
+  "ai.toolsUsed": "Herramientas: {tools}",
+  "ai.proposalsStaged":
+    "{count} movimiento(s) tentativo(s) creado(s) — revíselos en la campana de notificaciones.",
+  "ai.baseUrlLabel": "URL Base OpenAI-Compatible",
+  "ai.modelLabel": "Modelo",
+  "ai.apiKeyLabel": "API Key (opcional para Ollama local)",
+  "ai.redactPiiLabel": "Ocultar PII (banco, últimos 4) antes de enviar a la IA",
+  "ai.saveConfigBtn": "Guardar Conexión",
+  "ai.testConnectionBtn": "Probar Conexión",
+  "ai.presetOllama": "Ollama Local",
+  "ai.presetGemini": "Gemini OpenAI-Compat",
+  "ai.connected": "Conectado ({count} modelos detectados)",
+  "ai.disconnected": "Error de conexión: {error}",
+};

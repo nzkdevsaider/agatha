@@ -1,6 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { SpotlightCard } from "../components/ui/spotlight-card";
+import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import { type CarryoverRuleView, api } from "../lib/api";
 import { formatMoney } from "../lib/utils";
@@ -81,7 +81,7 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
   }
 
   return (
-    <SpotlightCard>
+    <Card>
       <h2 className="text-base font-semibold">{t("rules.title")}</h2>
       <p className="mt-1 text-xs text-[var(--text-muted)]">{t("rules.subtitle")}</p>
 
@@ -228,6 +228,6 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
           ))
         )}
       </div>
-    </SpotlightCard>
+    </Card>
   );
 }

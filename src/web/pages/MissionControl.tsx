@@ -1,7 +1,7 @@
 import { AlertTriangle, Calendar, Info, ShieldAlert, TrendingDown, Wallet } from "lucide-react";
 import { useState } from "react";
 import { BentoGrid } from "../components/ui/bento-grid";
-import { SpotlightCard } from "../components/ui/spotlight-card";
+import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import type { DashboardView } from "../lib/api";
@@ -79,7 +79,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
       )}
 
       {carryover && (
-        <SpotlightCard accent="warning">
+        <Card>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-xs uppercase tracking-wider text-amber-300">
@@ -111,14 +111,11 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
               )}
             </div>
           </div>
-        </SpotlightCard>
+        </Card>
       )}
 
       <BentoGrid>
-        <SpotlightCard
-          className="overflow-visible"
-          accent={summary.freeCashCents < 0 ? "danger" : "positive"}
-        >
+        <Card className="overflow-visible">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               {t("mission.freeCashLabel")}
@@ -143,9 +140,9 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
               days: summary.remainingDays,
             })}
           </p>
-        </SpotlightCard>
+        </Card>
 
-        <SpotlightCard className="overflow-visible">
+        <Card className="overflow-visible">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               {t("mission.checkingLabel")}
@@ -165,9 +162,9 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
             {t("mission.unpaidBills", { amount: formatMoney(summary.unpaidCommittedCents) })}
           </p>
-        </SpotlightCard>
+        </Card>
 
-        <SpotlightCard className="overflow-visible" accent="positive">
+        <Card className="overflow-visible">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               {t("mission.savingsLabel")}
@@ -187,9 +184,9 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
             {t("mission.quarantinedReserve", { amount: formatMoney(summary.quarantinedCents) })}
           </p>
-        </SpotlightCard>
+        </Card>
 
-        <SpotlightCard className="overflow-visible" accent="danger">
+        <Card className="overflow-visible">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
               {t("mission.creditCardLabel")}
@@ -212,11 +209,11 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
               closeDate: creditCard?.cycle.currentStatementClose ?? "—",
             })}
           </p>
-        </SpotlightCard>
+        </Card>
       </BentoGrid>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SpotlightCard className="overflow-visible">
+        <Card className="overflow-visible">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <ShieldAlert className="h-4 w-4 text-amber-400" />
             {t("mission.leaksTitle", { count: leaks.length })}
@@ -255,9 +252,9 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
               })}
             </ul>
           )}
-        </SpotlightCard>
+        </Card>
 
-        <SpotlightCard className="overflow-visible">
+        <Card className="overflow-visible">
           <h2 className="text-sm font-semibold">{t("mission.forecastTitle")}</h2>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm tabular-nums">
@@ -288,7 +285,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
               </tbody>
             </table>
           </div>
-        </SpotlightCard>
+        </Card>
       </div>
     </div>
   );

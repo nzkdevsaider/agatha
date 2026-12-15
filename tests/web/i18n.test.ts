@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { en } from "../../src/web/i18n/en";
 import { es } from "../../src/web/i18n/es";
-import { resolveInitialLocale, translate } from "../../src/web/i18n/index";
+import { resolveInitialLocale, translate, translatePlural } from "../../src/web/i18n/index";
+import { formatCivilDate, formatCivilRange, formatMoney } from "../../src/web/lib/utils";
 
 function extractPlaceholders(value: string): string[] {
   const matches = value.match(/\{[a-zA-Z0-9_]+\}/g) ?? [];
@@ -42,5 +43,20 @@ describe("i18n dictionaries and helpers (EN / ES)", () => {
     expect(resolveInitialLocale(null, "en-US")).toBe("en");
     expect(resolveInitialLocale("invalid", "es-419")).toBe("es");
     expect(resolveInitialLocale(null, undefined)).toBe("en");
+  });
+
+  test("picks the plural form from Intl.PluralRules", () => {
+    expect(translatePlural("en", "cycle.daysLeft", 1)).toBe("1 day left");
+    expect(translatePlural("en", "cycle.daysLeft", 15)).toBe("15 days left");
+    expect(translatePlural("es", "cycle.daysLeft", 1)).toBe("Queda 1 día");
+    expect(translatePlural("es", "cycle.daysLeft", 1000000)).toBe("Quedan 1,000,000 días");
+  });
+
+  test("formats money and civil dates for each locale", () => {
+    expect(formatMoney(-12345670, "en")).toBe("-$123,456.70");
+    expect(formatMoney(53400, "es")).toBe("$534.00");
+    expect(formatCivilDate("2026-12-15", "en")).toBe("Dec 15");
+    expect(formatCivilDate("2026-12-15", "es")).toBe("15 dic");
+    expect(formatCivilRange("2026-12-15", "2026-12-29", "en")).toBe("Dec 15 – 29");
   });
 });

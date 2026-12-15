@@ -1,8 +1,28 @@
-import { type ReactNode, createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  type ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  LOCALE_TAGS,
+  type Locale,
+  formatCivilDate,
+  formatCivilRange,
+  formatMoney,
+  formatTimestamp,
+} from "../lib/utils";
 import { type TranslationKey, en } from "./en";
 import { es } from "./es";
 
-export type Locale = "en" | "es";
+export type { Locale };
+
+type PluralBase = {
+  [K in TranslationKey]: K extends `${infer Base}.one` ? Base : never;
+}[TranslationKey];
 
 export const LOCALE_STORAGE_KEY = "agatha.locale";
 
@@ -34,10 +54,28 @@ export function translate(
   return text;
 }
 
+export function translatePlural(
+  locale: Locale,
+  base: PluralBase,
+  count: number,
+  vars?: Record<string, string | number>,
+): string {
+  const form = new Intl.PluralRules(LOCALE_TAGS[locale]).select(count) === "one" ? "one" : "other";
+  return translate(locale, `${base}.${form}` as TranslationKey, {
+    ...vars,
+    count: new Intl.NumberFormat(LOCALE_TAGS[locale]).format(count),
+  });
+}
+
 interface I18nContextValue {
   locale: Locale;
   setLocale: (next: Locale) => void;
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
+  tc: (base: PluralBase, count: number, vars?: Record<string, string | number>) => string;
+  money: (amountCents: number) => string;
+  date: (civilDate: string, options?: Intl.DateTimeFormatOptions) => string;
+  range: (startDate: string, endDate: string) => string;
+  timestamp: (isoInstant: string) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
@@ -66,7 +104,21 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     document.title = translate(locale, "app.documentTitle");
   }, [locale]);
 
-  return <I18nContext.Provider value={{ locale, setLocale, t }}>{children}</I18nContext.Provider>;
+  const value = useMemo<I18nContextValue>(
+    () => ({
+      locale,
+      setLocale,
+      t,
+      tc: (base, count, vars) => translatePlural(locale, base, count, vars),
+      money: (amountCents) => formatMoney(amountCents, locale),
+      date: (civilDate, options) => formatCivilDate(civilDate, locale, options),
+      range: (startDate, endDate) => formatCivilRange(startDate, endDate, locale),
+      timestamp: (isoInstant) => formatTimestamp(isoInstant, locale),
+    }),
+    [locale, setLocale, t],
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
 
 export function useI18n(): I18nContextValue {

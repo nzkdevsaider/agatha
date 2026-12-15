@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, FileCheck, Plus, Upload } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { SpotlightCard } from "../components/ui/spotlight-card";
+import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import {
@@ -378,7 +378,7 @@ export function CycleObligations({
 
       {/* Zone 1: Pending Obligations from Previous Cycles */}
       {dashboard.pendingPreviousObligations.length > 0 && (
-        <SpotlightCard className="border-amber-500/40">
+        <Card className="border-amber-500/40">
           <div className="flex items-center gap-2 text-amber-300">
             <AlertTriangle className="h-4 w-4" />
             <h2 className="text-base font-semibold">
@@ -404,11 +404,11 @@ export function CycleObligations({
               </tbody>
             </table>
           </div>
-        </SpotlightCard>
+        </Card>
       )}
 
       {/* Zone 2: Current Cycle Obligations */}
-      <SpotlightCard>
+      <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold">
@@ -439,10 +439,10 @@ export function CycleObligations({
             <tbody className="tabular-nums">{renderObligationRows(dashboard.obligations)}</tbody>
           </table>
         </div>
-      </SpotlightCard>
+      </Card>
 
       {/* Zone 3: Create & Manage All Obligations + Extensible Types */}
-      <SpotlightCard>
+      <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold">{t("obligations.manageTitle")}</h2>
@@ -845,7 +845,7 @@ export function CycleObligations({
             </tbody>
           </table>
         </div>
-      </SpotlightCard>
+      </Card>
     </div>
   );
 }

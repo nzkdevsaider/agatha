@@ -1,7 +1,7 @@
 import { FileUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { OfxImportModal } from "../components/OfxImportModal";
-import { SpotlightCard } from "../components/ui/spotlight-card";
+import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import { type AuditEventView, type DashboardView, type TransactionRowView, api } from "../lib/api";
@@ -105,7 +105,7 @@ export function TabularLedger({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <SpotlightCard className="lg:col-span-2">
+        <Card className="lg:col-span-2">
           <h2 className="text-sm font-semibold">{t("ledger.recordTitle")}</h2>
           <form
             onSubmit={handleAddTransaction}
@@ -185,9 +185,9 @@ export function TabularLedger({
               {t("ledger.commitBtn")}
             </button>
           </form>
-        </SpotlightCard>
+        </Card>
 
-        <SpotlightCard>
+        <Card>
           <h2 className="text-sm font-semibold">{t("ledger.reconcileTitle")}</h2>
           <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
             {t("ledger.projectedDebt", {
@@ -212,14 +212,14 @@ export function TabularLedger({
               {t("ledger.reconcileBtn")}
             </button>
           </form>
-        </SpotlightCard>
+        </Card>
       </div>
 
       {message && (
         <p className="rounded-lg bg-sky-500/15 px-3 py-2 text-xs text-sky-200">{message}</p>
       )}
 
-      <SpotlightCard>
+      <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">
             {t("ledger.tableTitle", { count: rows.length })}
@@ -284,9 +284,9 @@ export function TabularLedger({
             </tbody>
           </table>
         </div>
-      </SpotlightCard>
+      </Card>
 
-      <SpotlightCard>
+      <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold">
@@ -361,7 +361,7 @@ export function TabularLedger({
             </table>
           )}
         </div>
-      </SpotlightCard>
+      </Card>
 
       {showOfxModal && (
         <OfxImportModal
