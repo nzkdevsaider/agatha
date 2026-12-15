@@ -453,10 +453,19 @@ export const api = {
     requestJson<{ deleted: boolean; id: string }>(`/api/rules/carryover/${id}`, {
       method: "DELETE",
     }),
-  getTransactions: (params?: { payCycleId?: string; type?: string }) => {
+  getTransactions: (params?: {
+    payCycleId?: string;
+    type?: string;
+    accountId?: string;
+    from?: string;
+    to?: string;
+    q?: string;
+    offset?: number;
+  }) => {
     const qs = new URLSearchParams();
-    if (params?.payCycleId) qs.set("payCycleId", params.payCycleId);
-    if (params?.type) qs.set("type", params.type);
+    for (const [key, value] of Object.entries(params ?? {})) {
+      if (value !== undefined && value !== "") qs.set(key, String(value));
+    }
     qs.set("limit", "50");
     return requestJson<{ total: number; items: TransactionRowView[] }>(
       `/api/transactions?${qs.toString()}`,
