@@ -1,12 +1,24 @@
 import { z } from "zod";
+import { parseCivilDate, parsePayCycleId } from "./calendar";
+
+const parses = (parse: (value: string) => unknown) => (value: string) => {
+  try {
+    parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export const CivilDateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected civil date YYYY-MM-DD");
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected civil date YYYY-MM-DD")
+  .refine(parses(parseCivilDate), "Date does not exist on the calendar");
 
 export const PayCycleIdSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-(Q15|Q30)$/, "Expected payCycleId YYYY-MM-Q15 or YYYY-MM-Q30");
+  .regex(/^\d{4}-\d{2}-(Q15|Q30)$/, "Expected payCycleId YYYY-MM-Q15 or YYYY-MM-Q30")
+  .refine(parses(parsePayCycleId), "Pay cycle month must be between 01 and 12");
 
 export const CentsSchema = z.number().int().safe();
 
@@ -74,16 +86,53 @@ export const ProposalPayloadSchema = z.discriminatedUnion("action", [
 
 export type ProposalPayload = z.infer<typeof ProposalPayloadSchema>;
 
-export const CreateProposalInputSchema = z.object({
+export const ProposalSourceSchema = z.enum(["ai", "mobile_capture"]);
+
+export type ProposalSource = z.infer<typeof ProposalSourceSchema>;
+
+export const CreateProposalRequestSchema = z.object({
   idempotencyKey: z.string().min(4).max(128),
-  source: z.enum(["ai", "mobile_capture"]),
   modelId: z.string().max(80).optional(),
   summary: z.string().min(1).max(240),
   payload: ProposalPayloadSchema,
   baseLedgerRevision: z.number().int().nonnegative().optional(),
 });
 
+export type CreateProposalRequest = z.infer<typeof CreateProposalRequestSchema>;
+
+export const CreateProposalInputSchema = CreateProposalRequestSchema.extend({
+  source: ProposalSourceSchema,
+});
+
 export type CreateProposalInput = z.infer<typeof CreateProposalInputSchema>;
+
+export const ApproveProposalBodySchema = z.object({
+  expectedRevision: z.number().int().nonnegative().optional(),
+});
+
+export const ProposalListQuerySchema = z.object({
+  status: z.enum(["pending", "approved", "rejected"]).optional().catch(undefined),
+  limit: z.coerce.number().int().min(1).max(50).optional().catch(20),
+});
+
+export const ProjectionQuerySchema = z.object({
+  startCycleId: PayCycleIdSchema.optional(),
+  cycles: z.coerce
+    .number()
+    .int()
+    .transform((value) => Math.min(Math.max(value, 1), 24))
+    .default(6),
+});
+
+export const AuditQuerySchema = z.object({
+  actor: z.string().min(1).optional(),
+  outcome: z.enum(["ok", "error"]).optional().catch(undefined),
+  action: z.string().min(1).optional(),
+  entityType: z.string().min(1).optional(),
+  traceId: z.string().min(1).optional(),
+  limit: z.coerce.number().int().default(50),
+  offset: z.coerce.number().int().default(0),
+});
 
 export const MobileCaptureInputSchema = z.object({
   idempotencyKey: z.string().min(4).max(128).optional(),
@@ -101,11 +150,20 @@ export const QueryTransactionsFilterSchema = z.object({
   payCycleId: PayCycleIdSchema.optional(),
   accountId: z.string().optional(),
   type: TransactionTypeSchema.optional(),
-  limit: z.number().int().min(1).max(50).default(25),
-  offset: z.number().int().nonnegative().default(0),
+  limit: z.coerce.number().int().min(1).max(50).default(25),
+  offset: z.coerce.number().int().nonnegative().default(0),
 });
 
 export type QueryTransactionsFilter = z.infer<typeof QueryTransactionsFilterSchema>;
+
+export const AiTransactionsQuerySchema = QueryTransactionsFilterSchema.extend({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .transform((value) => Math.min(value, 50))
+    .default(25),
+});
 
 export const CreateAccountInputSchema = z.object({
   name: z.string().min(1).max(80),

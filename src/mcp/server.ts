@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { CivilDate, PayCycleId } from "../core/calendar";
 import {
   CivilDateSchema,
-  CreateProposalInputSchema,
+  CreateProposalRequestSchema,
   PayCycleIdSchema,
   QueryTransactionsFilterSchema,
 } from "../core/schemas";
@@ -108,11 +108,11 @@ export function createAgathaMcpServer(deps: {
     {
       description:
         "Stages a Zod-validated ledger mutation proposal for human approval. Never mutates balances directly.",
-      inputSchema: CreateProposalInputSchema.shape,
+      inputSchema: CreateProposalRequestSchema.shape,
     },
     async (args) => {
-      const parsed = CreateProposalInputSchema.parse(args);
-      const result = deps.proposalService.createProposal(parsed);
+      const parsed = CreateProposalRequestSchema.parse(args);
+      const result = deps.proposalService.createProposal({ ...parsed, source: "ai" });
       return {
         content: [{ type: "text", text: JSON.stringify(result) }],
       };

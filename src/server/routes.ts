@@ -10,15 +10,18 @@ import {
   formatCivilDate,
   getPayCycleForDate,
 } from "../core/calendar";
-import { DomainError, type DomainErrorKind } from "../core/errors";
+import { DomainError, type DomainErrorKind, invalid } from "../core/errors";
 import { parseOfx } from "../core/ofx";
 import {
   AiChatRequestSchema,
   AiConfigUpdateSchema,
+  AiTransactionsQuerySchema,
+  ApproveProposalBodySchema,
+  AuditQuerySchema,
   CivilDateSchema,
   CreateAccountInputSchema,
   CreateObligationTypeInputSchema,
-  CreateProposalInputSchema,
+  CreateProposalRequestSchema,
   CreateRuleCarryoverInputSchema,
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
@@ -26,6 +29,8 @@ import {
   OfxCommitRequestSchema,
   PayCycleIdSchema,
   PayObligationInputSchema,
+  ProjectionQuerySchema,
+  ProposalListQuerySchema,
   QueryTransactionsFilterSchema,
   ReconcileCreditCardInputSchema,
   UpdateAccountInputSchema,
@@ -60,6 +65,18 @@ const HTTP_STATUS_BY_ERROR_KIND = {
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
 } as const satisfies Record<DomainErrorKind, number>;
+
+const nonEmptyQuery = (query: Record<string, string>) =>
+  Object.fromEntries(Object.entries(query).filter(([, value]) => value !== ""));
+
+function parseJsonBody(raw: string): unknown {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw invalid("INVALID_JSON", "Request body is not valid JSON");
+  }
+}
 
 export interface AgathaAppDeps {
   handle: AgathaDbHandle;
@@ -701,13 +718,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.get("/api/transactions", (c) => {
-    const filter = QueryTransactionsFilterSchema.parse({
-      payCycleId: c.req.query("payCycleId") || undefined,
-      accountId: c.req.query("accountId") || undefined,
-      type: c.req.query("type") || undefined,
-      limit: c.req.query("limit") ? Number(c.req.query("limit")) : undefined,
-      offset: c.req.query("offset") ? Number(c.req.query("offset")) : undefined,
-    });
+    const filter = QueryTransactionsFilterSchema.parse(nonEmptyQuery(c.req.query()));
     return c.json(deps.queryService.queryTransactions(filter));
   });
 
@@ -951,26 +962,19 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.get("/api/proposals", (c) => {
-    const statusParam = c.req.query("status");
-    const limitParam = c.req.query("limit");
-    const status =
-      statusParam === "pending" || statusParam === "approved" || statusParam === "rejected"
-        ? statusParam
-        : undefined;
+    const { status, limit } = ProposalListQuerySchema.parse(nonEmptyQuery(c.req.query()));
     const allItems = deps.proposalService.listProposals(status);
-    const limit = limitParam ? Math.min(Math.max(Number(limitParam) || 20, 1), 50) : undefined;
     return c.json({ items: limit ? allItems.slice(0, limit) : allItems });
   });
 
   app.post("/api/proposals", async (c) => {
-    const body = CreateProposalInputSchema.parse(await c.req.json());
-    const res = deps.proposalService.createProposal(body);
+    const body = CreateProposalRequestSchema.parse(await c.req.json());
+    const res = deps.proposalService.createProposal({ ...body, source: "ai" });
     return c.json(res, res.created ? 201 : 200);
   });
 
   app.post("/api/proposals/:id/approve", async (c) => {
-    const raw = await c.req.text();
-    const parsed = raw ? (JSON.parse(raw) as { expectedRevision?: number }) : {};
+    const parsed = ApproveProposalBodySchema.parse(parseJsonBody(await c.req.text()));
     const res = deps.proposalService.approveProposal(c.req.param("id"), {
       expectedRevision: parsed.expectedRevision,
     });
@@ -1056,8 +1060,11 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.get("/api/ai/read/projection", (c) => {
-    const cyclesCount = c.req.query("cycles") ? Number(c.req.query("cycles")) : 6;
-    const data = deps.queryService.getProjection({ cyclesCount });
+    const { cycles, startCycleId } = ProjectionQuerySchema.parse(nonEmptyQuery(c.req.query()));
+    const data = deps.queryService.getProjection({
+      cyclesCount: cycles,
+      startCycleId: startCycleId as PayCycleId | undefined,
+    });
     return c.json(enforcePayloadBudget(data));
   });
 
@@ -1067,35 +1074,22 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.get("/api/ai/read/transactions", (c) => {
-    const filter = QueryTransactionsFilterSchema.parse({
-      payCycleId: c.req.query("payCycleId") || undefined,
-      accountId: c.req.query("accountId") || undefined,
-      type: c.req.query("type") || undefined,
-      limit: c.req.query("limit") ? Math.min(Number(c.req.query("limit")), 50) : 25,
-      offset: c.req.query("offset") ? Number(c.req.query("offset")) : 0,
-    });
+    const filter = AiTransactionsQuerySchema.parse(nonEmptyQuery(c.req.query()));
     const data = deps.queryService.queryTransactions(filter);
     return c.json(enforcePayloadBudget(data));
   });
 
   app.get("/api/audit", (c) => {
-    const actorPrefix = c.req.query("actor") || undefined;
-    const outcomeParam = c.req.query("outcome");
-    const outcome = outcomeParam === "ok" || outcomeParam === "error" ? outcomeParam : undefined;
-    const actionPrefix = c.req.query("action") || undefined;
-    const entityType = c.req.query("entityType") || undefined;
-    const traceId = c.req.query("traceId") || undefined;
-    const limit = c.req.query("limit") ? Number(c.req.query("limit")) : 50;
-    const offset = c.req.query("offset") ? Number(c.req.query("offset")) : 0;
+    const query = AuditQuerySchema.parse(nonEmptyQuery(c.req.query()));
     return c.json(
       auditService.query({
-        actorPrefix,
-        outcome,
-        actionPrefix,
-        entityType,
-        traceId,
-        limit,
-        offset,
+        actorPrefix: query.actor,
+        outcome: query.outcome,
+        actionPrefix: query.action,
+        entityType: query.entityType,
+        traceId: query.traceId,
+        limit: query.limit,
+        offset: query.offset,
       }),
     );
   });

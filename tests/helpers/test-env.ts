@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { type AgathaDbHandle, openAgathaDb } from "../../src/db/client";
 import { seedAgathaDb } from "../../src/db/seed";
+import { type AgathaAppDeps, createAgathaApp } from "../../src/server/routes";
 import { LedgerService } from "../../src/services/ledger-service";
 import { ProposalService } from "../../src/services/proposal-service";
 import { QueryProjectionService } from "../../src/services/query-projection-service";
@@ -56,4 +57,17 @@ export function createTestEnv(): TestEnv {
       }
     },
   };
+}
+
+export function createTestApp(env: TestEnv, overrides: Partial<AgathaAppDeps> = {}) {
+  return createAgathaApp({
+    handle: env.handle,
+    ledgerService: env.ledgerService,
+    queryService: env.queryService,
+    proposalService: env.proposalService,
+    receiptStore: env.receiptStore,
+    dataDir: env.dataDir,
+    backupDir: env.backupDir,
+    ...overrides,
+  });
 }

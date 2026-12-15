@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { parseCivilDate } from "../../src/core/calendar";
 import { DomainError } from "../../src/core/errors";
-import { createAgathaApp } from "../../src/server/routes";
-import { type TestEnv, createTestEnv } from "../helpers/test-env";
+import { type TestEnv, createTestApp, createTestEnv } from "../helpers/test-env";
 
 let env: TestEnv;
 
@@ -10,17 +9,7 @@ const PAY_BODY = { actualCents: 1000, paidOn: "2026-12-16", accountId: "acc-chec
 
 afterEach(() => env?.cleanup());
 
-function appFor(testEnv: TestEnv) {
-  return createAgathaApp({
-    handle: testEnv.handle,
-    ledgerService: testEnv.ledgerService,
-    queryService: testEnv.queryService,
-    proposalService: testEnv.proposalService,
-    receiptStore: testEnv.receiptStore,
-    dataDir: testEnv.dataDir,
-    backupDir: testEnv.backupDir,
-  });
-}
+const appFor = (testEnv: TestEnv) => createTestApp(testEnv);
 
 async function postJson(app: ReturnType<typeof appFor>, url: string, body: unknown) {
   const res = await app.request(url, {
