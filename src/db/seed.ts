@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type AgathaDbHandle, openAgathaDb } from "./client";
-import { accounts, carryoverRules, obligationTypes, recurringTemplates } from "./schema";
+import {
+  accounts,
+  cards,
+  carryoverRules,
+  obligationTypes,
+  recurringTemplates,
+  subscriptions,
+} from "./schema";
 
 export interface SeedConfig {
   employer: string;
@@ -114,6 +121,26 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
         dueDay: acc.dueDay ?? null,
         closingDay: acc.closingDay ?? null,
         monthlyInterestBps: acc.monthlyInterestBps ?? null,
+        createdAt: now,
+      })
+      .onConflictDoNothing()
+      .run();
+  }
+
+  const creditCardIdByAccount = new Map<string, string>();
+  for (const acc of cfg.accounts.filter((account) => account.type === "CreditCard")) {
+    const cardId = `card-${acc.id}`;
+    creditCardIdByAccount.set(acc.id, cardId);
+    handle.db
+      .insert(cards)
+      .values({
+        id: cardId,
+        kind: "credit",
+        name: acc.name,
+        bank: acc.bank ?? null,
+        network: acc.provider ?? null,
+        last4: acc.last4 && /^\d{4}$/.test(acc.last4) ? acc.last4 : null,
+        accountId: acc.id,
         createdAt: now,
       })
       .onConflictDoNothing()
@@ -322,11 +349,24 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
         : tpl.category === "Debt" || tpl.category === "BankFees"
           ? "type-cards"
           : "type-services";
+    const cardId =
+      obligationTypeId === "type-services"
+        ? null
+        : (creditCardIdByAccount.get(tpl.counterpartyAccountId ?? "") ??
+          creditCardIdByAccount.get(tpl.accountId) ??
+          null);
     handle.db
       .insert(recurringTemplates)
-      .values({ ...tpl, obligationTypeId, maxGraceDays: 0 })
+      .values({ ...tpl, obligationTypeId, cardId, maxGraceDays: 0 })
       .onConflictDoNothing()
       .run();
+    if (obligationTypeId === "type-subscriptions") {
+      handle.db
+        .insert(subscriptions)
+        .values({ id: `sub-${tpl.id}`, recurringTemplateId: tpl.id, createdAt: now })
+        .onConflictDoNothing()
+        .run();
+    }
   }
 
   handle.sqlite.run(`

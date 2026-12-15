@@ -45,6 +45,13 @@ export const transactions = sqliteTable("transactions", {
   transferGroupId: text("transfer_group_id"),
   receiptId: text("receipt_id").references(() => receiptAssets.id, { onDelete: "set null" }),
   externalFitId: text("external_fit_id"),
+  obligationTypeId: text("obligation_type_id").references(() => obligationTypes.id, {
+    onDelete: "restrict",
+  }),
+  cardId: text("card_id").references(() => cards.id, { onDelete: "restrict" }),
+  subscriptionId: text("subscription_id").references(() => subscriptions.id, {
+    onDelete: "restrict",
+  }),
   createdAt: text("created_at").notNull(),
 });
 
@@ -76,6 +83,7 @@ export const recurringTemplates = sqliteTable("recurring_templates", {
   obligationTypeId: text("obligation_type_id").references(() => obligationTypes.id, {
     onDelete: "restrict",
   }),
+  cardId: text("card_id").references(() => cards.id, { onDelete: "restrict" }),
   maxGraceDays: integer("max_grace_days").notNull().default(0),
   validFrom: text("valid_from").notNull(),
   validTo: text("valid_to"),
@@ -169,5 +177,31 @@ export const auditEvents = sqliteTable("audit_events", {
   beforeBalancesJson: text("before_balances_json").notNull(),
   afterBalancesJson: text("after_balances_json").notNull(),
   invariantCheckPassed: integer("invariant_check_passed", { mode: "boolean" }).notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const cards = sqliteTable("cards", {
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(), // credit | debit
+  name: text("name").notNull(),
+  bank: text("bank"),
+  network: text("network"),
+  last4: text("last4"),
+  holderName: text("holder_name"),
+  expiryMonth: integer("expiry_month"),
+  expiryYear: integer("expiry_year"),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "restrict" }),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const subscriptions = sqliteTable("subscriptions", {
+  id: text("id").primaryKey(),
+  recurringTemplateId: text("recurring_template_id")
+    .notNull()
+    .unique()
+    .references(() => recurringTemplates.id, { onDelete: "restrict" }),
   createdAt: text("created_at").notNull(),
 });
