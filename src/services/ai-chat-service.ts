@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { type CivilDate, type PayCycleId, formatCivilDate } from "../core/calendar";
+import { cents, formatUsd } from "../core/money";
 import {
   type AiChatRequest,
   type AiConfigUpdate,
@@ -436,7 +437,7 @@ export class AiChatService {
     }>,
   ): string {
     const args = rawArgs ? (JSON.parse(rawArgs) as Record<string, unknown>) : {};
-    const usd = (c: number) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
+    const usd = (amount: number) => formatUsd(cents(amount));
     if (name === "list_accounts") {
       return JSON.stringify({
         accounts: accounts.map((a) => ({

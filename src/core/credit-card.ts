@@ -89,6 +89,10 @@ export function estimateMonthlyInterestCents(
   return multiplyBps(unpaidDebtMagnitudeCents, monthlyInterestBps);
 }
 
+export function projectedCardDebtCents(cardBalanceCents: Cents): Cents {
+  return cents(Math.max(0, -cardBalanceCents));
+}
+
 /**
  * Computes statement reconciliation delta: actualBankBalance - projectedBalance.
  * Positive delta indicates unmodeled interest, ITBMS, or bank fees.

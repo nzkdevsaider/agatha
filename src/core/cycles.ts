@@ -27,6 +27,10 @@ export function isUnpaidObligationStatus(status: ObligationStatus): boolean {
   );
 }
 
+export function isObligationPaid(row: { transactionId: string | null; status: string }): boolean {
+  return row.transactionId !== null || !isUnpaidObligationStatus(row.status as ObligationStatus);
+}
+
 export interface DeadlineEvaluationInput {
   dueDate: CivilDate;
   maxGraceDays: number;

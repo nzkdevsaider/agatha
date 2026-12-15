@@ -18,11 +18,12 @@ import {
   computeCarryoverAllocation,
   computeCycleSummary,
   evaluateObligationDeadline,
+  isObligationPaid,
   isUnpaidObligationStatus,
   materializeCycleObligations,
 } from "../core/cycles";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
-import { type Cents, cents } from "../core/money";
+import { type Cents, cents, formatUsd } from "../core/money";
 import type { QueryTransactionsFilter } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import {
@@ -125,11 +126,7 @@ export class QueryProjectionService {
   ): EnrichedObligation {
     const tpl = rawTemplatesById.get(row.recurringTemplateId);
     const maxGraceDays = Math.max(0, Math.trunc(tpl?.maxGraceDays ?? 0));
-    const isPaid =
-      row.transactionId !== null ||
-      row.status === "PaidUnverified" ||
-      row.status === "PaidWithProof" ||
-      row.status === "Reconciled";
+    const isPaid = isObligationPaid(row);
     const evaluation = evaluateObligationDeadline({
       dueDate: row.dueDate as CivilDate,
       maxGraceDays,
@@ -292,7 +289,7 @@ export class QueryProjectionService {
         payCycleId: enriched.payCycleId,
         source: "system_obligation",
         name: enriched.name,
-        summary: `${enriched.name} ($${(enriched.expectedCents / 100).toFixed(2)})`,
+        summary: `${enriched.name} (${formatUsd(cents(enriched.expectedCents))})`,
         type: enriched.type,
         category: enriched.category,
         expectedCents: enriched.expectedCents,

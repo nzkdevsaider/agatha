@@ -1,14 +1,15 @@
 import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { type CivilDate, type PayCycleId, getPayCycleForDate } from "../core/calendar";
-import { computeReconciliationDelta } from "../core/credit-card";
-import { conflict, invalid, notFound } from "../core/errors";
+import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
+import { isObligationPaid } from "../core/cycles";
+import { conflict, notFound } from "../core/errors";
 import {
   type LedgerEntryInput,
   type TransactionType,
   assertLedgerInvariants,
   computeAccountBalances,
-  validateTransferLegs,
+  computeTransactionLegs,
 } from "../core/ledger";
 import { type Cents, cents } from "../core/money";
 import type {
@@ -83,84 +84,28 @@ export class LedgerService {
     const payCycleId = (input.payCycleId ?? getPayCycleForDate(occurredOn)) as PayCycleId;
     const primaryId = `tx-${crypto.randomUUID()}`;
 
-    if (input.type === "Transfer") {
-      if (!input.counterpartyAccountId) {
-        throw invalid("TRANSFER_COUNTERPARTY_REQUIRED", "Transfer requires counterpartyAccountId");
-      }
-      if (input.counterpartyAccountId === input.accountId) {
-        throw invalid("TRANSFER_SAME_ACCOUNT", "Transfer accounts must be distinct");
-      }
-      const absAmount = Math.abs(input.amountCents);
-      const debit = cents(-absAmount);
-      const credit = cents(absAmount);
-      validateTransferLegs([
-        { accountId: input.accountId, amountCents: debit },
-        { accountId: input.counterpartyAccountId, amountCents: credit },
-      ]);
-
-      const groupId = `tgrp-${crypto.randomUUID()}`;
-      this.handle.db
-        .insert(transactions)
-        .values([
-          {
-            id: primaryId,
-            accountId: input.accountId,
-            type: "Transfer",
-            amountCents: debit,
-            category: input.category,
-            description: input.description,
-            occurredOn,
-            postedOn,
-            payCycleId,
-            transferGroupId: groupId,
-            receiptId: input.receiptId ?? null,
-            externalFitId: input.externalFitId ?? null,
-            createdAt: now,
-          },
-          {
-            id: `tx-${crypto.randomUUID()}`,
-            accountId: input.counterpartyAccountId,
-            type: "Transfer",
-            amountCents: credit,
-            category: input.category,
-            description: input.description,
-            occurredOn,
-            postedOn,
-            payCycleId,
-            transferGroupId: groupId,
-            receiptId: input.receiptId ?? null,
-            externalFitId: null,
-            createdAt: now,
-          },
-        ])
-        .run();
-    } else {
-      let signedCents = input.amountCents;
-      if (input.type === "RealExpense" && signedCents > 0) {
-        signedCents = -signedCents;
-      } else if (input.type === "Income" && signedCents < 0) {
-        signedCents = Math.abs(signedCents);
-      }
-
-      this.handle.db
-        .insert(transactions)
-        .values({
-          id: primaryId,
-          accountId: input.accountId,
+    const legs = computeTransactionLegs(input);
+    const transferGroupId = legs.length > 1 ? `tgrp-${crypto.randomUUID()}` : null;
+    this.handle.db
+      .insert(transactions)
+      .values(
+        legs.map((leg, index) => ({
+          id: index === 0 ? primaryId : `tx-${crypto.randomUUID()}`,
+          accountId: leg.accountId,
           type: input.type,
-          amountCents: signedCents,
+          amountCents: leg.amountCents,
           category: input.category,
           description: input.description,
           occurredOn,
           postedOn,
           payCycleId,
-          transferGroupId: null,
+          transferGroupId,
           receiptId: input.receiptId ?? null,
-          externalFitId: input.externalFitId ?? null,
+          externalFitId: index === 0 ? (input.externalFitId ?? null) : null,
           createdAt: now,
-        })
-        .run();
-    }
+        })),
+      )
+      .run();
 
     const allEntries = this.getAllLedgerEntries();
     assertLedgerInvariants(allEntries);
@@ -211,12 +156,7 @@ export class LedgerService {
     if (!ob) {
       throw notFound("OBLIGATION_NOT_FOUND", `Obligation not found: ${obligationId}`);
     }
-    if (
-      ob.transactionId !== null ||
-      ob.status === "PaidUnverified" ||
-      ob.status === "PaidWithProof" ||
-      ob.status === "Reconciled"
-    ) {
+    if (isObligationPaid(ob)) {
       throw conflict("OBLIGATION_ALREADY_PAID", "Obligation has already been paid");
     }
     const tpl = this.handle.db
@@ -291,7 +231,7 @@ export class LedgerService {
     const balances = this.getAccountBalances();
     const currentAccountBalance = balances[input.accountId] ?? cents(0);
     // Credit card debt is stored as a negative balance; magnitude is -balance.
-    const projectedDebtCents = cents(Math.max(0, -currentAccountBalance));
+    const projectedDebtCents = projectedCardDebtCents(currentAccountBalance);
     const deltaCents = computeReconciliationDelta(
       projectedDebtCents,
       cents(input.actualStatementDebtCents),

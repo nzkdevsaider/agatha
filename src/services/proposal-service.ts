@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import type { CivilDate } from "../core/calendar";
+import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
 import { DomainError } from "../core/errors";
+import { computeTransactionLegs } from "../core/ledger";
 import { type Cents, cents, formatUsd } from "../core/money";
 import {
   type CreateProposalInput,
@@ -34,6 +36,7 @@ export interface ProposalPreview {
   beforeBalances: Record<string, Cents>;
   afterBalances: Record<string, Cents>;
   deltaBalances: Record<string, Cents>;
+  invalidReason?: string;
 }
 
 export class ProposalService {
@@ -103,6 +106,7 @@ export class ProposalService {
       };
     }
 
+    this.projectLegs(input.payload, this.ledgerService.getAccountBalances());
     const baseLedgerRevision = input.baseLedgerRevision ?? this.ledgerService.getLedgerRevision();
     const row = {
       id: `prop-${crypto.randomUUID()}`,
@@ -126,30 +130,11 @@ export class ProposalService {
     };
   }
 
-  private computePreviewForRow(row: typeof mutationProposals.$inferSelect): ProposalPreview {
-    const currentLedgerRevision = this.ledgerService.getLedgerRevision();
-    const beforeBalances = this.ledgerService.getAccountBalances();
-    const afterBalances: Record<string, Cents> = { ...beforeBalances };
-    const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
-
-    const applyDelta = (accountId: string, delta: number) => {
-      afterBalances[accountId] = cents((afterBalances[accountId] ?? 0) + delta);
-    };
-
+  private projectLegs(payload: ProposalPayload, balances: Record<string, Cents>) {
     if (payload.action === "create_transaction") {
-      const { type, accountId, counterpartyAccountId, amountCents } = payload.data;
-      if (type === "Transfer" && counterpartyAccountId) {
-        const abs = Math.abs(amountCents);
-        applyDelta(accountId, -abs);
-        applyDelta(counterpartyAccountId, abs);
-      } else if (type === "RealExpense") {
-        applyDelta(accountId, -Math.abs(amountCents));
-      } else if (type === "Income") {
-        applyDelta(accountId, Math.abs(amountCents));
-      } else {
-        applyDelta(accountId, amountCents);
-      }
-    } else if (payload.action === "pay_obligation") {
+      return computeTransactionLegs(payload.data);
+    }
+    if (payload.action === "pay_obligation") {
       const ob = this.handle.db
         .select()
         .from(cycleObligations)
@@ -162,19 +147,42 @@ export class ProposalService {
             .where(eq(recurringTemplates.id, ob.recurringTemplateId))
             .get()
         : null;
-      const abs = Math.abs(payload.data.actualCents);
-      if (tpl?.type === "Transfer") {
-        const cp = payload.data.counterpartyAccountId ?? tpl.counterpartyAccountId;
-        applyDelta(payload.data.accountId, -abs);
-        if (cp) applyDelta(cp, abs);
-      } else {
-        applyDelta(payload.data.accountId, -abs);
+      const isTransfer = tpl?.type === "Transfer";
+      return computeTransactionLegs({
+        type: isTransfer ? "Transfer" : "RealExpense",
+        accountId: payload.data.accountId,
+        counterpartyAccountId: isTransfer
+          ? (payload.data.counterpartyAccountId ?? tpl?.counterpartyAccountId)
+          : null,
+        amountCents: payload.data.actualCents,
+      });
+    }
+    const { accountId, actualStatementDebtCents } = payload.data;
+    const delta = computeReconciliationDelta(
+      projectedCardDebtCents(balances[accountId] ?? cents(0)),
+      cents(actualStatementDebtCents),
+    );
+    return computeTransactionLegs({
+      type: "ReconciliationAdjustment",
+      accountId,
+      amountCents: -delta,
+    });
+  }
+
+  private computePreviewForRow(row: typeof mutationProposals.$inferSelect): ProposalPreview {
+    const currentLedgerRevision = this.ledgerService.getLedgerRevision();
+    const beforeBalances = this.ledgerService.getAccountBalances();
+    const afterBalances: Record<string, Cents> = { ...beforeBalances };
+    const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
+
+    let invalidReason: string | undefined;
+    try {
+      for (const leg of this.projectLegs(payload, beforeBalances)) {
+        afterBalances[leg.accountId] = cents((afterBalances[leg.accountId] ?? 0) + leg.amountCents);
       }
-    } else if (payload.action === "reconcile_credit_card") {
-      const currentBal = beforeBalances[payload.data.accountId] ?? cents(0);
-      const projectedDebt = Math.max(0, -currentBal);
-      const delta = payload.data.actualStatementDebtCents - projectedDebt;
-      applyDelta(payload.data.accountId, -delta);
+    } catch (err) {
+      if (!(err instanceof DomainError)) throw err;
+      invalidReason = err.message;
     }
 
     const deltaBalances: Record<string, Cents> = {};
@@ -193,6 +201,7 @@ export class ProposalService {
       beforeBalances,
       afterBalances,
       deltaBalances,
+      ...(invalidReason ? { invalidReason } : {}),
     };
   }
 

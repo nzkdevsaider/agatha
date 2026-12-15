@@ -39,6 +39,38 @@ export function validateTransferLegs(legs: readonly TransferLegInput[]): void {
   }
 }
 
+export interface TransactionLegsInput {
+  type: TransactionType;
+  accountId: string;
+  counterpartyAccountId?: string | null;
+  amountCents: number;
+}
+
+export function computeTransactionLegs(input: TransactionLegsInput): TransferLegInput[] {
+  const magnitude = Math.abs(input.amountCents);
+  if (input.type === "Transfer") {
+    if (!input.counterpartyAccountId) {
+      throw invalid("TRANSFER_COUNTERPARTY_REQUIRED", "Transfer requires counterpartyAccountId");
+    }
+    if (input.counterpartyAccountId === input.accountId) {
+      throw invalid("TRANSFER_SAME_ACCOUNT", "Transfer accounts must be distinct");
+    }
+    const legs = [
+      { accountId: input.accountId, amountCents: cents(-magnitude) },
+      { accountId: input.counterpartyAccountId, amountCents: cents(magnitude) },
+    ];
+    validateTransferLegs(legs);
+    return legs;
+  }
+  const signed =
+    input.type === "RealExpense"
+      ? -magnitude
+      : input.type === "Income"
+        ? magnitude
+        : input.amountCents;
+  return [{ accountId: input.accountId, amountCents: cents(signed) }];
+}
+
 /**
  * Computes physical account balances deterministically from opening balances + ledger entries.
  */
