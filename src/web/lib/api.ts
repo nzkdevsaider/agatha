@@ -12,6 +12,26 @@ export interface AccountView {
   monthlyInterestBps: number | null;
 }
 
+export interface ObligationTypeView {
+  id: string;
+  slug: string;
+  name: string;
+  handlerKind: "standard" | "card";
+  isSystem: boolean;
+  createdAt: string;
+}
+
+export interface CarryoverRuleView {
+  id: string;
+  name: string;
+  targetMonth: number;
+  targetHalf: "Q15" | "Q30";
+  expectedCurrentCycleNetCents: number;
+  expectedNextCycleReserveCents: number;
+  releaseDay: number;
+  isActive: boolean;
+}
+
 export interface TemplateView {
   id: string;
   name: string;
@@ -24,6 +44,8 @@ export interface TemplateView {
   dueMonth: number | null;
   accountId: string;
   counterpartyAccountId: string | null;
+  obligationTypeId: string | null;
+  maxGraceDays: number;
   validFrom: string;
   validTo: string | null;
   isActive: boolean;
@@ -50,13 +72,50 @@ export interface ObligationView {
   expectedCents: number;
   actualCents: number | null;
   dueDate: string;
-  status: "Upcoming" | "Due" | "PaidUnverified" | "PaidWithProof" | "Reconciled";
+  maxGraceDays: number;
+  graceDaysRemaining: number | null;
+  status:
+    | "Upcoming"
+    | "Due"
+    | "GracePeriod"
+    | "Overdue"
+    | "PaidUnverified"
+    | "PaidWithProof"
+    | "Reconciled";
   hasReceipt: boolean;
   transactionId: string | null;
   receiptId: string | null;
   paidOn: string | null;
   accountId: string;
   counterpartyAccountId: string | null;
+  obligationTypeId: string;
+  obligationTypeSlug: string;
+  obligationTypeName: string;
+  handlerKind: "standard" | "card";
+  tentativeDismissed: boolean;
+}
+
+export interface VirtualTentativeMovementView {
+  kind: "virtual_obligation";
+  id: string;
+  obligationId: string;
+  payCycleId: string;
+  source: "system_obligation";
+  name: string;
+  summary: string;
+  type: "RealExpense" | "Transfer";
+  category: string;
+  expectedCents: number;
+  dueDate: string;
+  status: ObligationView["status"];
+  graceDaysRemaining: number | null;
+  accountId: string;
+  counterpartyAccountId: string | null;
+  preview: {
+    accountId: string;
+    beforeBalanceCents: number;
+    afterBalanceCents: number;
+  };
 }
 
 export interface LeakView {
@@ -90,6 +149,7 @@ export interface DashboardView {
     payCycleId: string;
     totalCommittedCents: number;
     unpaidCommittedCents: number;
+    priorCycleUnpaidCents: number;
     quarantinedCents: number;
     availableCheckingCents: number;
     freeCashCents: number;
@@ -107,6 +167,8 @@ export interface DashboardView {
   } | null;
   accounts: AccountView[];
   obligations: ObligationView[];
+  pendingPreviousObligations: ObligationView[];
+  priorCycleUnpaidCount: number;
   creditCard: {
     accountId: string;
     debtCents: number;
@@ -122,6 +184,7 @@ export interface DashboardView {
   } | null;
   leaks: LeakView[];
   pendingProposals: number;
+  pendingTentativeCount: number;
   forecast: ForecastRowView[];
   autoBackup: AutoBackupStatusView | null;
 }
@@ -218,6 +281,17 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  getObligationTypes: () => requestJson<{ items: ObligationTypeView[] }>("/api/obligation-types"),
+  createObligationType: (body: { name: string; slug?: string }) =>
+    requestJson<{ item: ObligationTypeView }>("/api/obligation-types", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  deleteObligationType: (id: string) =>
+    requestJson<{ deleted: boolean; id: string }>(`/api/obligation-types/${id}`, {
+      method: "DELETE",
+    }),
   getTemplates: () => requestJson<{ items: TemplateView[] }>("/api/templates"),
   createTemplate: (body: {
     name: string;
@@ -230,6 +304,20 @@ export const api = {
     dueMonth?: number | null;
     accountId: string;
     counterpartyAccountId?: string | null;
+    obligationTypeId?: string;
+    maxGraceDays?: number;
+    linkedAccountId?: string | null;
+    cardAccount?: {
+      name: string;
+      type: "CreditCard" | "Checking";
+      openingBalanceCents: number;
+      provider?: string | null;
+      bank?: string | null;
+      last4?: string | null;
+      dueDay?: number | null;
+      closingDay?: number | null;
+      monthlyInterestBps?: number | null;
+    };
   }) =>
     requestJson<TemplateView>("/api/templates", {
       method: "POST",
@@ -240,11 +328,26 @@ export const api = {
     id: string,
     body: {
       name?: string;
+      type?: "RealExpense" | "Transfer";
+      category?: string;
       expectedCents?: number;
       assignedCycle?: "Q15" | "Q30";
       dueDay?: number;
       cadence?: "semi_monthly" | "monthly" | "annual";
       dueMonth?: number | null;
+      obligationTypeId?: string;
+      maxGraceDays?: number;
+      linkedAccountId?: string | null;
+      cardAccount?: {
+        name?: string;
+        type?: "CreditCard" | "Checking";
+        provider?: string | null;
+        bank?: string | null;
+        last4?: string | null;
+        dueDay?: number | null;
+        closingDay?: number | null;
+        monthlyInterestBps?: number | null;
+      };
       isActive?: boolean;
     },
   ) =>
@@ -255,6 +358,54 @@ export const api = {
     }),
   deleteTemplate: (id: string) =>
     requestJson<{ id: string; isActive: boolean }>(`/api/templates/${id}`, { method: "DELETE" }),
+  dismissTentativeObligation: (obligationId: string) =>
+    requestJson<{ id: string; tentativeDismissed: boolean }>(
+      `/api/obligations/${obligationId}/dismiss-tentative`,
+      { method: "POST" },
+    ),
+  getTentativeMovements: (today?: string) =>
+    requestJson<{
+      today: string;
+      virtualObligations: VirtualTentativeMovementView[];
+      proposals: ProposalView[];
+      totalCount: number;
+    }>(`/api/tentative-movements${today ? `?today=${encodeURIComponent(today)}` : ""}`),
+  getRules: () => requestJson<{ carryoverRules: CarryoverRuleView[] }>("/api/rules"),
+  createCarryoverRule: (body: {
+    name: string;
+    targetMonth: number;
+    targetHalf: "Q15" | "Q30";
+    expectedCurrentCycleNetCents: number;
+    expectedNextCycleReserveCents: number;
+    releaseDay: number;
+    isActive?: boolean;
+  }) =>
+    requestJson<{ item: CarryoverRuleView }>("/api/rules/carryover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateCarryoverRule: (
+    id: string,
+    body: Partial<{
+      name: string;
+      targetMonth: number;
+      targetHalf: "Q15" | "Q30";
+      expectedCurrentCycleNetCents: number;
+      expectedNextCycleReserveCents: number;
+      releaseDay: number;
+      isActive: boolean;
+    }>,
+  ) =>
+    requestJson<{ item: CarryoverRuleView }>(`/api/rules/carryover/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  deleteCarryoverRule: (id: string) =>
+    requestJson<{ deleted: boolean; id: string }>(`/api/rules/carryover/${id}`, {
+      method: "DELETE",
+    }),
   getTransactions: (params?: { payCycleId?: string; type?: string }) => {
     const qs = new URLSearchParams();
     if (params?.payCycleId) qs.set("payCycleId", params.payCycleId);
@@ -316,7 +467,13 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
-  getProposals: () => requestJson<{ items: ProposalView[] }>("/api/proposals"),
+  getProposals: (params?: { status?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const query = qs.toString();
+    return requestJson<{ items: ProposalView[] }>(`/api/proposals${query ? `?${query}` : ""}`);
+  },
   approveProposal: (proposalId: string, expectedRevision?: number) =>
     requestJson(`/api/proposals/${proposalId}/approve`, {
       method: "POST",

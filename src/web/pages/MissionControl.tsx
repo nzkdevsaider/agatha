@@ -13,6 +13,13 @@ const LEAK_KEY_MAP: Record<string, TranslationKey> = {
   MISSING_RECEIPT: "leak.MISSING_RECEIPT",
 };
 
+const LEAK_TITLE_MAP: Record<string, TranslationKey> = {
+  FREE_CASH_OVERSPENT: "leakTitle.FREE_CASH_OVERSPENT",
+  STATEMENT_VARIANCE: "leakTitle.STATEMENT_VARIANCE",
+  BILL_CREEP: "leakTitle.BILL_CREEP",
+  MISSING_RECEIPT: "leakTitle.MISSING_RECEIPT",
+};
+
 export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
   const { t } = useI18n();
   const { summary, accounts, creditCard, carryover, leaks, forecast } = dashboard;
@@ -28,7 +35,9 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
           <div>
-            <p className="font-semibold">{t("mission.collisionTitle")}</p>
+            <p className="font-semibold">
+              {t("mission.collisionTitle", { dueDate: creditCard.cycle.nextPaymentDueDate })}
+            </p>
             <p className="text-amber-200/80">
               {t("mission.collisionDesc", {
                 dueDate: creditCard.cycle.nextPaymentDueDate,
@@ -150,18 +159,25 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
             <ul className="mt-3 space-y-2">
               {leaks.map((leak, idx) => {
                 const leakKey = LEAK_KEY_MAP[leak.code];
+                const leakTitleKey = LEAK_TITLE_MAP[leak.code];
+                const linkedOb = leak.entityId
+                  ? dashboard.obligations.find((o) => o.id === leak.entityId)
+                  : undefined;
                 return (
                   <li
                     key={`${leak.code}-${leak.entityId ?? idx}`}
-                    className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm"
                   >
-                    <div>
-                      <span className="font-medium text-amber-300">{leak.code}</span>
+                    <div className="min-w-0">
+                      <span className="font-medium text-amber-300">
+                        {leakTitleKey ? t(leakTitleKey) : leak.code}
+                        {linkedOb ? ` — ${linkedOb.name}` : ""}
+                      </span>
                       <p className="text-xs text-[var(--text-muted)]">
                         {leakKey ? t(leakKey) : leak.message}
                       </p>
                     </div>
-                    <span className="font-semibold tabular-nums text-rose-300">
+                    <span className="shrink-0 font-semibold tabular-nums text-rose-300">
                       {formatMoney(leak.amountCents)}
                     </span>
                   </li>

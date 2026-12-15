@@ -15,7 +15,9 @@ import {
   AiConfigUpdateSchema,
   CivilDateSchema,
   CreateAccountInputSchema,
+  CreateObligationTypeInputSchema,
   CreateProposalInputSchema,
+  CreateRuleCarryoverInputSchema,
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
   MobileCaptureInputSchema,
@@ -24,10 +26,17 @@ import {
   QueryTransactionsFilterSchema,
   ReconcileCreditCardInputSchema,
   UpdateAccountInputSchema,
+  UpdateRuleCarryoverInputSchema,
   UpdateTemplateInputSchema,
 } from "../core/schemas";
 import { type AgathaDbHandle, runIntegrityCheck } from "../db/client";
-import { accounts, recurringTemplates } from "../db/schema";
+import {
+  accounts,
+  carryoverRules,
+  cycleObligations,
+  obligationTypes,
+  recurringTemplates,
+} from "../db/schema";
 import { AiChatService } from "../services/ai-chat-service";
 import type { LedgerService } from "../services/ledger-service";
 import { ProposalError, type ProposalService } from "../services/proposal-service";
@@ -74,6 +83,12 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       return c.json(
         { error: err.code, message: err.message, details: err.details },
         statusMap[err.code],
+      );
+    }
+    if (err.message === "OBLIGATION_ALREADY_PAID") {
+      return c.json(
+        { error: "OBLIGATION_ALREADY_PAID", message: "Obligation has already been paid" },
+        409,
       );
     }
     if (err.message === "RECEIPT_TOO_LARGE") {
@@ -204,6 +219,110 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json(result, 200);
   });
 
+  app.post("/api/obligations/:id/dismiss-tentative", (c) => {
+    const obligationId = c.req.param("id");
+    const existing = deps.handle.db
+      .select()
+      .from(cycleObligations)
+      .where(eq(cycleObligations.id, obligationId))
+      .get();
+    if (!existing) {
+      return c.json({ error: "NOT_FOUND", message: `Obligation ${obligationId} not found` }, 404);
+    }
+    deps.handle.db
+      .update(cycleObligations)
+      .set({ tentativeDismissed: true })
+      .where(eq(cycleObligations.id, obligationId))
+      .run();
+    return c.json({ id: obligationId, tentativeDismissed: true }, 200);
+  });
+
+  app.get("/api/tentative-movements", (c) => {
+    const todayParam = c.req.query("today");
+    const today = (
+      todayParam ? CivilDateSchema.parse(todayParam) : formatCivilDate(new Date())
+    ) as CivilDate;
+    const virtualObligations = deps.queryService.getPendingTentativeMovements(today, 25);
+    const proposals = deps.proposalService.listProposals("pending");
+    return c.json({
+      today,
+      virtualObligations,
+      proposals,
+      totalCount: virtualObligations.length + proposals.length,
+    });
+  });
+
+  // Extensible Obligation Types CRUD
+  app.get("/api/obligation-types", (c) => {
+    const items = deps.handle.db.select().from(obligationTypes).all();
+    return c.json({ items });
+  });
+
+  app.post("/api/obligation-types", async (c) => {
+    const body = CreateObligationTypeInputSchema.parse(await c.req.json());
+    const normalizedSlug = (body.slug ?? body.name)
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    if (!normalizedSlug) {
+      return c.json({ error: "VALIDATION_ERROR", message: "Invalid obligation type slug" }, 400);
+    }
+    const existing = deps.handle.db
+      .select()
+      .from(obligationTypes)
+      .where(eq(obligationTypes.slug, normalizedSlug))
+      .get();
+    if (existing) {
+      return c.json(
+        { error: "DUPLICATE_SLUG", message: `Obligation type '${normalizedSlug}' already exists` },
+        409,
+      );
+    }
+    const item = {
+      id: `type-${crypto.randomUUID().slice(0, 8)}`,
+      slug: normalizedSlug,
+      name: body.name,
+      handlerKind: "standard",
+      isSystem: false,
+      createdAt: new Date().toISOString(),
+    };
+    deps.handle.db.insert(obligationTypes).values(item).run();
+    return c.json({ item }, 201);
+  });
+
+  app.delete("/api/obligation-types/:id", (c) => {
+    const id = c.req.param("id");
+    const existing = deps.handle.db
+      .select()
+      .from(obligationTypes)
+      .where(eq(obligationTypes.id, id))
+      .get();
+    if (!existing) {
+      return c.json({ error: "NOT_FOUND", message: `Obligation type ${id} not found` }, 404);
+    }
+    if (existing.isSystem) {
+      return c.json(
+        { error: "FORBIDDEN", message: "System obligation types cannot be deleted" },
+        403,
+      );
+    }
+    const referencing = deps.handle.db
+      .select()
+      .from(recurringTemplates)
+      .where(eq(recurringTemplates.obligationTypeId, id))
+      .get();
+    if (referencing) {
+      return c.json(
+        { error: "CONFLICT", message: "Obligation type is referenced by existing obligations" },
+        409,
+      );
+    }
+    deps.handle.db.delete(obligationTypes).where(eq(obligationTypes.id, id)).run();
+    return c.json({ deleted: true, id }, 200);
+  });
+
   // Recurring Obligations (Templates) CRUD
   app.get("/api/templates", (c) => {
     const rows = deps.handle.db.select().from(recurringTemplates).all();
@@ -212,24 +331,105 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
 
   app.post("/api/templates", async (c) => {
     const body = CreateTemplateInputSchema.parse(await c.req.json());
-    const record = {
-      id: `tpl-${crypto.randomUUID().slice(0, 8)}`,
-      name: body.name,
-      type: body.type,
-      category: body.category,
-      expectedCents: body.expectedCents,
-      assignedCycle: body.assignedCycle,
-      dueDay: body.dueDay,
-      cadence: body.cadence,
-      dueMonth: body.cadence === "annual" ? (body.dueMonth ?? 1) : null,
-      accountId: body.accountId,
-      counterpartyAccountId: body.type === "Transfer" ? (body.counterpartyAccountId ?? null) : null,
-      validFrom: body.validFrom ?? formatCivilDate(new Date()),
-      validTo: null,
-      isActive: body.isActive,
-    };
-    deps.handle.db.insert(recurringTemplates).values(record).run();
-    return c.json(record, 201);
+    const obligationTypeId = body.obligationTypeId ?? "type-services";
+    const obType = deps.handle.db
+      .select()
+      .from(obligationTypes)
+      .where(eq(obligationTypes.id, obligationTypeId))
+      .get();
+    if (!obType) {
+      return c.json(
+        { error: "NOT_FOUND", message: `Obligation type ${obligationTypeId} not found` },
+        404,
+      );
+    }
+
+    const tx = deps.handle.sqlite.transaction(() => {
+      let resolvedType = body.type;
+      let resolvedAccountId = body.accountId;
+      let resolvedCounterpartyId =
+        body.type === "Transfer" ? (body.counterpartyAccountId ?? null) : null;
+      let createdAccount: typeof accounts.$inferSelect | null = null;
+
+      if (obType.handlerKind === "card") {
+        if (body.linkedAccountId) {
+          const linked = deps.handle.db
+            .select()
+            .from(accounts)
+            .where(eq(accounts.id, body.linkedAccountId))
+            .get();
+          if (!linked) {
+            throw new Error(`LINKED_ACCOUNT_NOT_FOUND:${body.linkedAccountId}`);
+          }
+          if (linked.type === "CreditCard") {
+            resolvedType = "Transfer";
+            resolvedAccountId = body.accountId || "acc-checking";
+            resolvedCounterpartyId = linked.id;
+          } else {
+            resolvedType = "RealExpense";
+            resolvedAccountId = linked.id;
+            resolvedCounterpartyId = null;
+          }
+        } else if (body.cardAccount) {
+          if (body.cardAccount.type === "CreditCard") {
+            const accId = `acc-${crypto.randomUUID().slice(0, 8)}`;
+            const accRecord = {
+              id: accId,
+              name: body.cardAccount.name,
+              type: "CreditCard",
+              openingBalanceCents: body.cardAccount.openingBalanceCents,
+              provider: body.cardAccount.provider ?? null,
+              bank: body.cardAccount.bank ?? null,
+              last4: body.cardAccount.last4 ?? null,
+              dueDay: body.cardAccount.dueDay ?? body.dueDay,
+              closingDay: body.cardAccount.closingDay ?? null,
+              monthlyInterestBps: body.cardAccount.monthlyInterestBps ?? null,
+              createdAt: new Date().toISOString(),
+            };
+            deps.handle.db.insert(accounts).values(accRecord).run();
+            createdAccount = accRecord;
+            resolvedType = "Transfer";
+            resolvedAccountId = body.accountId || "acc-checking";
+            resolvedCounterpartyId = accId;
+          } else {
+            resolvedType = "RealExpense";
+            resolvedAccountId = body.accountId || "acc-checking";
+            resolvedCounterpartyId = null;
+          }
+        }
+      }
+
+      const record = {
+        id: `tpl-${crypto.randomUUID().slice(0, 8)}`,
+        name: body.name,
+        type: resolvedType,
+        category: body.category,
+        expectedCents: body.expectedCents,
+        assignedCycle: body.assignedCycle,
+        dueDay: body.dueDay,
+        cadence: body.cadence,
+        dueMonth: body.cadence === "annual" ? (body.dueMonth ?? 1) : null,
+        accountId: resolvedAccountId,
+        counterpartyAccountId: resolvedCounterpartyId,
+        obligationTypeId,
+        maxGraceDays: body.maxGraceDays,
+        validFrom: body.validFrom ?? formatCivilDate(new Date()),
+        validTo: null,
+        isActive: body.isActive,
+      };
+      deps.handle.db.insert(recurringTemplates).values(record).run();
+      return { record, createdAccount };
+    });
+
+    try {
+      const { record, createdAccount } = tx.immediate();
+      return c.json(createdAccount ? { ...record, linkedAccount: createdAccount } : record, 201);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("LINKED_ACCOUNT_NOT_FOUND:")) {
+        return c.json({ error: "NOT_FOUND", message: err.message }, 404);
+      }
+      throw err;
+    }
   });
 
   app.patch("/api/templates/:id", async (c) => {
@@ -243,32 +443,186 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     if (!existing) {
       return c.json({ error: "NOT_FOUND", message: `Template ${id} not found` }, 404);
     }
+
+    const nextTypeId = body.obligationTypeId ?? existing.obligationTypeId ?? "type-services";
+    const obType = deps.handle.db
+      .select()
+      .from(obligationTypes)
+      .where(eq(obligationTypes.id, nextTypeId))
+      .get();
+    if (!obType) {
+      return c.json(
+        { error: "NOT_FOUND", message: `Obligation type ${nextTypeId} not found` },
+        404,
+      );
+    }
+
+    const tx = deps.handle.sqlite.transaction(() => {
+      let resolvedType = body.type ?? existing.type;
+      let resolvedAccountId = body.accountId ?? existing.accountId;
+      let resolvedCounterpartyId =
+        body.counterpartyAccountId !== undefined
+          ? body.counterpartyAccountId
+          : existing.counterpartyAccountId;
+
+      if (obType.handlerKind === "card") {
+        const targetAccId = body.linkedAccountId ?? resolvedCounterpartyId;
+        if (body.linkedAccountId) {
+          const linked = deps.handle.db
+            .select()
+            .from(accounts)
+            .where(eq(accounts.id, body.linkedAccountId))
+            .get();
+          if (!linked) {
+            throw new Error(`LINKED_ACCOUNT_NOT_FOUND:${body.linkedAccountId}`);
+          }
+          if (linked.type === "CreditCard") {
+            resolvedType = "Transfer";
+            resolvedCounterpartyId = linked.id;
+          } else {
+            resolvedType = "RealExpense";
+            resolvedAccountId = linked.id;
+            resolvedCounterpartyId = null;
+          }
+        }
+        if (body.cardAccount && targetAccId) {
+          const accExisting = deps.handle.db
+            .select()
+            .from(accounts)
+            .where(eq(accounts.id, targetAccId))
+            .get();
+          if (accExisting) {
+            deps.handle.db
+              .update(accounts)
+              .set({
+                name: body.cardAccount.name ?? accExisting.name,
+                provider:
+                  body.cardAccount.provider !== undefined
+                    ? body.cardAccount.provider
+                    : accExisting.provider,
+                bank:
+                  body.cardAccount.bank !== undefined ? body.cardAccount.bank : accExisting.bank,
+                last4:
+                  body.cardAccount.last4 !== undefined ? body.cardAccount.last4 : accExisting.last4,
+                dueDay:
+                  body.cardAccount.dueDay !== undefined
+                    ? body.cardAccount.dueDay
+                    : accExisting.dueDay,
+                closingDay:
+                  body.cardAccount.closingDay !== undefined
+                    ? body.cardAccount.closingDay
+                    : accExisting.closingDay,
+                monthlyInterestBps:
+                  body.cardAccount.monthlyInterestBps !== undefined
+                    ? body.cardAccount.monthlyInterestBps
+                    : accExisting.monthlyInterestBps,
+              })
+              .where(eq(accounts.id, targetAccId))
+              .run();
+          }
+        }
+      }
+
+      deps.handle.db
+        .update(recurringTemplates)
+        .set({
+          name: body.name ?? existing.name,
+          type: resolvedType,
+          category: body.category ?? existing.category,
+          expectedCents: body.expectedCents ?? existing.expectedCents,
+          assignedCycle: body.assignedCycle ?? existing.assignedCycle,
+          dueDay: body.dueDay ?? existing.dueDay,
+          cadence: body.cadence ?? existing.cadence,
+          dueMonth: body.dueMonth !== undefined ? body.dueMonth : existing.dueMonth,
+          accountId: resolvedAccountId,
+          counterpartyAccountId: resolvedCounterpartyId,
+          obligationTypeId: nextTypeId,
+          maxGraceDays: body.maxGraceDays ?? existing.maxGraceDays,
+          isActive: body.isActive ?? existing.isActive,
+        })
+        .where(eq(recurringTemplates.id, id))
+        .run();
+
+      return deps.handle.db
+        .select()
+        .from(recurringTemplates)
+        .where(eq(recurringTemplates.id, id))
+        .get();
+    });
+
+    try {
+      const updated = tx.immediate();
+      return c.json(updated);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("LINKED_ACCOUNT_NOT_FOUND:")) {
+        return c.json({ error: "NOT_FOUND", message: err.message }, 404);
+      }
+      throw err;
+    }
+  });
+
+  // Dedicated Rules API (Carryover Quarantine Rules)
+  app.get("/api/rules", (c) => {
+    const items = deps.handle.db.select().from(carryoverRules).all();
+    return c.json({ carryoverRules: items });
+  });
+
+  app.post("/api/rules/carryover", async (c) => {
+    const body = CreateRuleCarryoverInputSchema.parse(await c.req.json());
+    const item = {
+      id: `rule-${crypto.randomUUID().slice(0, 8)}`,
+      ...body,
+    };
+    deps.handle.db.insert(carryoverRules).values(item).run();
+    return c.json({ item }, 201);
+  });
+
+  app.patch("/api/rules/carryover/:id", async (c) => {
+    const id = c.req.param("id");
+    const body = UpdateRuleCarryoverInputSchema.parse(await c.req.json());
+    const existing = deps.handle.db
+      .select()
+      .from(carryoverRules)
+      .where(eq(carryoverRules.id, id))
+      .get();
+    if (!existing) {
+      return c.json({ error: "NOT_FOUND", message: `Carryover rule ${id} not found` }, 404);
+    }
     deps.handle.db
-      .update(recurringTemplates)
+      .update(carryoverRules)
       .set({
         name: body.name ?? existing.name,
-        type: body.type ?? existing.type,
-        category: body.category ?? existing.category,
-        expectedCents: body.expectedCents ?? existing.expectedCents,
-        assignedCycle: body.assignedCycle ?? existing.assignedCycle,
-        dueDay: body.dueDay ?? existing.dueDay,
-        cadence: body.cadence ?? existing.cadence,
-        dueMonth: body.dueMonth !== undefined ? body.dueMonth : existing.dueMonth,
-        accountId: body.accountId ?? existing.accountId,
-        counterpartyAccountId:
-          body.counterpartyAccountId !== undefined
-            ? body.counterpartyAccountId
-            : existing.counterpartyAccountId,
+        targetMonth: body.targetMonth ?? existing.targetMonth,
+        targetHalf: body.targetHalf ?? existing.targetHalf,
+        expectedCurrentCycleNetCents:
+          body.expectedCurrentCycleNetCents ?? existing.expectedCurrentCycleNetCents,
+        expectedNextCycleReserveCents:
+          body.expectedNextCycleReserveCents ?? existing.expectedNextCycleReserveCents,
+        releaseDay: body.releaseDay ?? existing.releaseDay,
         isActive: body.isActive ?? existing.isActive,
       })
-      .where(eq(recurringTemplates.id, id))
+      .where(eq(carryoverRules.id, id))
       .run();
-    const updated = deps.handle.db
+    const item = deps.handle.db
       .select()
-      .from(recurringTemplates)
-      .where(eq(recurringTemplates.id, id))
+      .from(carryoverRules)
+      .where(eq(carryoverRules.id, id))
       .get();
-    return c.json(updated);
+    return c.json({ item }, 200);
+  });
+
+  app.delete("/api/rules/carryover/:id", (c) => {
+    const id = c.req.param("id");
+    const existing = deps.handle.db
+      .select()
+      .from(carryoverRules)
+      .where(eq(carryoverRules.id, id))
+      .get();
+    if (!existing) {
+      return c.json({ error: "NOT_FOUND", message: `Carryover rule ${id} not found` }, 404);
+    }
+    deps.handle.db.delete(carryoverRules).where(eq(carryoverRules.id, id)).run();
+    return c.json({ deleted: true, id }, 200);
   });
 
   app.delete("/api/templates/:id", (c) => {
@@ -341,11 +695,14 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
 
   app.get("/api/proposals", (c) => {
     const statusParam = c.req.query("status");
+    const limitParam = c.req.query("limit");
     const status =
       statusParam === "pending" || statusParam === "approved" || statusParam === "rejected"
         ? statusParam
         : undefined;
-    return c.json({ items: deps.proposalService.listProposals(status) });
+    const allItems = deps.proposalService.listProposals(status);
+    const limit = limitParam ? Math.min(Math.max(Number(limitParam) || 20, 1), 50) : undefined;
+    return c.json({ items: limit ? allItems.slice(0, limit) : allItems });
   });
 
   app.post("/api/proposals", async (c) => {
@@ -421,7 +778,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const today = c.req.query("today")
       ? (CivilDateSchema.parse(c.req.query("today")) as CivilDate)
       : undefined;
-    const data = deps.queryService.getCycleSummary({ payCycleId, today, redactPii });
+    const data = deps.queryService.getCycleSummary({ payCycleId, today, redactPii, forAi: true });
     return c.json(enforcePayloadBudget(data));
   });
 

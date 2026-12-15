@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq, lt } from "drizzle-orm";
 import {
   type CivilDate,
   type PayCycleId,
@@ -17,6 +17,8 @@ import {
   type RecurringTemplateInput,
   computeCarryoverAllocation,
   computeCycleSummary,
+  evaluateObligationDeadline,
+  isUnpaidObligationStatus,
   materializeCycleObligations,
 } from "../core/cycles";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
@@ -28,6 +30,7 @@ import {
   carryoverRules,
   cycleObligations,
   mutationProposals,
+  obligationTypes,
   recurringTemplates,
   statementSnapshots,
   transactions,
@@ -49,6 +52,43 @@ export function enforcePayloadBudget<T>(payload: T): {
   return { data: payload, truncated: true, estimatedTokens };
 }
 
+export interface EnrichedObligation extends MaterializedObligation {
+  id: string;
+  transactionId: string | null;
+  receiptId: string | null;
+  paidOn: string | null;
+  accountId: string;
+  counterpartyAccountId: string | null;
+  obligationTypeId: string;
+  obligationTypeSlug: string;
+  obligationTypeName: string;
+  handlerKind: "standard" | "card";
+  tentativeDismissed: boolean;
+}
+
+export interface VirtualTentativeMovement {
+  kind: "virtual_obligation";
+  id: string;
+  obligationId: string;
+  payCycleId: PayCycleId;
+  source: "system_obligation";
+  name: string;
+  summary: string;
+  type: "RealExpense" | "Transfer";
+  category: string;
+  expectedCents: Cents;
+  dueDate: CivilDate;
+  status: ObligationStatus;
+  graceDaysRemaining: number | null;
+  accountId: string;
+  counterpartyAccountId: string | null;
+  preview: {
+    accountId: string;
+    beforeBalanceCents: Cents;
+    afterBalanceCents: Cents;
+  };
+}
+
 export class QueryProjectionService {
   constructor(
     private readonly handle: AgathaDbHandle,
@@ -68,6 +108,7 @@ export class QueryProjectionService {
         expectedCents: cents(r.expectedCents),
         assignedCycle: r.assignedCycle as "Q15" | "Q30",
         dueDay: r.dueDay,
+        maxGraceDays: r.maxGraceDays ?? 0,
         validFrom: r.validFrom as CivilDate,
         validTo: (r.validTo as CivilDate | null) ?? null,
         cadence: r.cadence as "semi_monthly" | "monthly" | "annual",
@@ -76,24 +117,70 @@ export class QueryProjectionService {
       }));
   }
 
-  ensureCycleObligations(
-    payCycleId: PayCycleId,
+  private enrichObligationRow(
+    row: typeof cycleObligations.$inferSelect,
     today: CivilDate,
-  ): Array<
-    MaterializedObligation & {
-      id: string;
-      transactionId: string | null;
-      receiptId: string | null;
-      paidOn: string | null;
-      accountId: string;
-      counterpartyAccountId: string | null;
-    }
-  > {
+    rawTemplatesById: Map<string, typeof recurringTemplates.$inferSelect>,
+    typesById: Map<string, typeof obligationTypes.$inferSelect>,
+  ): EnrichedObligation {
+    const tpl = rawTemplatesById.get(row.recurringTemplateId);
+    const maxGraceDays = Math.max(0, Math.trunc(tpl?.maxGraceDays ?? 0));
+    const isPaid =
+      row.transactionId !== null ||
+      row.status === "PaidUnverified" ||
+      row.status === "PaidWithProof" ||
+      row.status === "Reconciled";
+    const evaluation = evaluateObligationDeadline({
+      dueDate: row.dueDate as CivilDate,
+      maxGraceDays,
+      today,
+      isPaid,
+      hasReceipt: row.receiptId !== null,
+      isReconciled: row.status === "Reconciled",
+    });
+    const resolvedTypeId = tpl?.obligationTypeId ?? "type-services";
+    const obType = typesById.get(resolvedTypeId);
+
+    return {
+      id: row.id,
+      templateId: row.recurringTemplateId,
+      payCycleId: row.payCycleId as PayCycleId,
+      name: tpl?.name ?? row.recurringTemplateId,
+      type: (tpl?.type ?? "RealExpense") as "RealExpense" | "Transfer",
+      category: tpl?.category ?? "General",
+      expectedCents: cents(row.expectedCents),
+      actualCents: row.actualCents !== null ? cents(row.actualCents) : null,
+      dueDate: row.dueDate as CivilDate,
+      maxGraceDays,
+      graceDaysRemaining: evaluation.graceDaysRemaining,
+      status: evaluation.status,
+      hasReceipt: row.receiptId !== null,
+      transactionId: row.transactionId,
+      receiptId: row.receiptId,
+      paidOn: row.paidOn,
+      accountId: tpl?.accountId ?? "acc-checking",
+      counterpartyAccountId: tpl?.counterpartyAccountId ?? null,
+      obligationTypeId: obType?.id ?? "type-services",
+      obligationTypeSlug: obType?.slug ?? "services",
+      obligationTypeName: obType?.name ?? "Services",
+      handlerKind: (obType?.handlerKind === "card" ? "card" : "standard") as "standard" | "card",
+      tentativeDismissed: Boolean(row.tentativeDismissed),
+    };
+  }
+
+  ensureCycleObligations(payCycleId: PayCycleId, today: CivilDate): EnrichedObligation[] {
     const templates = this.getTemplates();
     const rawTemplatesById = new Map(
       this.handle.db
         .select()
         .from(recurringTemplates)
+        .all()
+        .map((t) => [t.id, t]),
+    );
+    const typesById = new Map(
+      this.handle.db
+        .select()
+        .from(obligationTypes)
         .all()
         .map((t) => [t.id, t]),
     );
@@ -113,6 +200,7 @@ export class QueryProjectionService {
           transactionId: null,
           receiptId: null,
           paidOn: null,
+          tentativeDismissed: false,
         })
         .onConflictDoNothing()
         .run();
@@ -124,31 +212,106 @@ export class QueryProjectionService {
       .where(eq(cycleObligations.payCycleId, payCycleId))
       .all();
 
-    return rows.map((row) => {
-      const tpl = rawTemplatesById.get(row.recurringTemplateId);
-      let status = row.status as ObligationStatus;
-      if (status === "Upcoming" && today >= row.dueDate) {
-        status = "Due";
-      }
-      return {
-        id: row.id,
-        templateId: row.recurringTemplateId,
-        payCycleId: row.payCycleId as PayCycleId,
-        name: tpl?.name ?? row.recurringTemplateId,
-        type: (tpl?.type ?? "RealExpense") as "RealExpense" | "Transfer",
-        category: tpl?.category ?? "General",
-        expectedCents: cents(row.expectedCents),
-        actualCents: row.actualCents !== null ? cents(row.actualCents) : null,
-        dueDate: row.dueDate as CivilDate,
-        status,
-        hasReceipt: row.receiptId !== null,
-        transactionId: row.transactionId,
-        receiptId: row.receiptId,
-        paidOn: row.paidOn,
-        accountId: tpl?.accountId ?? "acc-checking",
-        counterpartyAccountId: tpl?.counterpartyAccountId ?? null,
-      };
-    });
+    return rows.map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById));
+  }
+
+  getPendingPreviousObligations(
+    currentPayCycleId: PayCycleId,
+    today: CivilDate,
+    limit = 50,
+  ): { items: EnrichedObligation[]; totalCount: number; totalUnpaidCents: Cents } {
+    const rawTemplatesById = new Map(
+      this.handle.db
+        .select()
+        .from(recurringTemplates)
+        .all()
+        .map((t) => [t.id, t]),
+    );
+    const typesById = new Map(
+      this.handle.db
+        .select()
+        .from(obligationTypes)
+        .all()
+        .map((t) => [t.id, t]),
+    );
+    const rows = this.handle.db
+      .select()
+      .from(cycleObligations)
+      .where(lt(cycleObligations.payCycleId, currentPayCycleId))
+      .orderBy(asc(cycleObligations.dueDate))
+      .all();
+
+    const unpaid = rows
+      .map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById))
+      .filter((ob) => isUnpaidObligationStatus(ob.status) && ob.dueDate <= today);
+
+    const totalUnpaidCents = cents(unpaid.reduce((sum, ob) => sum + ob.expectedCents, 0));
+    return {
+      items: unpaid.slice(0, limit),
+      totalCount: unpaid.length,
+      totalUnpaidCents,
+    };
+  }
+
+  getPendingTentativeMovements(today: CivilDate, limit = 25): VirtualTentativeMovement[] {
+    const rawTemplatesById = new Map(
+      this.handle.db
+        .select()
+        .from(recurringTemplates)
+        .all()
+        .map((t) => [t.id, t]),
+    );
+    const typesById = new Map(
+      this.handle.db
+        .select()
+        .from(obligationTypes)
+        .all()
+        .map((t) => [t.id, t]),
+    );
+    const balances = this.ledgerService.getAccountBalances();
+    const rows = this.handle.db
+      .select()
+      .from(cycleObligations)
+      .orderBy(asc(cycleObligations.dueDate))
+      .all();
+
+    const result: VirtualTentativeMovement[] = [];
+    for (const row of rows) {
+      if (row.tentativeDismissed) continue;
+      const enriched = this.enrichObligationRow(row, today, rawTemplatesById, typesById);
+      if (!isUnpaidObligationStatus(enriched.status)) continue;
+      if (enriched.dueDate > today) continue;
+
+      const beforeBalance = balances[enriched.accountId] ?? cents(0);
+      const afterBalance = cents(beforeBalance - enriched.expectedCents);
+
+      result.push({
+        kind: "virtual_obligation",
+        id: `auto-ob-${enriched.id}`,
+        obligationId: enriched.id,
+        payCycleId: enriched.payCycleId,
+        source: "system_obligation",
+        name: enriched.name,
+        summary: `${enriched.name} ($${(enriched.expectedCents / 100).toFixed(2)})`,
+        type: enriched.type,
+        category: enriched.category,
+        expectedCents: enriched.expectedCents,
+        dueDate: enriched.dueDate,
+        status: enriched.status,
+        graceDaysRemaining: enriched.graceDaysRemaining,
+        accountId: enriched.accountId,
+        counterpartyAccountId: enriched.counterpartyAccountId,
+        preview: {
+          accountId: enriched.accountId,
+          beforeBalanceCents: beforeBalance,
+          afterBalanceCents: afterBalance,
+        },
+      });
+
+      if (result.length >= limit) break;
+    }
+
+    return result;
   }
 
   private computeActiveCarryover(
@@ -183,14 +346,21 @@ export class QueryProjectionService {
     });
   }
 
-  getCycleSummary(params?: { payCycleId?: PayCycleId; today?: CivilDate; redactPii?: boolean }) {
+  getCycleSummary(params?: {
+    payCycleId?: PayCycleId;
+    today?: CivilDate;
+    redactPii?: boolean;
+    forAi?: boolean;
+  }) {
     const today = params?.today ?? formatCivilDate(new Date());
     const payCycleId = params?.payCycleId ?? getPayCycleForDate(today);
     const redactPii = params?.redactPii ?? false;
+    const forAi = params?.forAi ?? false;
 
     const balances = this.ledgerService.getAccountBalances();
     const accountRows = this.handle.db.select().from(accounts).all();
     const obligations = this.ensureCycleObligations(payCycleId, today);
+    const previousPending = this.getPendingPreviousObligations(payCycleId, today, forAi ? 10 : 50);
     const carryover = this.computeActiveCarryover(payCycleId, today);
     const quarantinedCents = carryover?.quarantinedReserveCents ?? cents(0);
 
@@ -221,6 +391,7 @@ export class QueryProjectionService {
       obligations,
       quarantinedCents,
       discretionarySpentCents: cents(discretionarySpent),
+      priorCycleUnpaidCents: previousPending.totalUnpaidCents,
     });
 
     const latestSnap = this.handle.db
@@ -281,6 +452,7 @@ export class QueryProjectionService {
       .from(mutationProposals)
       .where(eq(mutationProposals.status, "pending"))
       .all().length;
+    const virtualTentativeCount = this.getPendingTentativeMovements(today, 25).length;
 
     return {
       today,
@@ -291,9 +463,12 @@ export class QueryProjectionService {
       carryover,
       accounts: formattedAccounts,
       obligations,
+      pendingPreviousObligations: previousPending.items,
+      priorCycleUnpaidCount: previousPending.totalCount,
       creditCard: creditCardInfo,
       leaks,
       pendingProposals,
+      pendingTentativeCount: pendingProposals + virtualTentativeCount,
     };
   }
 

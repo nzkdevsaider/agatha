@@ -81,6 +81,8 @@ export function TabularLedger({
     setMessage(t("ledger.reconciledNotice"));
   }
 
+  const accountNames = new Map(dashboard.accounts.map((a) => [a.id, a.name]));
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -221,26 +223,26 @@ export function TabularLedger({
           <table className="w-full text-left text-xs tabular-nums">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                <th className="py-2">{t("ledger.col.date")}</th>
-                <th className="py-2">{t("ledger.col.cycle")}</th>
-                <th className="py-2">{t("ledger.col.account")}</th>
-                <th className="py-2">{t("ledger.col.type")}</th>
-                <th className="py-2">{t("ledger.col.category")}</th>
-                <th className="py-2">{t("ledger.col.description")}</th>
-                <th className="py-2 text-right">{t("ledger.col.amount")}</th>
+                <th className="px-2 py-2">{t("ledger.col.date")}</th>
+                <th className="px-2 py-2">{t("ledger.col.cycle")}</th>
+                <th className="px-2 py-2">{t("ledger.col.account")}</th>
+                <th className="px-2 py-2">{t("ledger.col.type")}</th>
+                <th className="px-2 py-2">{t("ledger.col.category")}</th>
+                <th className="px-2 py-2">{t("ledger.col.description")}</th>
+                <th className="px-2 py-2 text-right">{t("ledger.col.amount")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((tx) => (
                 <tr key={tx.id} className="border-b border-[var(--border-subtle)]/40">
-                  <td className="py-2">{tx.occurredOn}</td>
-                  <td className="py-2 text-[var(--text-muted)]">{tx.payCycleId}</td>
-                  <td className="py-2">{tx.accountId}</td>
-                  <td className="py-2">{t(TX_TYPE_KEY[tx.type])}</td>
-                  <td className="py-2">{tx.category}</td>
-                  <td className="py-2">{tx.description}</td>
+                  <td className="px-2 py-2">{tx.occurredOn}</td>
+                  <td className="px-2 py-2 text-[var(--text-muted)]">{tx.payCycleId}</td>
+                  <td className="px-2 py-2">{accountNames.get(tx.accountId) ?? tx.accountId}</td>
+                  <td className="px-2 py-2">{t(TX_TYPE_KEY[tx.type])}</td>
+                  <td className="px-2 py-2">{tx.category}</td>
+                  <td className="px-2 py-2">{tx.description}</td>
                   <td
-                    className={`py-2 text-right font-semibold ${
+                    className={`px-2 py-2 text-right font-semibold ${
                       tx.amountCents >= 0 ? "text-emerald-400" : "text-rose-300"
                     }`}
                   >

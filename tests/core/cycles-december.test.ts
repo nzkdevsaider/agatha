@@ -3,6 +3,7 @@ import {
   type RecurringTemplateInput,
   computeCarryoverAllocation,
   computeCycleSummary,
+  evaluateObligationDeadline,
   materializeCycleObligations,
 } from "../../src/core/cycles";
 import {
@@ -300,5 +301,98 @@ describe("semi-monthly cycle math and Dec 15 carryover quarantine", () => {
     );
     expect(balances.checking).toBe(cents(49400));
     expect(balances.savings).toBe(cents(6000));
+  });
+
+  test("enforces 23:59:59 civil-date cutoff, maxGraceDays countdown (including 0 days left), and Free Cash deduction", () => {
+    // Same day (until 23:59:59) is Due, never Overdue
+    expect(
+      evaluateObligationDeadline({
+        dueDate: "2026-12-20",
+        maxGraceDays: 3,
+        today: "2026-12-20",
+        isPaid: false,
+        hasReceipt: false,
+      }),
+    ).toEqual({ status: "Due", graceDaysRemaining: null });
+
+    // maxGraceDays = 0 transitions directly to Overdue on dueDate + 1
+    expect(
+      evaluateObligationDeadline({
+        dueDate: "2026-12-20",
+        maxGraceDays: 0,
+        today: "2026-12-21",
+        isPaid: false,
+        hasReceipt: false,
+      }),
+    ).toEqual({ status: "Overdue", graceDaysRemaining: null });
+
+    // maxGraceDays = 3 -> days 1, 2, 3 past due yield 2, 1, 0 days left -> Overdue on day 4
+    expect(
+      evaluateObligationDeadline({
+        dueDate: "2026-12-20",
+        maxGraceDays: 3,
+        today: "2026-12-21",
+        isPaid: false,
+        hasReceipt: false,
+      }),
+    ).toEqual({ status: "GracePeriod", graceDaysRemaining: 2 });
+
+    expect(
+      evaluateObligationDeadline({
+        dueDate: "2026-12-20",
+        maxGraceDays: 3,
+        today: "2026-12-22",
+        isPaid: false,
+        hasReceipt: false,
+      }),
+    ).toEqual({ status: "GracePeriod", graceDaysRemaining: 1 });
+
+    expect(
+      evaluateObligationDeadline({
+        dueDate: "2026-12-20",
+        maxGraceDays: 3,
+        today: "2026-12-23",
+        isPaid: false,
+        hasReceipt: false,
+      }),
+    ).toEqual({ status: "GracePeriod", graceDaysRemaining: 0 });
+
+    expect(
+      evaluateObligationDeadline({
+        dueDate: "2026-12-20",
+        maxGraceDays: 3,
+        today: "2026-12-24",
+        isPaid: false,
+        hasReceipt: false,
+      }),
+    ).toEqual({ status: "Overdue", graceDaysRemaining: null });
+
+    // computeCycleSummary must include GracePeriod, Overdue, and priorCycleUnpaidCents
+    const smartFitBase = BASELINE_TEMPLATES.find((t) => t.id === "tpl-gym");
+    const internetBase = BASELINE_TEMPLATES.find((t) => t.id === "tpl-internet");
+    if (!smartFitBase || !internetBase) {
+      throw new Error("Missing baseline templates");
+    }
+    const templatesWithGrace: RecurringTemplateInput[] = [
+      { ...smartFitBase, maxGraceDays: 3 }, // Smart Fit $28.88 due Dec 20
+      { ...internetBase, maxGraceDays: 0 }, // Internet $13.96 due Dec 18
+    ];
+    const obs = materializeCycleObligations(templatesWithGrace, "2026-12-Q15", "2026-12-22");
+    expect(obs[0]?.status).toBe("GracePeriod");
+    expect(obs[0]?.graceDaysRemaining).toBe(1);
+    expect(obs[1]?.status).toBe("Overdue");
+
+    const summary = computeCycleSummary({
+      payCycleId: "2026-12-Q15",
+      today: "2026-12-22",
+      checkingBalanceCents: cents(10000),
+      obligations: obs,
+      quarantinedCents: cents(0),
+      discretionarySpentCents: cents(0),
+      priorCycleUnpaidCents: cents(1000),
+    });
+    expect(summary.unpaidCommittedCents).toBe(cents(2888 + 1396));
+    expect(summary.priorCycleUnpaidCents).toBe(cents(1000));
+    expect(summary.freeCashCents).toBe(cents(10000 - 2888 - 1396 - 1000));
   });
 });

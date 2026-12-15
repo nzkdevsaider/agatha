@@ -140,6 +140,38 @@ export const UpdateAccountInputSchema = z.object({
 
 export type UpdateAccountInput = z.infer<typeof UpdateAccountInputSchema>;
 
+export const CreateObligationTypeInputSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  slug: z.string().trim().min(1).max(60).optional(),
+});
+
+export type CreateObligationTypeInput = z.infer<typeof CreateObligationTypeInputSchema>;
+
+export const CreateRuleCarryoverInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  targetMonth: z.number().int().min(1).max(12),
+  targetHalf: z.enum(["Q15", "Q30"]),
+  expectedCurrentCycleNetCents: CentsSchema.nonnegative(),
+  expectedNextCycleReserveCents: CentsSchema.nonnegative(),
+  releaseDay: z.number().int().min(1).max(31),
+  isActive: z.boolean().default(true),
+});
+
+export type CreateRuleCarryoverInput = z.infer<typeof CreateRuleCarryoverInputSchema>;
+
+export const UpdateRuleCarryoverInputSchema = CreateRuleCarryoverInputSchema.partial().refine(
+  (obj) => Object.keys(obj).length > 0,
+  "At least one field must be provided",
+);
+
+export type UpdateRuleCarryoverInput = z.infer<typeof UpdateRuleCarryoverInputSchema>;
+
+export const CardAccountInlineSchema = CreateAccountInputSchema.extend({
+  type: z.enum(["CreditCard", "Checking"]).default("CreditCard"),
+});
+
+export type CardAccountInlineInput = z.infer<typeof CardAccountInlineSchema>;
+
 export const CreateTemplateInputSchema = z.object({
   name: z.string().min(1).max(100),
   type: z.enum(["RealExpense", "Transfer"]),
@@ -151,6 +183,10 @@ export const CreateTemplateInputSchema = z.object({
   dueMonth: z.number().int().min(1).max(12).nullable().optional(),
   accountId: z.string().min(1).default("acc-checking"),
   counterpartyAccountId: z.string().min(1).nullable().optional(),
+  obligationTypeId: z.string().min(1).optional(),
+  maxGraceDays: z.number().int().min(0).max(30).default(0),
+  linkedAccountId: z.string().min(1).nullable().optional(),
+  cardAccount: CardAccountInlineSchema.optional(),
   validFrom: CivilDateSchema.optional(),
   isActive: z.boolean().default(true),
 });
@@ -168,6 +204,12 @@ export const UpdateTemplateInputSchema = z.object({
   dueMonth: z.number().int().min(1).max(12).nullable().optional(),
   accountId: z.string().min(1).optional(),
   counterpartyAccountId: z.string().min(1).nullable().optional(),
+  obligationTypeId: z.string().min(1).optional(),
+  maxGraceDays: z.number().int().min(0).max(30).optional(),
+  linkedAccountId: z.string().min(1).nullable().optional(),
+  cardAccount: UpdateAccountInputSchema.extend({
+    type: z.enum(["CreditCard", "Checking"]).optional(),
+  }).optional(),
   isActive: z.boolean().optional(),
 });
 

@@ -47,6 +47,15 @@ export const transactions = sqliteTable("transactions", {
   createdAt: text("created_at").notNull(),
 });
 
+export const obligationTypes = sqliteTable("obligation_types", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  handlerKind: text("handler_kind").notNull().default("standard"), // standard | card
+  isSystem: integer("is_system", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull(),
+});
+
 export const recurringTemplates = sqliteTable("recurring_templates", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -63,6 +72,10 @@ export const recurringTemplates = sqliteTable("recurring_templates", {
   counterpartyAccountId: text("counterparty_account_id").references(() => accounts.id, {
     onDelete: "restrict",
   }),
+  obligationTypeId: text("obligation_type_id").references(() => obligationTypes.id, {
+    onDelete: "restrict",
+  }),
+  maxGraceDays: integer("max_grace_days").notNull().default(0),
   validFrom: text("valid_from").notNull(),
   validTo: text("valid_to"),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
@@ -79,12 +92,15 @@ export const cycleObligations = sqliteTable(
     expectedCents: integer("expected_cents").notNull(),
     actualCents: integer("actual_cents"),
     dueDate: text("due_date").notNull(),
-    status: text("status").notNull(), // Upcoming | Due | PaidUnverified | PaidWithProof | Reconciled
+    status: text("status").notNull(), // Upcoming | Due | GracePeriod | Overdue | PaidUnverified | PaidWithProof | Reconciled
     transactionId: text("transaction_id").references(() => transactions.id, {
       onDelete: "set null",
     }),
     receiptId: text("receipt_id").references(() => receiptAssets.id, { onDelete: "set null" }),
     paidOn: text("paid_on"),
+    tentativeDismissed: integer("tentative_dismissed", { mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (table) => [
     uniqueIndex("idx_cycle_obligations_template_cycle").on(

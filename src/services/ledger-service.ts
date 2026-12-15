@@ -207,6 +207,14 @@ export class LedgerService {
     if (!ob) {
       throw new Error(`Obligation not found: ${obligationId}`);
     }
+    if (
+      ob.transactionId !== null ||
+      ob.status === "PaidUnverified" ||
+      ob.status === "PaidWithProof" ||
+      ob.status === "Reconciled"
+    ) {
+      throw new Error("OBLIGATION_ALREADY_PAID");
+    }
     const tpl = this.handle.db
       .select()
       .from(recurringTemplates)

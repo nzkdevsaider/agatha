@@ -1,17 +1,20 @@
 import type { TranslationKey } from "./en";
 
 export const es: Record<TranslationKey, string> = {
-  "app.documentTitle": "Agatha — Control de Misión Financiera",
-  "header.title": "Agatha Control de Misión",
+  "app.documentTitle": "Agatha",
+  "header.title": "Agatha",
   "header.loading": "Cargando libro quincenal de Panamá...",
   "header.cycleMeta": "{cycleId} ({startDate} .. {endDate}) • Rev #{revision}",
   "nav.ariaLabel": "Secciones principales",
-  "nav.mission": "Control de Misión",
+  "nav.mission": "Dashboard",
   "nav.missionDesc": "Efectivo libre disponible, margen diario, señales de fuga y proyección.",
   "nav.obligations": "Obligaciones",
-  "nav.obligationsDesc": "Marque facturas del ciclo actual como pagadas y adjunte comprobantes.",
+  "nav.obligationsDesc":
+    "Administre obligaciones, tarjetas, días de gracia, pendientes de ciclos previos y pagos.",
   "nav.ledger": "Libro Tabular",
   "nav.ledgerDesc": "Registre ingresos, gastos o transferencias y concilie su tarjeta de crédito.",
+  "nav.rules": "Reglas",
+  "nav.rulesDesc": "Configure reglas de cuarentena de adelantos, reservas y días de liberación.",
   "nav.manage": "Tarjetas y Reglas",
   "nav.manageDesc": "Agregue o edite tarjetas de débito/crédito, cuentas y obligaciones fijas.",
   "nav.proposals": "Propuestas",
@@ -27,9 +30,9 @@ export const es: Record<TranslationKey, string> = {
   "errors.loadDashboard": "No se pudo cargar el panel principal",
 
   // Mission Control
-  "mission.collisionTitle": "Colisión de Fecha: Quincena y Vencimiento de Tarjeta",
+  "mission.collisionTitle": "Último Día de Pago de Tarjeta ({dueDate})",
   "mission.collisionDesc":
-    "El pago de la tarjeta vence el {dueDate} (faltan {days} días), el mismo día que entra la quincena del 15. Fondee el pago con anticipación para evitar demoras ACH antes del corte el {closeDate}.",
+    "El último día para pagar este ciclo de la tarjeta es el {dueDate} hasta las 11:59 PM (faltan {days} días), coincidiendo con la quincena del 15. Puede pagar con anticipación dentro del ciclo para evitar demoras ACH antes del corte el {closeDate}.",
   "mission.quarantineTitle": "Cuarentena de Adelanto Activa ({cycleId})",
   "mission.quarantineLocked": "{amount} reservados hasta el {releaseDate}",
   "mission.decimoSurplus": "Excedente Real del Décimo",
@@ -51,6 +54,10 @@ export const es: Record<TranslationKey, string> = {
   "mission.col.projectedFree": "Libre Proyectado",
 
   // Leak codes
+  "leakTitle.FREE_CASH_OVERSPENT": "Efectivo Libre Excedido",
+  "leakTitle.STATEMENT_VARIANCE": "Diferencia en Estado de Cuenta",
+  "leakTitle.BILL_CREEP": "Factura Sobre Presupuesto",
+  "leakTitle.MISSING_RECEIPT": "Comprobante Faltante",
   "leak.FREE_CASH_OVERSPENT": "El gasto discrecional superó el efectivo libre restante del ciclo.",
   "leak.STATEMENT_VARIANCE":
     "El saldo del estado de cuenta superó lo proyectado (intereses, ITBMS o cargos bancarios).",
@@ -75,13 +82,66 @@ export const es: Record<TranslationKey, string> = {
   "obligations.payProof": "Pagar + Comprobante",
   "obligations.markPaid": "Marcar Pagado",
   "obligations.payFailed": "No se pudo registrar el pago",
+  "obligations.priorTitle": "Obligaciones Pendientes de Ciclos Anteriores ({count})",
+  "obligations.priorSubtitle":
+    "Obligaciones sin pagar de ciclos previos (incluye movimientos tentativos rechazados). Se descuentan del Efectivo Libre hasta pagarse.",
+  "obligations.priorEmpty": "No hay obligaciones pendientes de ciclos anteriores.",
+  "obligations.manageTitle": "Crear y Administrar Obligaciones",
+  "obligations.manageSubtitle":
+    "Cree nuevas obligaciones (Servicios, Suscripciones, Tarjetas o tipos personalizados) y edite ciclo, vencimiento, días de gracia o monto esperado.",
+  "obligations.createBtn": "Crear Obligación",
+  "obligations.typeLabel": "Tipo de Obligación",
+  "obligations.newTypePlaceholder": "Nuevo tipo (ej., Educación)",
+  "obligations.addTypeBtn": "Nuevo Tipo",
+  "obligations.graceDaysLabel": "Días máximos de gracia (0-30)",
+  "obligations.graceDaysShort": "+{days}d gracia",
+  "obligations.cardLinkModeNew": "Crear nueva cuenta de Tarjeta de Crédito",
+  "obligations.cardLinkModeExisting": "Vincular cuenta/tarjeta existente",
+  "obligations.typeSystem.services": "Servicios",
+  "obligations.typeSystem.subscriptions": "Suscripciones",
+  "obligations.typeSystem.cards": "Tarjetas",
 
   // Obligation statuses
   "status.Upcoming": "Próximo",
-  "status.Due": "Vencido / Hoy",
+  "status.Due": "Vence hoy (hasta 11:59 PM)",
+  "status.GracePeriod": "A punto de vencer (quedan {days} días)",
+  "status.GracePeriodOne": "A punto de vencer (queda 1 día)",
+  "status.GracePeriodToday": "Vence hoy (11:59 PM)",
+  "status.Overdue": "Vencido",
   "status.PaidUnverified": "Pagado (Sin Comprobante)",
   "status.PaidWithProof": "Pagado (Verificado)",
   "status.Reconciled": "Conciliado",
+
+  // Notification Bell (Tentative Movements)
+  "bell.ariaLabel": "Notificaciones de movimientos tentativos",
+  "bell.title": "Movimientos Tentativos ({count})",
+  "bell.subtitle":
+    "Verifique obligaciones vencidas, propuestas de IA y capturas móviles antes de registrarlas.",
+  "bell.empty": "No hay movimientos tentativos pendientes.",
+  "bell.accept": "Aceptar",
+  "bell.reject": "Rechazar",
+  "bell.historyToggle": "Historial Reciente",
+  "bell.pendingToggle": "Pendientes",
+  "bell.sourceSystem": "Obligación del Ciclo",
+  "bell.balanceImpact": "{before} -> {after}",
+  "bell.historyEmpty": "No hay decisiones recientes de propuestas.",
+
+  // Dedicated Rules Screen
+  "rules.title": "Reglas de Cuarentena y Adelantos",
+  "rules.subtitle":
+    "Administre reservas de adelanto salarial (como el bloqueo de $534.00 en diciembre) y días de liberación de forma independiente.",
+  "rules.addBtn": "Agregar Regla",
+  "rules.namePlaceholder": "Nombre de regla (ej., Cuarentena Vacaciones Diciembre)",
+  "rules.monthLabel": "Mes objetivo (1-12)",
+  "rules.halfLabel": "Quincena objetivo",
+  "rules.currentNetLabel": "Neto Esperado Ciclo Actual ($)",
+  "rules.reserveLabel": "Reserva Próximo Ciclo ($)",
+  "rules.releaseDayLabel": "Día de Liberación (1-31)",
+  "rules.empty": "No hay reglas de cuarentena configuradas.",
+  "rules.deleteBtn": "Eliminar",
+  "rules.activeBadge": "Activa",
+  "rules.inactiveBadge": "Inactiva",
+  "rules.metaLine": "Mes {month} • {half} • Neto {net} • Reserva {reserve} • Liberación día {day}",
 
   // Transaction types
   "txType.Income": "Ingreso",
@@ -145,6 +205,8 @@ export const es: Record<TranslationKey, string> = {
   "manage.cadence.monthly": "Mensual",
   "manage.cadence.annual": "Anual",
   "manage.saveBtn": "Guardar",
+  "manage.editBtn": "Editar",
+  "manage.cancelBtn": "Cancelar",
   "manage.deactivateBtn": "Desactivar",
   "manage.activateBtn": "Activar",
   "manage.savedNotice": "Cambios guardados.",
@@ -180,7 +242,8 @@ export const es: Record<TranslationKey, string> = {
   "ai.sendBtn": "Enviar",
   "ai.sending": "Consultando...",
   "ai.toolsUsed": "Herramientas: {tools}",
-  "ai.proposalsStaged": "{count} propuesta(s) creada(s) — revíselas en la pestaña Propuestas.",
+  "ai.proposalsStaged":
+    "{count} movimiento(s) tentativo(s) creado(s) — revíselos en la campana de notificaciones.",
   "ai.baseUrlLabel": "URL Base OpenAI-Compatible",
   "ai.modelLabel": "Modelo",
   "ai.apiKeyLabel": "API Key (opcional para Ollama local)",

@@ -2,6 +2,7 @@ import {
   type CivilDate,
   type PayCycleHalf,
   type PayCycleId,
+  daysBetweenInclusive,
   getCycleDateWindow,
   getRemainingDaysInCycle,
   lastDayOfMonth,
@@ -14,9 +15,63 @@ import { type Cents, addCents, cents, subCents } from "./money";
 export type ObligationStatus =
   | "Upcoming"
   | "Due"
+  | "GracePeriod"
+  | "Overdue"
   | "PaidUnverified"
   | "PaidWithProof"
   | "Reconciled";
+
+export function isUnpaidObligationStatus(status: ObligationStatus): boolean {
+  return (
+    status === "Upcoming" || status === "Due" || status === "GracePeriod" || status === "Overdue"
+  );
+}
+
+export interface DeadlineEvaluationInput {
+  dueDate: CivilDate;
+  maxGraceDays: number;
+  today: CivilDate;
+  isPaid: boolean;
+  hasReceipt: boolean;
+  isReconciled?: boolean;
+}
+
+export interface DeadlineEvaluationResult {
+  status: ObligationStatus;
+  graceDaysRemaining: number | null;
+}
+
+export function evaluateObligationDeadline(
+  input: DeadlineEvaluationInput,
+): DeadlineEvaluationResult {
+  if (input.isPaid) {
+    const status: ObligationStatus = input.isReconciled
+      ? "Reconciled"
+      : input.hasReceipt
+        ? "PaidWithProof"
+        : "PaidUnverified";
+    return { status, graceDaysRemaining: null };
+  }
+
+  if (input.today < input.dueDate) {
+    return { status: "Upcoming", graceDaysRemaining: null };
+  }
+
+  if (input.today === input.dueDate) {
+    return { status: "Due", graceDaysRemaining: null };
+  }
+
+  const maxGrace = Math.max(0, Math.trunc(input.maxGraceDays));
+  const daysPastDue = daysBetweenInclusive(input.dueDate, input.today) - 1;
+  if (maxGrace > 0 && daysPastDue <= maxGrace) {
+    return {
+      status: "GracePeriod",
+      graceDaysRemaining: maxGrace - daysPastDue,
+    };
+  }
+
+  return { status: "Overdue", graceDaysRemaining: null };
+}
 
 export interface RecurringTemplateInput {
   id: string;
@@ -26,6 +81,7 @@ export interface RecurringTemplateInput {
   expectedCents: Cents;
   assignedCycle: PayCycleHalf;
   dueDay: number;
+  maxGraceDays?: number;
   validFrom: CivilDate;
   validTo: CivilDate | null;
   cadence: "semi_monthly" | "monthly" | "annual";
@@ -42,6 +98,8 @@ export interface MaterializedObligation {
   expectedCents: Cents;
   actualCents: Cents | null;
   dueDate: CivilDate;
+  maxGraceDays: number;
+  graceDaysRemaining: number | null;
   status: ObligationStatus;
   hasReceipt: boolean;
 }
@@ -72,12 +130,14 @@ export interface CycleSummaryInput {
   obligations: readonly MaterializedObligation[];
   quarantinedCents: Cents;
   discretionarySpentCents: Cents;
+  priorCycleUnpaidCents?: Cents;
 }
 
 export interface CycleSummary {
   payCycleId: PayCycleId;
   totalCommittedCents: Cents;
   unpaidCommittedCents: Cents;
+  priorCycleUnpaidCents: Cents;
   quarantinedCents: Cents;
   availableCheckingCents: Cents;
   freeCashCents: Cents;
@@ -114,7 +174,14 @@ export function materializeCycleObligations(
     if (tpl.cadence === "annual" && tpl.dueMonth !== month) continue;
 
     const dueDate = resolveDueDateInCycle(payCycleId, tpl.dueDay);
-    const status: ObligationStatus = today >= dueDate ? "Due" : "Upcoming";
+    const maxGraceDays = Math.max(0, Math.trunc(tpl.maxGraceDays ?? 0));
+    const evaluation = evaluateObligationDeadline({
+      dueDate,
+      maxGraceDays,
+      today,
+      isPaid: false,
+      hasReceipt: false,
+    });
 
     result.push({
       templateId: tpl.id,
@@ -125,7 +192,9 @@ export function materializeCycleObligations(
       expectedCents: tpl.expectedCents,
       actualCents: null,
       dueDate,
-      status,
+      maxGraceDays,
+      graceDaysRemaining: evaluation.graceDaysRemaining,
+      status: evaluation.status,
       hasReceipt: false,
     });
   }
@@ -178,13 +247,14 @@ export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
   for (const ob of input.obligations) {
     const amount = ob.actualCents ?? ob.expectedCents;
     totalCommitted += amount;
-    if (ob.status === "Upcoming" || ob.status === "Due") {
+    if (isUnpaidObligationStatus(ob.status)) {
       unpaidCommitted += ob.expectedCents;
     }
   }
 
+  const priorCycleUnpaid = input.priorCycleUnpaidCents ?? cents(0);
   const availableChecking = cents(
-    input.checkingBalanceCents - input.quarantinedCents - unpaidCommitted,
+    input.checkingBalanceCents - input.quarantinedCents - unpaidCommitted - priorCycleUnpaid,
   );
   const freeCash = cents(availableChecking - input.discretionarySpentCents);
   const remainingDays = getRemainingDaysInCycle(input.payCycleId, input.today);
@@ -194,6 +264,7 @@ export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
     payCycleId: input.payCycleId,
     totalCommittedCents: cents(totalCommitted),
     unpaidCommittedCents: cents(unpaidCommitted),
+    priorCycleUnpaidCents: priorCycleUnpaid,
     quarantinedCents: input.quarantinedCents,
     availableCheckingCents: availableChecking,
     freeCashCents: freeCash,

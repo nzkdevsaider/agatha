@@ -1,231 +1,182 @@
+"use client";
 import { cn } from "@/lib/utils";
-import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
-import { useState } from "react";
+import { IconMenu2, IconX } from "@tabler/icons-react";
+import { AnimatePresence, motion } from "motion/react";
+import type React from "react";
+import { createContext, useContext, useState } from "react";
 
-export interface SidebarNavItem {
-  id: string;
-  title: string;
-  description: string;
-  icon: ReactNode;
-  badge?: number;
-  active?: boolean;
-  onClick: () => void;
+interface Links {
+  label: string;
+  href: string;
+  icon: React.JSX.Element | React.ReactNode;
 }
 
-interface SidebarProps {
-  brand: ReactNode;
-  brandCompact: ReactNode;
-  items: SidebarNavItem[];
-  footer: (collapsed: boolean) => ReactNode;
-  navAriaLabel: string;
-  collapseLabel: string;
-  expandLabel: string;
+interface SidebarContextProps {
+  open: boolean;
+  setOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  animate: boolean;
 }
 
-export function Sidebar({
-  brand,
-  brandCompact,
-  items,
-  footer,
-  navAriaLabel,
-  collapseLabel,
-  expandLabel,
-}: SidebarProps) {
-  const reduced = useReducedMotion();
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+const SidebarContext = createContext<SidebarContextProps | undefined>(undefined);
 
+export const useSidebar = () => {
+  const context = useContext(SidebarContext);
+  if (!context) {
+    throw new Error("useSidebar must be used within a SidebarProvider");
+  }
+  return context;
+};
+
+export const SidebarProvider = ({
+  children,
+  open: openProp,
+  setOpen: setOpenProp,
+  animate = true,
+}: {
+  children: React.ReactNode;
+  open?: boolean;
+  setOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  animate?: boolean;
+}) => {
+  const [openState, setOpenState] = useState(false);
+
+  const open = openProp !== undefined ? openProp : openState;
+  const setOpen = setOpenProp !== undefined ? setOpenProp : setOpenState;
+
+  return (
+    <SidebarContext.Provider value={{ open, setOpen, animate: animate }}>
+      {children}
+    </SidebarContext.Provider>
+  );
+};
+
+export const Sidebar = ({
+  children,
+  open,
+  setOpen,
+  animate,
+}: {
+  children: React.ReactNode;
+  open?: boolean;
+  setOpen?: React.Dispatch<React.SetStateAction<boolean>>;
+  animate?: boolean;
+}) => {
+  return (
+    <SidebarProvider open={open} setOpen={setOpen} animate={animate}>
+      {children}
+    </SidebarProvider>
+  );
+};
+
+export const SidebarBody = (props: React.ComponentProps<typeof motion.div>) => {
   return (
     <>
-      {/* Mobile top bar */}
-      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-4 py-3 backdrop-blur md:hidden">
-        <div>{brand}</div>
-        <button
-          type="button"
-          aria-expanded={mobileOpen}
-          aria-label={navAriaLabel}
-          onClick={() => setMobileOpen(true)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-        >
-          <Menu className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Mobile slide-over sidebar */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 md:hidden">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setMobileOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-xs"
-            />
-            <motion.aside
-              aria-label={navAriaLabel}
-              initial={reduced ? { x: 0 } : { x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={reduced ? { opacity: 0 } : { x: "-100%" }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative flex h-full w-72 flex-col justify-between border-r border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-2xl"
-            >
-              <div>
-                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-                  <div>{brand}</div>
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    onClick={() => setMobileOpen(false)}
-                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-white"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <nav className="mt-4 space-y-1.5">
-                  {items.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-current={item.active ? "page" : undefined}
-                      onClick={() => {
-                        item.onClick();
-                        setMobileOpen(false);
-                      }}
-                      className={cn(
-                        "flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
-                        item.active
-                          ? "bg-sky-500 text-slate-950"
-                          : "text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]",
-                      )}
-                    >
-                      <span className="mt-0.5 shrink-0">{item.icon}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2 text-xs font-semibold">
-                          <span>{item.title}</span>
-                          {item.badge !== undefined && item.badge > 0 && (
-                            <span
-                              className={cn(
-                                "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-                                item.active
-                                  ? "bg-slate-950/20 text-slate-950"
-                                  : "bg-sky-500/20 text-sky-300",
-                              )}
-                            >
-                              {item.badge}
-                            </span>
-                          )}
-                        </span>
-                        <span
-                          className={cn(
-                            "mt-0.5 block text-[11px] leading-snug",
-                            item.active ? "text-slate-900/80" : "text-[var(--text-muted)]",
-                          )}
-                        >
-                          {item.description}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </nav>
-              </div>
-              <div className="border-t border-[var(--border-subtle)] pt-3">{footer(false)}</div>
-            </motion.aside>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Desktop persistent collapsible sidebar */}
-      <motion.aside
-        aria-label={navAriaLabel}
-        animate={{ width: collapsed ? 76 : 264 }}
-        transition={{ duration: reduced ? 0 : 0.18, ease: "easeOut" }}
-        className="sticky top-0 hidden h-screen shrink-0 flex-col justify-between border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 md:flex"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <div className="min-w-0 overflow-hidden">{collapsed ? brandCompact : brand}</div>
-            <button
-              type="button"
-              onClick={() => setCollapsed((prev) => !prev)}
-              aria-label={collapsed ? expandLabel : collapseLabel}
-              title={collapsed ? expandLabel : collapseLabel}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:border-sky-400/50 hover:text-white"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
-            </button>
-          </div>
-
-          <nav className="space-y-1">
-            {items.map((item) => (
-              <SidebarItemButton key={item.id} item={item} collapsed={collapsed} />
-            ))}
-          </nav>
-        </div>
-
-        <div className="border-t border-[var(--border-subtle)] pt-3">{footer(collapsed)}</div>
-      </motion.aside>
+      <DesktopSidebar {...props} />
+      <MobileSidebar {...(props as React.ComponentProps<"div">)} />
     </>
   );
-}
+};
 
-function SidebarItemButton({ item, collapsed }: { item: SidebarNavItem; collapsed: boolean }) {
-  const reduced = useReducedMotion();
-  const [hovered, setHovered] = useState(false);
-
+export const DesktopSidebar = ({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof motion.div>) => {
+  const { open, setOpen, animate } = useSidebar();
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={item.onClick}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        onFocus={() => setHovered(true)}
-        onBlur={() => setHovered(false)}
-        aria-current={item.active ? "page" : undefined}
-        className={cn(
-          "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-medium transition-colors",
-          collapsed && "justify-center px-2",
-          item.active
-            ? "bg-sky-500 text-slate-950 shadow-sm"
-            : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
-        )}
-      >
-        <span className="shrink-0">{item.icon}</span>
-        {!collapsed && <span className="flex-1 truncate text-left">{item.title}</span>}
-        {!collapsed && item.badge !== undefined && item.badge > 0 && (
-          <span
+    <motion.div
+      className={cn(
+        "h-full px-4 py-4 hidden  md:flex md:flex-col bg-neutral-100 dark:bg-neutral-800 w-[300px] shrink-0",
+        className,
+      )}
+      animate={{
+        width: animate ? (open ? "300px" : "60px") : "300px",
+      }}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      {...props}
+    >
+      {children}
+    </motion.div>
+  );
+};
+
+export const MobileSidebar = ({ className, children, ...props }: React.ComponentProps<"div">) => {
+  const { open, setOpen } = useSidebar();
+  return (
+    <div
+      className={cn(
+        "h-10 px-4 py-4 flex flex-row md:hidden  items-center justify-between bg-neutral-100 dark:bg-neutral-800 w-full",
+      )}
+      {...props}
+    >
+      <div className="flex justify-end z-20 w-full">
+        <button
+          type="button"
+          aria-label="Toggle navigation"
+          onClick={() => setOpen(!open)}
+          className="text-neutral-800 dark:text-neutral-200"
+        >
+          <IconMenu2 />
+        </button>
+      </div>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ x: "-100%", opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: "-100%", opacity: 0 }}
+            transition={{
+              duration: 0.3,
+              ease: "easeInOut",
+            }}
             className={cn(
-              "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-              item.active ? "bg-slate-950/20 text-slate-950" : "bg-sky-500/20 text-sky-300",
+              "fixed h-full w-full inset-0 bg-white dark:bg-neutral-900 p-10 z-[100] flex flex-col justify-between",
+              className,
             )}
           >
-            {item.badge}
-          </span>
-        )}
-      </button>
-
-      <AnimatePresence>
-        {hovered && (
-          <motion.div
-            role="tooltip"
-            initial={reduced ? { opacity: 1 } : { opacity: 0, x: -4 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={reduced ? { opacity: 0 } : { opacity: 0, x: -2 }}
-            transition={{ duration: 0.12 }}
-            className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 w-60 -translate-y-1/2 rounded-lg border border-[var(--border-strong)] bg-slate-950/95 px-3 py-2 text-left shadow-xl backdrop-blur"
-          >
-            <p className="text-xs font-semibold text-white">{item.title}</p>
-            <p className="mt-0.5 text-[11px] leading-snug text-slate-300">{item.description}</p>
+            <button
+              type="button"
+              aria-label="Close navigation"
+              className="absolute right-10 top-10 z-50 text-neutral-800 dark:text-neutral-200"
+              onClick={() => setOpen(!open)}
+            >
+              <IconX />
+            </button>
+            {children}
           </motion.div>
         )}
       </AnimatePresence>
     </div>
   );
-}
+};
+
+export const SidebarLink = ({
+  link,
+  className,
+  ...props
+}: {
+  link: Links;
+  className?: string;
+} & React.AnchorHTMLAttributes<HTMLAnchorElement>) => {
+  const { open, animate } = useSidebar();
+  return (
+    <a
+      href={link.href}
+      className={cn("flex items-center justify-start gap-2  group/sidebar py-2", className)}
+      {...props}
+    >
+      {link.icon}
+
+      <motion.span
+        animate={{
+          display: animate ? (open ? "inline-block" : "none") : "inline-block",
+          opacity: animate ? (open ? 1 : 0) : 1,
+        }}
+        className="text-neutral-700 dark:text-neutral-200 text-sm group-hover/sidebar:translate-x-1 transition duration-150 whitespace-pre inline-block !p-0 !m-0"
+      >
+        {link.label}
+      </motion.span>
+    </a>
+  );
+};

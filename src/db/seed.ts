@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type AgathaDbHandle, openAgathaDb } from "./client";
-import { accounts, carryoverRules, recurringTemplates } from "./schema";
+import { accounts, carryoverRules, obligationTypes, recurringTemplates } from "./schema";
 
 export interface SeedConfig {
   employer: string;
@@ -68,6 +68,37 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
   const dataDir = process.env.AGATHA_DATA_DIR ?? "./data";
   const cfg = config ?? loadSeedConfig(dataDir);
   const now = new Date().toISOString();
+
+  const systemTypes = [
+    {
+      id: "type-services",
+      slug: "services",
+      name: "Services",
+      handlerKind: "standard",
+      isSystem: true,
+      createdAt: now,
+    },
+    {
+      id: "type-subscriptions",
+      slug: "subscriptions",
+      name: "Subscriptions",
+      handlerKind: "standard",
+      isSystem: true,
+      createdAt: now,
+    },
+    {
+      id: "type-cards",
+      slug: "cards",
+      name: "Cards",
+      handlerKind: "card",
+      isSystem: true,
+      createdAt: now,
+    },
+  ];
+
+  for (const st of systemTypes) {
+    handle.db.insert(obligationTypes).values(st).onConflictDoNothing().run();
+  }
 
   for (const acc of cfg.accounts) {
     handle.db
@@ -285,8 +316,29 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
   ];
 
   for (const tpl of baselineTemplates) {
-    handle.db.insert(recurringTemplates).values(tpl).onConflictDoNothing().run();
+    const obligationTypeId =
+      tpl.category === "Subscriptions"
+        ? "type-subscriptions"
+        : tpl.category === "Debt" || tpl.category === "BankFees"
+          ? "type-cards"
+          : "type-services";
+    handle.db
+      .insert(recurringTemplates)
+      .values({ ...tpl, obligationTypeId, maxGraceDays: 0 })
+      .onConflictDoNothing()
+      .run();
   }
+
+  handle.sqlite.run(`
+    UPDATE recurring_templates
+    SET obligation_type_id = CASE
+      WHEN LOWER(category) IN ('subscriptions', 'ai', 'streaming') THEN 'type-subscriptions'
+      WHEN LOWER(category) IN ('debt', 'credit_card', 'cards', 'bankfees')
+        OR counterparty_account_id IN (SELECT id FROM accounts WHERE type = 'CreditCard') THEN 'type-cards'
+      ELSE 'type-services'
+    END
+    WHERE obligation_type_id IS NULL
+  `);
 
   handle.db
     .insert(carryoverRules)
