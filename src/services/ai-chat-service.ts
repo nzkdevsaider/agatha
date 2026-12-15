@@ -501,7 +501,32 @@ export class AiChatService {
       });
       const res = this.proposalService.createProposal(parsed);
       stagedProposalIds.push(res.proposal.id);
-      return JSON.stringify(res);
+
+      // Check for potential duplicates in recent ledger transactions
+      let potentialDuplicates: Array<{
+        id: string;
+        occurredOn: string;
+        amountCents: number;
+        description: string;
+        type: string;
+      }> = [];
+      if (parsed.payload.action === "create_transaction") {
+        const targetAmt = Math.abs(parsed.payload.data.amountCents);
+        const targetDate = parsed.payload.data.occurredOn;
+        const recent = this.queryService.queryTransactions({ limit: 50, offset: 0 }).items;
+        potentialDuplicates = recent
+          .filter((tx) => Math.abs(tx.amountCents) === targetAmt && tx.occurredOn === targetDate)
+          .slice(0, 5)
+          .map((tx) => ({
+            id: tx.id,
+            occurredOn: tx.occurredOn,
+            amountCents: tx.amountCents,
+            description: tx.description,
+            type: tx.type,
+          }));
+      }
+
+      return JSON.stringify(potentialDuplicates.length > 0 ? { ...res, potentialDuplicates } : res);
     }
     return JSON.stringify({ error: `Unknown tool: ${name}` });
   }
@@ -539,8 +564,9 @@ export class AiChatService {
       "3. If MULTIPLE accounts of the requested type exist and it is ambiguous which one the user meant, list the available accounts by their human name and last4 (never ask for raw IDs) and ask the user to pick by name.",
       "4. Always call the provided tools (list_accounts, get_cycle_summary, query_transactions, propose_mutation) — never invent numbers.",
       "5. CRITICAL MONEY UNIT RULE: Every field ending in 'Cents' is integer cents (1/100 USD). Divide by 100 before presenting (e.g., -54496 cents = -$544.96, NEVER -$54,496.00). Prefer reading formattedUsd.",
-      "6. When the user reports a payment, expense, income, transfer, or credit card reconciliation, call propose_mutation immediately using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given.",
-      "7. Never claim a balance was updated directly: tell the user the tentative movements were staged for approval in the top-bar Notification Bell.",
+      "6. DUPLICATE PROTECTION (MANDATORY): BEFORE calling propose_mutation, ALWAYS call query_transactions first to check if a transaction with the same amount/date/purpose already exists. If a matching or very similar movement already exists, DO NOT call propose_mutation yet — ask the user first whether it is a duplicate or a separate distinct movement.",
+      "7. When the user confirms or reports a new (non-duplicate) payment, expense, income, transfer, or credit card reconciliation, call propose_mutation using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given.",
+      "8. Never claim a balance was updated directly: tell the user the tentative movements were staged for approval in the top-bar Notification Bell.",
       langInstruction,
     ].join("\n");
 

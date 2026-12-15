@@ -256,7 +256,9 @@ export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
   const availableChecking = cents(
     input.checkingBalanceCents - input.quarantinedCents - unpaidCommitted - priorCycleUnpaid,
   );
-  const freeCash = cents(availableChecking - input.discretionarySpentCents);
+  // checkingBalanceCents already reflects all posted discretionary expenses,
+  // so freeCash equals availableChecking without double-subtracting discretionarySpentCents.
+  const freeCash = availableChecking;
   const remainingDays = getRemainingDaysInCycle(input.payCycleId, input.today);
   const dailyAllowance = remainingDays > 0 ? cents(Math.round(freeCash / remainingDays)) : cents(0);
 

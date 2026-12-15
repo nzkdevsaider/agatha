@@ -1,4 +1,5 @@
-import { AlertTriangle, Calendar, ShieldAlert, TrendingDown, Wallet } from "lucide-react";
+import { AlertTriangle, Calendar, Info, ShieldAlert, TrendingDown, Wallet } from "lucide-react";
+import { useState } from "react";
 import { BentoGrid } from "../components/ui/bento-grid";
 import { SpotlightCard } from "../components/ui/spotlight-card";
 import { useI18n } from "../i18n";
@@ -19,6 +20,34 @@ const LEAK_TITLE_MAP: Record<string, TranslationKey> = {
   BILL_CREEP: "leakTitle.BILL_CREEP",
   MISSING_RECEIPT: "leakTitle.MISSING_RECEIPT",
 };
+
+function StatInfoTooltip({ label, text }: { label: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex items-center">
+      <button
+        type="button"
+        aria-label={label}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={() => setOpen((prev) => !prev)}
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:text-sky-300 focus:text-sky-300 focus:outline-none"
+      >
+        <Info className="h-3.5 w-3.5" />
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-lg border border-[var(--border-strong)] bg-slate-950/95 px-3 py-2 text-left text-[11px] leading-relaxed font-normal text-slate-200 shadow-xl backdrop-blur"
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
   const { t } = useI18n();
@@ -86,9 +115,23 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
       )}
 
       <BentoGrid>
-        <SpotlightCard accent={summary.freeCashCents < 0 ? "danger" : "positive"}>
+        <SpotlightCard
+          className="overflow-visible"
+          accent={summary.freeCashCents < 0 ? "danger" : "positive"}
+        >
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>{t("mission.freeCashLabel")}</span>
+            <span className="inline-flex items-center gap-1.5">
+              {t("mission.freeCashLabel")}
+              <StatInfoTooltip
+                label={t("mission.infoAria", { title: t("mission.freeCashLabel") })}
+                text={t("mission.infoFreeCash", {
+                  checking: formatMoney(checking?.balanceCents ?? 0),
+                  quarantine: formatMoney(summary.quarantinedCents),
+                  unpaid: formatMoney(summary.unpaidCommittedCents),
+                  prior: formatMoney(summary.priorCycleUnpaidCents),
+                })}
+              />
+            </span>
             <Wallet className="h-4 w-4 text-sky-400" />
           </div>
           <p className="mt-2 text-3xl font-bold tabular-nums">
@@ -102,9 +145,18 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           </p>
         </SpotlightCard>
 
-        <SpotlightCard>
+        <SpotlightCard className="overflow-visible">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>{t("mission.checkingLabel")}</span>
+            <span className="inline-flex items-center gap-1.5">
+              {t("mission.checkingLabel")}
+              <StatInfoTooltip
+                label={t("mission.infoAria", { title: t("mission.checkingLabel") })}
+                text={t("mission.infoChecking", {
+                  balance: formatMoney(checking?.balanceCents ?? 0),
+                  unpaid: formatMoney(summary.unpaidCommittedCents),
+                })}
+              />
+            </span>
             <Calendar className="h-4 w-4 text-sky-400" />
           </div>
           <p className="mt-2 text-2xl font-bold tabular-nums">
@@ -115,9 +167,18 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           </p>
         </SpotlightCard>
 
-        <SpotlightCard accent="positive">
+        <SpotlightCard className="overflow-visible" accent="positive">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>{t("mission.savingsLabel")}</span>
+            <span className="inline-flex items-center gap-1.5">
+              {t("mission.savingsLabel")}
+              <StatInfoTooltip
+                label={t("mission.infoAria", { title: t("mission.savingsLabel") })}
+                text={t("mission.infoSavings", {
+                  balance: formatMoney(savings?.balanceCents ?? 0),
+                  quarantine: formatMoney(summary.quarantinedCents),
+                })}
+              />
+            </span>
             <Wallet className="h-4 w-4 text-emerald-400" />
           </div>
           <p className="mt-2 text-2xl font-bold tabular-nums text-emerald-400">
@@ -128,9 +189,18 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           </p>
         </SpotlightCard>
 
-        <SpotlightCard accent="danger">
+        <SpotlightCard className="overflow-visible" accent="danger">
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span>{t("mission.creditCardLabel")}</span>
+            <span className="inline-flex items-center gap-1.5">
+              {t("mission.creditCardLabel")}
+              <StatInfoTooltip
+                label={t("mission.infoAria", { title: t("mission.creditCardLabel") })}
+                text={t("mission.infoCreditCard", {
+                  debt: formatMoney(creditCard?.debtCents ?? 0),
+                  interest: formatMoney(creditCard?.estimatedMonthlyInterestCents ?? 0),
+                })}
+              />
+            </span>
             <TrendingDown className="h-4 w-4 text-rose-400" />
           </div>
           <p className="mt-2 text-2xl font-bold tabular-nums text-rose-400">
@@ -146,7 +216,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
       </BentoGrid>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SpotlightCard>
+        <SpotlightCard className="overflow-visible">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <ShieldAlert className="h-4 w-4 text-amber-400" />
             {t("mission.leaksTitle", { count: leaks.length })}
@@ -187,7 +257,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           )}
         </SpotlightCard>
 
-        <SpotlightCard>
+        <SpotlightCard className="overflow-visible">
           <h2 className="text-sm font-semibold">{t("mission.forecastTitle")}</h2>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm tabular-nums">

@@ -45,6 +45,15 @@ export const es: Record<TranslationKey, string> = {
   "mission.quarantinedReserve": "Reserva en cuarentena: {amount}",
   "mission.creditCardLabel": "Deuda Tarjeta de Crédito (2%/mes)",
   "mission.estInterest": "Interés est.: {amount} | Corte {closeDate}",
+  "mission.infoAria": "Cómo se calcula {title}",
+  "mission.infoFreeCash":
+    "Cuenta Corriente física ({checking}) menos Reserva en Cuarentena ({quarantine}) menos Obligaciones Impagas del Ciclo ({unpaid}) menos Pendientes de Ciclos Previos ({prior}).",
+  "mission.infoChecking":
+    "Saldo inicial más la suma de todos los Ingresos, Gastos, Transferencias y Ajustes registrados en Cuenta Corriente ({balance}). Obligaciones aún impagas: {unpaid}.",
+  "mission.infoSavings":
+    "Saldo inicial más todas las Transferencias hacia Ahorro de Emergencia ({balance}). La cuarentena de adelanto ({quarantine}) es una reserva virtual dentro de Cuenta Corriente.",
+  "mission.infoCreditCard":
+    "Saldo inicial de deuda más consumos menos abonos y conciliaciones de estado de cuenta ({debt}). Interés mensual estimado: {interest}.",
   "mission.leaksTitle": "Señales de Fuga ({count})",
   "mission.noLeaks": "Sin fugas activas ni comprobantes faltantes en {cycleId}.",
   "mission.forecastTitle": "Proyección de Próximas 6 Quincenas",

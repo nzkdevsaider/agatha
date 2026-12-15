@@ -42,6 +42,15 @@ export const en = {
   "mission.quarantinedReserve": "Quarantined reserve: {amount}",
   "mission.creditCardLabel": "Credit Card Debt (2%/mo)",
   "mission.estInterest": "Est. interest: {amount} | Close {closeDate}",
+  "mission.infoAria": "How {title} is calculated",
+  "mission.infoFreeCash":
+    "Physical Checking ({checking}) minus Quarantined Reserve ({quarantine}) minus Unpaid Cycle Bills ({unpaid}) minus Prior-Cycle Unpaid ({prior}).",
+  "mission.infoChecking":
+    "Opening balance plus all posted Income, Expenses, Transfers, and Adjustments on Checking ({balance}). Pending cycle bills: {unpaid}.",
+  "mission.infoSavings":
+    "Opening balance plus all Transfers into Emergency Savings ({balance}). Virtual carryover quarantine ({quarantine}) is tracked separately inside Checking.",
+  "mission.infoCreditCard":
+    "Opening card balance plus charges minus payments and statement reconciliations ({debt}). Estimated monthly interest: {interest}.",
   "mission.leaksTitle": "Leak Detection Signals ({count})",
   "mission.noLeaks": "No active cash-flow leaks or missing receipts in {cycleId}.",
   "mission.forecastTitle": "Rolling 6-Cycle Forecast",
