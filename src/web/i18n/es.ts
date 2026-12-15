@@ -16,6 +16,8 @@ export const es: Record<TranslationKey, string> = {
   "nav.manageDesc": "Agregue o edite tarjetas de débito/crédito, cuentas y obligaciones fijas.",
   "nav.proposals": "Propuestas",
   "nav.proposalsDesc": "Revise y apruebe o rechace propuestas de IA y capturas móviles.",
+  "nav.collapseSidebar": "Contraer barra lateral",
+  "nav.expandSidebar": "Expandir barra lateral",
   "actions.languageAria": "Cambiar idioma",
   "backup.autoSynced": "Respaldo auto al día (5m)",
   "backup.autoPending": "Respaldo auto pendiente (5m)",

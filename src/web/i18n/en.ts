@@ -14,6 +14,8 @@ export const en = {
   "nav.manageDesc": "Add or edit debit/credit cards, savings accounts, and recurring obligations.",
   "nav.proposals": "Proposals",
   "nav.proposalsDesc": "Review and approve or reject AI proposals and mobile captures.",
+  "nav.collapseSidebar": "Collapse sidebar",
+  "nav.expandSidebar": "Expand sidebar",
   "actions.languageAria": "Switch language",
   "backup.autoSynced": "Auto-backup synced (5m)",
   "backup.autoPending": "Auto-backup pending (5m)",
