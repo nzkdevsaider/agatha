@@ -27,7 +27,6 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [target, setTarget] = useState<TemplateTarget | null>(null);
-  const [typeDialogOpen, setTypeDialogOpen] = useState(false);
   const [deactivating, setDeactivating] = useState<TemplateView | null>(null);
 
   const load = useCallback(async () => {
@@ -76,13 +75,6 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">{t("obligations.templatesTitle")}</h2>
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setTypeDialogOpen(true)}
-            className={secondaryButtonClass}
-          >
-            {t("obligations.newType")}
-          </button>
           <button type="button" onClick={() => setTarget("create")} className={primaryButtonClass}>
             {t("obligations.newObligation")}
           </button>
@@ -194,15 +186,6 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         onClose={() => setTarget(null)}
         onSaved={saveTemplate}
       />
-      <TypeDialog
-        open={typeDialogOpen}
-        onClose={() => setTypeDialogOpen(false)}
-        onCreated={(type) => {
-          setObligationTypes((previous) => [...previous, type]);
-          setTypeDialogOpen(false);
-          setNotice(t("obligations.saved"));
-        }}
-      />
       <Dialog
         open={deactivating !== null}
         onClose={() => setDeactivating(null)}
@@ -217,81 +200,6 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         )}
       </Dialog>
     </Card>
-  );
-}
-
-function TypeDialog({
-  open,
-  onClose,
-  onCreated,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onCreated: (type: ObligationTypeView) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <Dialog open={open} onClose={onClose} title={t("obligations.newTypeTitle")}>
-      {open && <TypeForm onCancel={onClose} onCreated={onCreated} />}
-    </Dialog>
-  );
-}
-
-function TypeForm({
-  onCancel,
-  onCreated,
-}: {
-  onCancel: () => void;
-  onCreated: (type: ObligationTypeView) => void;
-}) {
-  const { t } = useI18n();
-  const [name, setName] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setPending(true);
-    setError(null);
-    try {
-      const response = await api.createObligationType({ name: name.trim() });
-      onCreated(response.item);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("obligations.saveFailed"));
-      setPending(false);
-    }
-  }
-
-  return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 p-5">
-      <Field label={t("obligations.typeName")}>
-        {(id) => (
-          <input
-            id={id}
-            type="text"
-            required
-            {...autofocus}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className={controlClass}
-          />
-        )}
-      </Field>
-      <ErrorAlert message={error} />
-      <div className="flex justify-end gap-2 border-t border-line pt-4">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={pending}
-          className={secondaryButtonClass}
-        >
-          {t("obligations.cancel")}
-        </button>
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending ? t("obligations.saving") : t("obligations.create")}
-        </button>
-      </div>
-    </form>
   );
 }
 

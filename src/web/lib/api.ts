@@ -382,16 +382,6 @@ export const api = {
       body: JSON.stringify(body),
     }),
   getObligationTypes: () => requestJson<{ items: ObligationTypeView[] }>("/api/obligation-types"),
-  createObligationType: (body: { name: string; slug?: string }) =>
-    requestJson<{ item: ObligationTypeView }>("/api/obligation-types", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  deleteObligationType: (id: string) =>
-    requestJson<{ deleted: boolean; id: string }>(`/api/obligation-types/${id}`, {
-      method: "DELETE",
-    }),
   getTemplates: () => requestJson<{ items: TemplateView[] }>("/api/templates"),
   createTemplate: (body: {
     name: string;

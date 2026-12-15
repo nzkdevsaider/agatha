@@ -18,7 +18,6 @@ import {
   AuditQuerySchema,
   CivilDateSchema,
   CreateAccountInputSchema,
-  CreateObligationTypeInputSchema,
   CreateProposalRequestSchema,
   CreateRuleCarryoverInputSchema,
   CreateTemplateInputSchema,
@@ -220,15 +219,6 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.get("/api/obligation-types", (c) => c.json({ items: catalog.listObligationTypes() }));
-
-  app.post("/api/obligation-types", async (c) => {
-    const body = CreateObligationTypeInputSchema.parse(await c.req.json());
-    return c.json({ item: catalog.createObligationType(body) }, 201);
-  });
-
-  app.delete("/api/obligation-types/:id", (c) =>
-    c.json(catalog.deleteObligationType(c.req.param("id")), 200),
-  );
 
   app.get("/api/templates", (c) => c.json({ items: catalog.listTemplates() }));
 

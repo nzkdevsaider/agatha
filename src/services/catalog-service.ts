@@ -5,7 +5,6 @@ import { isObligationPaid, resolveDueDateInCycle } from "../core/cycles";
 import { DomainError, conflict, invalid, notFound } from "../core/errors";
 import type {
   CreateAccountInput,
-  CreateObligationTypeInput,
   CreateRuleCarryoverInput,
   CreateTemplateInput,
   UpdateAccountInput,
@@ -27,15 +26,6 @@ type AccountRow = typeof accounts.$inferSelect;
 type CardAccountPatch = NonNullable<UpdateTemplateInput["cardAccount"]>;
 
 const DEFAULT_OBLIGATION_TYPE_ID = "type-services";
-
-export function slugifyObligationType(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 const pick = <T>(next: T | undefined, current: T): T => (next !== undefined ? next : current);
 
@@ -145,60 +135,6 @@ export class CatalogService {
 
   listObligationTypes() {
     return this.db.select().from(obligationTypes).all();
-  }
-
-  createObligationType(input: CreateObligationTypeInput, actor = "user:ui") {
-    const slug = slugifyObligationType(input.slug ?? input.name);
-    if (!slug) throw invalid("VALIDATION_ERROR", "Invalid obligation type slug");
-    const existing = this.db
-      .select()
-      .from(obligationTypes)
-      .where(eq(obligationTypes.slug, slug))
-      .get();
-    if (existing) throw conflict("DUPLICATE_SLUG", `Obligation type '${slug}' already exists`);
-    const item = {
-      id: `type-${crypto.randomUUID().slice(0, 8)}`,
-      slug,
-      name: input.name,
-      handlerKind: "standard",
-      isSystem: false,
-      createdAt: this.now().toISOString(),
-    };
-    this.db.insert(obligationTypes).values(item).run();
-    this.audit?.record({
-      actor,
-      action: "obligation_type:create",
-      outcome: "ok",
-      entityType: "obligation_type",
-      entityId: item.id,
-      details: { name: item.name, slug: item.slug },
-    });
-    return item;
-  }
-
-  deleteObligationType(id: string, actor = "user:ui") {
-    const existing = this.db.select().from(obligationTypes).where(eq(obligationTypes.id, id)).get();
-    if (!existing) throw notFound("NOT_FOUND", `Obligation type ${id} not found`);
-    if (existing.isSystem) {
-      throw new DomainError("FORBIDDEN", "FORBIDDEN", "System obligation types cannot be deleted");
-    }
-    const referencing = this.db
-      .select()
-      .from(recurringTemplates)
-      .where(eq(recurringTemplates.obligationTypeId, id))
-      .get();
-    if (referencing) {
-      throw conflict("CONFLICT", "Obligation type is referenced by existing obligations");
-    }
-    this.db.delete(obligationTypes).where(eq(obligationTypes.id, id)).run();
-    this.audit?.record({
-      actor,
-      action: "obligation_type:delete",
-      outcome: "ok",
-      entityType: "obligation_type",
-      entityId: id,
-    });
-    return { deleted: true, id };
   }
 
   listTemplates() {

@@ -128,7 +128,6 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
         captureToken: "v12-secret-token",
       });
 
-      // Seeded system types exist and cannot be deleted (403)
       const typesRes = await app.request("/api/obligation-types");
       expect(typesRes.status).toBe(200);
       const typesBody = (await typesRes.json()) as {
@@ -138,25 +137,25 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
         true,
       );
 
-      const delSys = await app.request("/api/obligation-types/type-cards", { method: "DELETE" });
-      expect(delSys.status).toBe(403);
+      const deleteType = await app.request("/api/obligation-types/type-cards", {
+        method: "DELETE",
+      });
+      expect(deleteType.status).toBe(404);
 
-      // Create custom type + reject duplicate slug (409)
       const createType = await app.request("/api/obligation-types", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: "Educación" }),
       });
-      expect(createType.status).toBe(201);
-      const createdType = (await createType.json()) as { item: { id: string; slug: string } };
-      expect(createdType.item.slug).toBe("educacion");
-
-      const dupType = await app.request("/api/obligation-types", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Educacion" }),
-      });
-      expect(dupType.status).toBe(409);
+      expect(createType.status).toBe(404);
+      const typesAfter = (await (await app.request("/api/obligation-types")).json()) as {
+        items: Array<{ id: string }>;
+      };
+      expect(typesAfter.items.map((type) => type.id).sort()).toEqual([
+        "type-cards",
+        "type-services",
+        "type-subscriptions",
+      ]);
 
       // Creating a Cards obligation with new cardAccount auto-provisions a physical CreditCard account
       const createCardOb = await app.request("/api/templates", {

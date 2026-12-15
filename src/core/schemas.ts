@@ -206,13 +206,6 @@ export const UpdateAccountInputSchema = z.object({
 
 export type UpdateAccountInput = z.infer<typeof UpdateAccountInputSchema>;
 
-export const CreateObligationTypeInputSchema = z.object({
-  name: z.string().trim().min(1).max(60),
-  slug: z.string().trim().min(1).max(60).optional(),
-});
-
-export type CreateObligationTypeInput = z.infer<typeof CreateObligationTypeInputSchema>;
-
 export const CreateRuleCarryoverInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   targetMonth: z.number().int().min(1).max(12),
