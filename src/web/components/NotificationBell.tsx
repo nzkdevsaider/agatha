@@ -1,3 +1,4 @@
+import { Dialog } from "@/components/legacy-dialog";
 import { Bell, Check, History, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
@@ -8,7 +9,6 @@ import {
   type VirtualTentativeMovementView,
   api,
 } from "../lib/api";
-import { Dialog } from "./ui/dialog";
 
 interface Movement {
   date?: string;

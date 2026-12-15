@@ -28,11 +28,7 @@ export function localizeTypeName(
   return key ? t(key) : fallbackName;
 }
 
-export function dollarsToCents(text: string): number | null {
-  if (text.trim() === "") return null;
-  const cents = Math.round(Number(text) * 100);
-  return Number.isFinite(cents) ? cents : null;
-}
+export { dollarsToCents } from "@/lib/utils";
 
 export const autofocus = { autoFocus: true };
 

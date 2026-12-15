@@ -1,7 +1,7 @@
+import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
-import { useI18n } from "../../i18n";
 
 interface DialogProps {
   open: boolean;

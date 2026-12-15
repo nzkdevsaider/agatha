@@ -1,5 +1,5 @@
+import { Card } from "@/components/legacy-card";
 import { type PayCycleId, getCycleDateWindow } from "../../core/calendar";
-import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import type { DashboardView, LeakView } from "../lib/api";

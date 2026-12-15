@@ -1,7 +1,7 @@
+import { Card } from "@/components/legacy-card";
+import { Dialog } from "@/components/legacy-dialog";
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
-import { Card } from "../components/ui/card";
-import { Dialog } from "../components/ui/dialog";
 import { useI18n } from "../i18n";
 import { type CarryoverRuleView, api } from "../lib/api";
 

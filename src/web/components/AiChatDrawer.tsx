@@ -1,7 +1,7 @@
+import { Dialog } from "@/components/legacy-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { type AiPublicConfigView, api } from "../lib/api";
-import { Dialog } from "./ui/dialog";
 
 interface ChatMsg {
   id: string;

@@ -49,3 +49,9 @@ export function formatTimestamp(isoInstant: string, locale: Locale = "en"): stri
     timeStyle: "short",
   }).format(new Date(isoInstant));
 }
+
+export function dollarsToCents(text: string): number | null {
+  if (text.trim() === "") return null;
+  const cents = Math.round(Number(text) * 100);
+  return Number.isFinite(cents) ? cents : null;
+}

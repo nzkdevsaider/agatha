@@ -1,8 +1,8 @@
+import { Card } from "@/components/legacy-card";
+import { Dialog } from "@/components/legacy-dialog";
 import { FileUp } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { OfxImportModal } from "../components/OfxImportModal";
-import { Card } from "../components/ui/card";
-import { Dialog } from "../components/ui/dialog";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import { type AuditEventView, type DashboardView, type TransactionRowView, api } from "../lib/api";

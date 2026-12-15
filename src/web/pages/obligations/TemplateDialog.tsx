@@ -1,5 +1,5 @@
+import { Dialog } from "@/components/legacy-dialog";
 import { type FormEvent, useState } from "react";
-import { Dialog } from "../../components/ui/dialog";
 import { useI18n } from "../../i18n";
 import { type AccountView, type ObligationTypeView, type TemplateView, api } from "../../lib/api";
 import {

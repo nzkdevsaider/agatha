@@ -1,5 +1,5 @@
+import { Card } from "@/components/legacy-card";
 import { useState } from "react";
-import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import { type DashboardView, type ObligationView, api } from "../lib/api";
 import { type AttachedReceipt, ObligationTable } from "./obligations/ObligationTable";

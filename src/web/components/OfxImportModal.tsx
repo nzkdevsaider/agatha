@@ -1,3 +1,4 @@
+import { Dialog } from "@/components/legacy-dialog";
 import { useState } from "react";
 import { useI18n } from "../i18n";
 import {
@@ -6,7 +7,6 @@ import {
   type OfxPreviewResponseView,
   api,
 } from "../lib/api";
-import { Dialog } from "./ui/dialog";
 
 type Decision = "import" | "skip" | "replace" | "keep_distinct";
 type TxType = "Income" | "RealExpense" | "Transfer";

@@ -17,7 +17,7 @@
   },
   "overrides": [
     {
-      "include": ["src/web/components/ui/**", "src/web/hooks/**"],
+      "include": ["src/web/components/ui/**", "src/web/components/kibo-ui/**", "src/web/hooks/**"],
       "linter": { "enabled": false }
     }
   ],

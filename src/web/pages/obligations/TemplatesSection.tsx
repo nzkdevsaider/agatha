@@ -1,6 +1,6 @@
+import { Card } from "@/components/legacy-card";
+import { Dialog } from "@/components/legacy-dialog";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Card } from "../../components/ui/card";
-import { Dialog } from "../../components/ui/dialog";
 import { useI18n } from "../../i18n";
 import { type AccountView, type ObligationTypeView, type TemplateView, api } from "../../lib/api";
 import { TemplateDialog, type TemplateTarget } from "./TemplateDialog";

@@ -21,6 +21,85 @@ export interface ObligationTypeView {
   createdAt: string;
 }
 
+export interface CardView {
+  id: string;
+  kind: "credit" | "debit";
+  name: string;
+  bank: string | null;
+  network: string | null;
+  last4: string | null;
+  holderName: string | null;
+  expiryMonth: number | null;
+  expiryYear: number | null;
+  accountId: string;
+  accountName: string;
+  balanceCents: number;
+  isActive: boolean;
+  createdAt: string;
+  credit: {
+    closingDay: number | null;
+    dueDay: number | null;
+    monthlyInterestBps: number | null;
+    debtCents: number;
+  } | null;
+}
+
+export interface CardDetailsInput {
+  name: string;
+  bank?: string | null;
+  network?: string | null;
+  last4: string;
+  holderName?: string | null;
+  expiryMonth?: number | null;
+  expiryYear?: number | null;
+}
+
+export type CreateCardInput =
+  | (CardDetailsInput & {
+      kind: "credit";
+      closingDay?: number | null;
+      dueDay?: number | null;
+      monthlyInterestBps?: number | null;
+      openingDebtCents?: number;
+    })
+  | (CardDetailsInput & { kind: "debit"; accountId: string });
+
+export type UpdateCardInput = Partial<CardDetailsInput> & {
+  closingDay?: number | null;
+  dueDay?: number | null;
+  monthlyInterestBps?: number | null;
+  isActive?: boolean;
+};
+
+export interface SubscriptionView {
+  id: string;
+  templateId: string;
+  name: string;
+  category: string;
+  expectedCents: number;
+  cadence: "semi_monthly" | "monthly" | "annual";
+  dueMonth: number | null;
+  assignedCycle: "Q15" | "Q30";
+  dueDay: number;
+  cardId: string | null;
+  accountId: string;
+  maxGraceDays: number;
+  isActive: boolean;
+}
+
+export interface SubscriptionInput {
+  name: string;
+  category?: string;
+  expectedCents: number;
+  cadence: "semi_monthly" | "monthly" | "annual";
+  dueMonth?: number | null;
+  assignedCycle: "Q15" | "Q30";
+  dueDay: number;
+  cardId?: string | null;
+  accountId?: string;
+  maxGraceDays?: number;
+}
+
 export interface CarryoverRuleView {
   id: string;
   name: string;
@@ -45,6 +124,7 @@ export interface TemplateView {
   accountId: string;
   counterpartyAccountId: string | null;
   obligationTypeId: string | null;
+  cardId: string | null;
   maxGraceDays: number;
   validFrom: string;
   validTo: string | null;
@@ -205,6 +285,9 @@ export interface TransactionRowView {
   payCycleId: string;
   transferGroupId: string | null;
   receiptId: string | null;
+  obligationTypeId: string | null;
+  cardId: string | null;
+  subscriptionId: string | null;
   createdAt: string;
 }
 
@@ -381,6 +464,32 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  getCards: () => requestJson<{ items: CardView[] }>("/api/cards"),
+  createCard: (body: CreateCardInput) =>
+    requestJson<{ item: CardView }>("/api/cards", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateCard: (id: string, body: UpdateCardInput) =>
+    requestJson<{ item: CardView }>(`/api/cards/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  getSubscriptions: () => requestJson<{ items: SubscriptionView[] }>("/api/subscriptions"),
+  createSubscription: (body: SubscriptionInput) =>
+    requestJson<{ item: SubscriptionView }>("/api/subscriptions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateSubscription: (id: string, body: Partial<SubscriptionInput> & { isActive?: boolean }) =>
+    requestJson<{ item: SubscriptionView }>(`/api/subscriptions/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   getObligationTypes: () => requestJson<{ items: ObligationTypeView[] }>("/api/obligation-types"),
   getTemplates: () => requestJson<{ items: TemplateView[] }>("/api/templates"),
   createTemplate: (body: {
@@ -503,6 +612,9 @@ export const api = {
     from?: string;
     to?: string;
     q?: string;
+    obligationTypeId?: string;
+    cardId?: string;
+    subscriptionId?: string;
     offset?: number;
   }) => {
     const qs = new URLSearchParams();

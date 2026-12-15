@@ -16,9 +16,17 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { BookOpen, LayoutDashboard, ListChecks, SlidersHorizontal, Sparkles } from "lucide-react";
+import {
+  BookOpen,
+  CreditCard,
+  LayoutDashboard,
+  ListChecks,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
 import { AiChatDrawer } from "./components/AiChatDrawer";
 import { NotificationBell } from "./components/NotificationBell";
@@ -29,10 +37,12 @@ import { CycleObligations } from "./pages/CycleObligations";
 import { MissionControl } from "./pages/MissionControl";
 import { RulesPage } from "./pages/RulesPage";
 import { TabularLedger } from "./pages/TabularLedger";
+import { CardsPage } from "./pages/cards/CardsPage";
 
 const ROUTES = [
   { id: "mission", label: "nav.mission", icon: LayoutDashboard },
   { id: "obligations", label: "nav.obligations", icon: ListChecks },
+  { id: "cards", label: "nav.cards", icon: CreditCard },
   { id: "ledger", label: "nav.ledger", icon: BookOpen },
   { id: "rules", label: "nav.rules", icon: SlidersHorizontal },
 ] as const satisfies ReadonlyArray<{
@@ -44,7 +54,7 @@ const ROUTES = [
 type RouteId = (typeof ROUTES)[number]["id"];
 
 function routeFromHash(hash: string): RouteId {
-  const id = hash.replace(/^#\/?/, "");
+  const id = hash.replace(/^#\/?/, "").split("?")[0];
   return ROUTES.find((route) => route.id === id)?.id ?? "mission";
 }
 
@@ -87,7 +97,7 @@ function AppSidebar({ route }: { route: RouteId }) {
   const { t } = useI18n();
   const { isMobile, setOpenMobile } = useSidebar();
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" mobileTitle={t("nav.ariaLabel")}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -245,6 +255,7 @@ export function App() {
                 {route === "obligations" && (
                   <CycleObligations dashboard={dashboard} onMutated={loadDashboard} />
                 )}
+                {route === "cards" && <CardsPage dashboard={dashboard} onMutated={loadDashboard} />}
                 {route === "ledger" && (
                   <TabularLedger dashboard={dashboard} onMutated={loadDashboard} />
                 )}
@@ -259,6 +270,7 @@ export function App() {
           onClose={() => setAssistantOpen(false)}
           onMutated={loadDashboard}
         />
+        <Toaster closeLabel={t("common.close")} label={t("common.notifications")} />
       </SidebarProvider>
     </TooltipProvider>
   );
