@@ -276,6 +276,7 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
                         className={secondaryButtonClass}
                       >
                         {rule.isActive ? t("rules.deactivateBtn") : t("rules.activateBtn")}
+                        <span className="sr-only"> {rule.name}</span>
                       </button>
                       <button
                         type="button"
@@ -285,6 +286,7 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
                       >
                         <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                         {t("rules.deleteBtn")}
+                        <span className="sr-only"> {rule.name}</span>
                       </button>
                     </div>
                   </td>

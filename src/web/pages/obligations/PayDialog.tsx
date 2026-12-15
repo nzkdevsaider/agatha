@@ -31,10 +31,12 @@ export function PayDialog({
   onPaid,
 }: PayDialogProps) {
   const { t } = useI18n();
+  const [pending, setPending] = useState(false);
   return (
     <Dialog
       open={obligation !== null}
       onClose={onClose}
+      busy={pending}
       title={obligation ? t("obligations.payTitle", { name: obligation.name }) : ""}
     >
       {obligation && (
@@ -45,6 +47,8 @@ export function PayDialog({
           receipt={receipt}
           onClose={onClose}
           onPaid={onPaid}
+          pending={pending}
+          setPending={setPending}
         />
       )}
     </Dialog>
@@ -58,12 +62,17 @@ function PayForm({
   receipt,
   onClose,
   onPaid,
-}: Omit<PayDialogProps, "obligation"> & { obligation: ObligationView }) {
+  pending,
+  setPending,
+}: Omit<PayDialogProps, "obligation"> & {
+  obligation: ObligationView;
+  pending: boolean;
+  setPending: (pending: boolean) => void;
+}) {
   const { t, money } = useI18n();
   const [amount, setAmount] = useState((obligation.expectedCents / 100).toFixed(2));
   const [paidOn, setPaidOn] = useState(today);
   const [accountId, setAccountId] = useState(obligation.accountId);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const cents = dollarsToCents(amount);

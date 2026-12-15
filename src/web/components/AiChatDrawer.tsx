@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { type AiPublicConfigView, api } from "../lib/api";
 import { Dialog } from "./ui/dialog";
@@ -64,6 +64,13 @@ export function AiChatDrawer({
       void loadConfig();
     }
   }, [open, loadConfig]);
+
+  const transcriptEndRef = useRef<HTMLDivElement>(null);
+  const transcriptLength = messages.length;
+
+  useEffect(() => {
+    if (transcriptLength > 0) transcriptEndRef.current?.scrollIntoView({ block: "end" });
+  }, [transcriptLength]);
 
   async function handleSend(textOverride?: string) {
     const content = (textOverride ?? input).trim();
@@ -186,7 +193,7 @@ export function AiChatDrawer({
     >
       {drawerTab === "chat" ? (
         <div className="flex min-h-[22rem] flex-col">
-          <div className="flex-1 space-y-3 p-4 text-sm">
+          <div role="log" aria-live="polite" className="flex-1 space-y-3 p-4 text-sm">
             {messages.length === 0 && (
               <div className="space-y-3">
                 <p className="text-muted">{t("ai.emptyPrompt")}</p>
@@ -234,6 +241,7 @@ export function AiChatDrawer({
                 {chatError}
               </p>
             )}
+            <div ref={transcriptEndRef} />
           </div>
 
           <form
@@ -250,7 +258,7 @@ export function AiChatDrawer({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={t("ai.inputPlaceholder")}
-                disabled={sending}
+                readOnly={sending}
                 className={fieldClass}
               />
             </label>

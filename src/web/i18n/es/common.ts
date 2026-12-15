@@ -8,6 +8,7 @@ export const common: Record<keyof typeof source, string> = {
   "nav.mission": "Dashboard",
   "nav.obligations": "Obligaciones",
   "nav.ledger": "Libro",
+  "nav.skipToContent": "Saltar al contenido",
   "nav.rules": "Reglas",
   "actions.languageAria": "Idioma",
   "cycle.daysLeft.one": "Queda {count} día",

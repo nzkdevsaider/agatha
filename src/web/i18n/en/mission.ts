@@ -1,8 +1,9 @@
 export const mission = {
   "mission.collision":
-    "Pay {card} before {dueDate}: it falls on payday and an ACH transfer may arrive late.",
+    "Pay {card} before {dueDate}. It falls on payday and an ACH transfer may arrive late.",
   "mission.freeCash": "Free cash",
-  "mission.dailyRunway": "{amount} / day across {days} remaining days",
+  "mission.dailyRunway.one": "{amount} / day on the last remaining day",
+  "mission.dailyRunway.other": "{amount} / day across {count} remaining days",
   "mission.balancesTitle": "Balances",
   "mission.checking": "Checking",
   "mission.savings": "Savings",

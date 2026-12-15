@@ -2,9 +2,10 @@ import type { mission as source } from "../en/mission";
 
 export const mission: Record<keyof typeof source, string> = {
   "mission.collision":
-    "Pague {card} antes del {dueDate}: coincide con la quincena y una transferencia ACH podría llegar tarde.",
+    "Pague {card} antes del {dueDate}. Coincide con la quincena y una transferencia ACH podría llegar tarde.",
   "mission.freeCash": "Efectivo libre",
-  "mission.dailyRunway": "{amount} / día en {days} días restantes",
+  "mission.dailyRunway.one": "{amount} / día en el último día restante",
+  "mission.dailyRunway.other": "{amount} / día en {count} días restantes",
   "mission.balancesTitle": "Saldos",
   "mission.checking": "Cuenta corriente",
   "mission.savings": "Ahorro",

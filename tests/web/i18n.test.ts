@@ -28,11 +28,17 @@ describe("i18n dictionaries and helpers (EN / ES)", () => {
   });
 
   test("interpolates variables cleanly in both locales", () => {
-    expect(translate("en", "mission.dailyRunway", { amount: "$6.91", days: 15 })).toBe(
+    expect(translatePlural("en", "mission.dailyRunway", 15, { amount: "$6.91" })).toBe(
       "$6.91 / day across 15 remaining days",
     );
-    expect(translate("es", "mission.dailyRunway", { amount: "$6.91", days: 15 })).toBe(
+    expect(translatePlural("es", "mission.dailyRunway", 15, { amount: "$6.91" })).toBe(
       "$6.91 / día en 15 días restantes",
+    );
+    expect(translatePlural("en", "mission.dailyRunway", 1, { amount: "$6.91" })).toBe(
+      "$6.91 / day on the last remaining day",
+    );
+    expect(translatePlural("es", "mission.dailyRunway", 1, { amount: "$6.91" })).toBe(
+      "$6.91 / día en el último día restante",
     );
   });
 

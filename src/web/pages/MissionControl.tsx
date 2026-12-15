@@ -28,7 +28,7 @@ function groupLeaksByKind(leaks: LeakView[]): Array<[string, LeakView[]]> {
 }
 
 export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
-  const { t, money, date, range, locale } = useI18n();
+  const { t, tc, money, date, range, locale } = useI18n();
   const { summary, accounts, creditCards, carryover, leaks, forecast, obligations } = dashboard;
   const checking = accounts.find((account) => account.type === "Checking");
   const savings = accounts.find((account) => account.type === "Savings");
@@ -62,9 +62,8 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
             {money(summary.freeCashCents)}
           </p>
           <p className="mt-3 text-sm text-muted tabular-nums">
-            {t("mission.dailyRunway", {
+            {tc("mission.dailyRunway", summary.remainingDays, {
               amount: money(summary.dailyAllowanceCents),
-              days: summary.remainingDays,
             })}
           </p>
         </Card>

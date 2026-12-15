@@ -392,6 +392,7 @@ export function NotificationBell({
                       {busy?.id === item.id && busy.kind === "reject"
                         ? t("bell.rejecting")
                         : t("bell.reject")}
+                      <span className="sr-only"> {item.name}</span>
                     </button>
                     <button
                       type="button"
@@ -403,6 +404,7 @@ export function NotificationBell({
                       {busy?.id === item.id && busy.kind === "approve"
                         ? t("bell.approving")
                         : t("bell.accept")}
+                      <span className="sr-only"> {item.name}</span>
                     </button>
                   </div>
                 </li>
@@ -457,6 +459,7 @@ export function NotificationBell({
                         {busy?.id === p.id && busy.kind === "reject"
                           ? t("bell.rejecting")
                           : t("bell.reject")}
+                        <span className="sr-only"> {p.summary}</span>
                       </button>
                       <button
                         type="button"
@@ -468,6 +471,7 @@ export function NotificationBell({
                         {busy?.id === p.id && busy.kind === "approve"
                           ? t("bell.approving")
                           : t("bell.accept")}
+                        <span className="sr-only"> {p.summary}</span>
                       </button>
                     </div>
                   </li>

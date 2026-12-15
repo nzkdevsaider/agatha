@@ -6,6 +6,7 @@ export const common = {
   "nav.mission": "Dashboard",
   "nav.obligations": "Obligations",
   "nav.ledger": "Ledger",
+  "nav.skipToContent": "Skip to content",
   "nav.rules": "Rules",
   "actions.languageAria": "Language",
   "cycle.daysLeft.one": "{count} day left",

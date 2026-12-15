@@ -10,9 +10,18 @@ interface DialogProps {
   children: ReactNode;
   className?: string;
   actions?: ReactNode;
+  busy?: boolean;
 }
 
-export function Dialog({ open, onClose, title, children, className, actions }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  children,
+  className,
+  actions,
+  busy = false,
+}: DialogProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -29,7 +38,10 @@ export function Dialog({ open, onClose, title, children, className, actions }: D
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      {...({ closedby: "any" } as Record<string, string>)}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
+      {...({ closedby: busy ? "none" : "any" } as Record<string, string>)}
       className={cn(
         "m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-line p-0 shadow-xl",
         className,
@@ -49,6 +61,7 @@ export function Dialog({ open, onClose, title, children, className, actions }: D
               <button
                 type="button"
                 onClick={onClose}
+                disabled={busy}
                 aria-label={t("common.close")}
                 className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-fg"
               >

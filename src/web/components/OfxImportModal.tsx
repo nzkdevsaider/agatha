@@ -34,6 +34,7 @@ export function OfxImportModal({
   const [reading, setReading] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statementFile, setStatementFile] = useState<File | null>(null);
 
   const busy = reading || committing;
 
@@ -49,11 +50,12 @@ export function OfxImportModal({
     return counterparties[item.fitId] ?? item.suggestedCounterpartyAccountId ?? "";
   }
 
-  async function handleFileChange(file: File) {
+  async function previewStatement(file: File, forAccountId: string) {
+    setStatementFile(file);
     setReading(true);
     setError(null);
     try {
-      const res = await api.previewOfxImport(file, accountId);
+      const res = await api.previewOfxImport(file, forAccountId);
       setPreview(res);
       setDecisions(Object.fromEntries(res.items.map((item) => [item.fitId, item.defaultDecision])));
       setTypes(Object.fromEntries(res.items.map((item) => [item.fitId, item.suggestedType])));
@@ -117,6 +119,7 @@ export function OfxImportModal({
     <Dialog
       open
       onClose={onClose}
+      busy={committing}
       title={t("ofx.title")}
       className="w-[min(56rem,calc(100vw-2rem))]"
     >
@@ -130,7 +133,10 @@ export function OfxImportModal({
               id="ofx-account"
               value={accountId}
               disabled={busy}
-              onChange={(e) => setAccountId(e.target.value)}
+              onChange={(e) => {
+                setAccountId(e.target.value);
+                if (statementFile) void previewStatement(statementFile, e.target.value);
+              }}
               className={`${controlClass} max-w-full`}
             >
               {accounts.map((a) => (
@@ -152,7 +158,7 @@ export function OfxImportModal({
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) void handleFileChange(file);
+                if (file) void previewStatement(file, accountId);
               }}
               className={`${controlClass} max-w-full file:mr-3 file:border-0 file:bg-transparent file:text-xs file:font-medium file:text-accent`}
             />

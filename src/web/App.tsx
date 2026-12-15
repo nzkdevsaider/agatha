@@ -1,5 +1,5 @@
 import { BookOpen, LayoutDashboard, ListChecks, SlidersHorizontal, Sparkles } from "lucide-react";
-import { type ComponentType, useCallback, useEffect, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
 import { AiChatDrawer } from "./components/AiChatDrawer";
 import { NotificationBell } from "./components/NotificationBell";
 import { type Locale, useI18n } from "./i18n";
@@ -49,6 +49,7 @@ function LanguageSwitch() {
           key={code}
           type="button"
           aria-pressed={locale === code}
+          lang={code}
           onClick={() => setLocale(code)}
           className={cn(
             "flex-1 rounded-md px-2 py-1 font-medium uppercase",
@@ -68,6 +69,13 @@ export function App() {
   const [dashboard, setDashboard] = useState<DashboardView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const currentRoute = ROUTES.find((routeDef) => routeDef.id === route) ?? ROUTES[0];
+  const routeTitle = t(currentRoute.label);
+
+  useEffect(() => {
+    document.title = `${routeTitle} · ${t("app.documentTitle")}`;
+  }, [routeTitle, t]);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -105,6 +113,13 @@ export function App() {
 
   return (
     <div className="min-h-dvh bg-canvas text-fg md:flex">
+      <button
+        type="button"
+        onClick={() => mainRef.current?.focus()}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2"
+      >
+        {t("nav.skipToContent")}
+      </button>
       <aside className="hidden w-56 shrink-0 flex-col justify-between border-r border-line bg-surface p-3 md:sticky md:top-0 md:flex md:h-dvh">
         <div>
           <a href="#/mission" className="mb-6 flex items-center gap-2 px-3 py-2 font-semibold">
@@ -137,6 +152,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setAssistantOpen(true)}
+              aria-haspopup="dialog"
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-elevated hover:text-fg"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -153,7 +169,15 @@ export function App() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-6">
+        <main
+          ref={mainRef}
+          tabIndex={-1}
+          aria-labelledby="route-title"
+          className="mx-auto w-full max-w-6xl px-4 py-6 outline-none md:px-6"
+        >
+          <h1 id="route-title" className="sr-only">
+            {routeTitle}
+          </h1>
           {error && (
             <p role="alert" className="mb-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
               {error}
