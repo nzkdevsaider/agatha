@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { asc, desc, eq, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
 import {
   type CivilDate,
   type PayCycleId,
@@ -508,29 +508,34 @@ export class QueryProjectionService {
   }
 
   queryTransactions(filter: QueryTransactionsFilter) {
-    let rows = this.handle.db
+    const pattern = filter.q ? `%${filter.q.replace(/[!%_]/g, "!$&")}%` : null;
+    const where = and(
+      filter.payCycleId ? eq(transactions.payCycleId, filter.payCycleId) : undefined,
+      filter.accountId ? eq(transactions.accountId, filter.accountId) : undefined,
+      filter.type ? eq(transactions.type, filter.type) : undefined,
+      filter.from ? gte(transactions.occurredOn, filter.from) : undefined,
+      filter.to ? lte(transactions.occurredOn, filter.to) : undefined,
+      pattern
+        ? sql`(${transactions.description} like ${pattern} escape '!' or ${transactions.category} like ${pattern} escape '!')`
+        : undefined,
+    );
+
+    const total =
+      this.handle.db.select({ count: sql<number>`count(*)` }).from(transactions).where(where).get()
+        ?.count ?? 0;
+    const items = this.handle.db
       .select()
       .from(transactions)
+      .where(where)
       .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt))
+      .limit(filter.limit)
+      .offset(filter.offset)
       .all();
-
-    if (filter.payCycleId) {
-      rows = rows.filter((r) => r.payCycleId === filter.payCycleId);
-    }
-    if (filter.accountId) {
-      rows = rows.filter((r) => r.accountId === filter.accountId);
-    }
-    if (filter.type) {
-      rows = rows.filter((r) => r.type === filter.type);
-    }
-
-    const total = rows.length;
-    const sliced = rows.slice(filter.offset, filter.offset + filter.limit);
     return {
       total,
       limit: filter.limit,
       offset: filter.offset,
-      items: sliced,
+      items,
     };
   }
 }

@@ -116,7 +116,7 @@ export const ProposalListQuerySchema = z.object({
     .string()
     .optional()
     .transform((raw) =>
-      raw === undefined ? undefined : Math.min(Math.max(Number(raw) || 20, 1), 50),
+      raw === undefined ? undefined : Math.trunc(Math.min(Math.max(Number(raw) || 20, 1), 50)),
     ),
 });
 
@@ -154,6 +154,9 @@ export const QueryTransactionsFilterSchema = z.object({
   payCycleId: PayCycleIdSchema.optional(),
   accountId: z.string().optional(),
   type: TransactionTypeSchema.optional(),
+  from: CivilDateSchema.optional(),
+  to: CivilDateSchema.optional(),
+  q: z.string().trim().min(1).max(100).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(25),
   offset: z.coerce.number().int().nonnegative().default(0),
 });

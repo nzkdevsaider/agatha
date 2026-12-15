@@ -335,8 +335,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
 
   app.get("/api/proposals", (c) => {
     const { status, limit } = ProposalListQuerySchema.parse(nonEmptyQuery(c.req.query()));
-    const allItems = deps.proposalService.listProposals(status);
-    return c.json({ items: limit ? allItems.slice(0, limit) : allItems });
+    return c.json({ items: deps.proposalService.listProposals(status, limit) });
   });
 
   app.post("/api/proposals", async (c) => {

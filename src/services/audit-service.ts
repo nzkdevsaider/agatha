@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { desc } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { AgathaDbHandle } from "../db/client";
 import { auditEvents } from "../db/schema";
 import type { LedgerService } from "./ledger-service";
@@ -101,31 +102,31 @@ export class AuditService {
   }
 
   query(filter: AuditEventFilter = {}) {
-    const limit = Math.min(Math.max(filter.limit ?? 50, 1), 100);
-    const offset = Math.max(filter.offset ?? 0, 0);
+    const limit = Math.trunc(Math.min(Math.max(filter.limit ?? 50, 1), 100));
+    const offset = Math.trunc(Math.max(filter.offset ?? 0, 0));
+    const startsWith = (column: SQLiteColumn, prefix: string) =>
+      sql`lower(${column}) like ${`${prefix.toLowerCase().replace(/[!%_]/g, "!$&")}%`} escape '!'`;
 
-    let rows = this.handle.db.select().from(auditEvents).orderBy(desc(auditEvents.id)).all();
+    const where = and(
+      filter.actorPrefix ? startsWith(auditEvents.actor, filter.actorPrefix) : undefined,
+      filter.outcome ? eq(auditEvents.outcome, filter.outcome) : undefined,
+      filter.actionPrefix ? startsWith(auditEvents.action, filter.actionPrefix) : undefined,
+      filter.entityType ? eq(auditEvents.entityType, filter.entityType) : undefined,
+      filter.traceId ? eq(auditEvents.traceId, filter.traceId) : undefined,
+    );
 
-    if (filter.actorPrefix) {
-      const prefix = filter.actorPrefix.toLowerCase();
-      rows = rows.filter((r) => r.actor.toLowerCase().startsWith(prefix));
-    }
-    if (filter.outcome) {
-      rows = rows.filter((r) => r.outcome === filter.outcome);
-    }
-    if (filter.actionPrefix) {
-      const prefix = filter.actionPrefix.toLowerCase();
-      rows = rows.filter((r) => r.action.toLowerCase().startsWith(prefix));
-    }
-    if (filter.entityType) {
-      rows = rows.filter((r) => r.entityType === filter.entityType);
-    }
-    if (filter.traceId) {
-      rows = rows.filter((r) => r.traceId === filter.traceId);
-    }
-
-    const total = rows.length;
-    const items = rows.slice(offset, offset + limit).map((row) => ({
+    const total =
+      this.handle.db.select({ count: sql<number>`count(*)` }).from(auditEvents).where(where).get()
+        ?.count ?? 0;
+    const rows = this.handle.db
+      .select()
+      .from(auditEvents)
+      .where(where)
+      .orderBy(desc(auditEvents.id))
+      .limit(limit)
+      .offset(offset)
+      .all();
+    const items = rows.map((row) => ({
       id: row.id,
       traceId: row.traceId,
       actor: row.actor,

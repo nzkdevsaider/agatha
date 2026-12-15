@@ -45,14 +45,14 @@ export class ProposalService {
     private readonly ledgerService: LedgerService,
   ) {}
 
-  listProposals(status?: "pending" | "approved" | "rejected") {
-    const rows = this.handle.db
+  listProposals(status?: "pending" | "approved" | "rejected", limit?: number) {
+    const query = this.handle.db
       .select()
       .from(mutationProposals)
-      .orderBy(desc(mutationProposals.createdAt))
-      .all();
-    const filtered = status ? rows.filter((r) => r.status === status) : rows;
-    return filtered.map((row) => ({
+      .where(status ? eq(mutationProposals.status, status) : undefined)
+      .orderBy(desc(mutationProposals.createdAt));
+    const rows = limit ? query.limit(limit).all() : query.all();
+    return rows.map((row) => ({
       ...row,
       payload: JSON.parse(row.payloadJson) as ProposalPayload,
       preview: row.status === "pending" ? this.computePreviewForRow(row) : null,
