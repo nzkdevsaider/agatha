@@ -28,14 +28,12 @@ function extractTagValue(block: string, tag: string): string | null {
   return match?.[1]?.trim() ?? null;
 }
 
-function parseOfxDate(raw: string | null): CivilDate {
-  if (raw) {
-    const match = raw.match(/^(\d{4})(\d{2})(\d{2})/);
-    if (match) {
-      return `${match[1]}-${match[2]}-${match[3]}` as CivilDate;
-    }
+function parseOfxDate(raw: string | null, fitId: string): CivilDate {
+  const match = raw?.match(/^(\d{4})(\d{2})(\d{2})/);
+  if (!match) {
+    throw invalid("INVALID_OFX_FORMAT", `Transaction ${fitId} has no valid DTPOSTED date`);
   }
-  return "2026-01-01" as CivilDate;
+  return `${match[1]}-${match[2]}-${match[3]}` as CivilDate;
 }
 
 function parseOfxAmountCents(raw: string | null): Cents {
@@ -148,7 +146,7 @@ export function parseOfx(rawText: string): ParsedOfxStatement {
     const amountCents = parseOfxAmountCents(trnAmtRaw);
     if (amountCents === 0) continue;
 
-    const postedOn = parseOfxDate(extractTagValue(block, "DTPOSTED"));
+    const postedOn = parseOfxDate(extractTagValue(block, "DTPOSTED"), fitId);
     const refNum = extractTagValue(block, "REFNUM");
     const memo =
       extractTagValue(block, "MEMO") ?? extractTagValue(block, "NAME") ?? `Bank Tx ${fitId}`;

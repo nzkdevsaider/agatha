@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { toAiPayload } from "../core/ai-payload";
 import type { CivilDate, PayCycleId } from "../core/calendar";
+import { cents } from "../core/money";
 import {
   CivilDateSchema,
   CreateProposalRequestSchema,
@@ -10,7 +11,7 @@ import {
   QueryTransactionsFilterSchema,
 } from "../core/schemas";
 import { openAgathaDb } from "../db/client";
-import { seedAgathaDb } from "../db/seed";
+import { loadSeedConfig, seedAgathaDb } from "../db/seed";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
@@ -127,7 +128,11 @@ if (import.meta.main) {
   const handle = openAgathaDb();
   seedAgathaDb(handle);
   const ledgerService = new LedgerService(handle);
-  const queryService = new QueryProjectionService(handle, ledgerService);
+  const queryService = new QueryProjectionService(handle, ledgerService, {
+    expectedNetIncomePerCycleCents: cents(
+      loadSeedConfig(process.env.AGATHA_DATA_DIR ?? "./data").expectedBiweeklyNetCents,
+    ),
+  });
   const proposalService = new ProposalService(handle, ledgerService);
 
   const server = createAgathaMcpServer({ queryService, proposalService });

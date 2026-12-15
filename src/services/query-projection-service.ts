@@ -9,7 +9,11 @@ import {
   makeCivilDate,
   parsePayCycleId,
 } from "../core/calendar";
-import { computeCreditCardCycleInfo, estimateMonthlyInterestCents } from "../core/credit-card";
+import {
+  computeCreditCardCycleInfo,
+  estimateMonthlyInterestCents,
+  projectedCardDebtCents,
+} from "../core/credit-card";
 import {
   type CarryoverAllocationResult,
   type MaterializedObligation,
@@ -23,7 +27,7 @@ import {
   materializeCycleObligations,
 } from "../core/cycles";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
-import { type Cents, cents, formatUsd } from "../core/money";
+import { type Cents, cents, formatUsd, sumCents } from "../core/money";
 import type { QueryTransactionsFilter } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import {
@@ -36,6 +40,7 @@ import {
   statementSnapshots,
   transactions,
 } from "../db/schema";
+import { DEFAULT_SEED_CONFIG } from "../db/seed";
 import type { LedgerService } from "./ledger-service";
 
 export interface EnrichedObligation extends MaterializedObligation {
@@ -79,6 +84,7 @@ export class QueryProjectionService {
   constructor(
     private readonly handle: AgathaDbHandle,
     private readonly ledgerService: LedgerService,
+    private readonly options: { expectedNetIncomePerCycleCents?: Cents } = {},
   ) {}
 
   private getTemplates(): RecurringTemplateInput[] {
@@ -376,15 +382,23 @@ export class QueryProjectionService {
       priorCycleUnpaidCents: previousPending.totalUnpaidCents,
     });
 
-    const latestSnap = this.handle.db
-      .select()
-      .from(statementSnapshots)
-      .orderBy(desc(statementSnapshots.createdAt))
-      .get();
+    const creditCardAccounts = accountRows.filter((a) => a.type === "CreditCard");
+    const statementDeltaCents = sumCents(
+      creditCardAccounts.map((card) =>
+        cents(
+          this.handle.db
+            .select()
+            .from(statementSnapshots)
+            .where(eq(statementSnapshots.accountId, card.id))
+            .orderBy(desc(statementSnapshots.createdAt))
+            .get()?.deltaCents ?? 0,
+        ),
+      ),
+    );
 
     const leaks = detectLeaks({
       freeCashCents: summary.freeCashCents,
-      statementDeltaCents: cents(latestSnap?.deltaCents ?? 0),
+      statementDeltaCents,
       obligations: obligations.map((o) => ({
         id: o.id,
         name: o.name,
@@ -395,26 +409,23 @@ export class QueryProjectionService {
       })),
     });
 
-    const creditCardAccount = accountRows.find((a) => a.type === "CreditCard");
-    const ccDebtMagnitude = creditCardAccount
-      ? cents(Math.max(0, -(balances[creditCardAccount.id] ?? cents(0))))
-      : cents(0);
-    const creditCardInfo = creditCardAccount
-      ? {
-          accountId: creditCardAccount.id,
-          debtCents: ccDebtMagnitude,
-          estimatedMonthlyInterestCents: estimateMonthlyInterestCents(
-            ccDebtMagnitude,
-            creditCardAccount.monthlyInterestBps ?? 200,
-          ),
-          cycle: computeCreditCardCycleInfo({
-            today,
-            closingDay: creditCardAccount.closingDay ?? 17,
-            dueDay: creditCardAccount.dueDay ?? 15,
-            payDayOfMonth: 15,
-          }),
-        }
-      : null;
+    const creditCards = creditCardAccounts.map((card) => {
+      const debtCents = projectedCardDebtCents(balances[card.id] ?? cents(0));
+      return {
+        accountId: card.id,
+        name: card.name,
+        debtCents,
+        estimatedMonthlyInterestCents: estimateMonthlyInterestCents(
+          debtCents,
+          card.monthlyInterestBps ?? 200,
+        ),
+        cycle: computeCreditCardCycleInfo({
+          today,
+          closingDay: card.closingDay ?? 17,
+          dueDay: card.dueDay ?? 15,
+        }),
+      };
+    });
 
     const formattedAccounts = accountRows.map((a) => ({
       id: a.id,
@@ -447,7 +458,8 @@ export class QueryProjectionService {
       obligations,
       pendingPreviousObligations: previousPending.items,
       priorCycleUnpaidCount: previousPending.totalCount,
-      creditCard: creditCardInfo,
+      creditCard: creditCards[0] ?? null,
+      creditCards,
       leaks,
       pendingProposals,
       pendingTentativeCount: pendingProposals + virtualTentativeCount,
@@ -468,7 +480,10 @@ export class QueryProjectionService {
       startCycleId,
       cyclesCount,
       today,
-      expectedNetIncomePerCycleCents: params?.expectedNetIncomePerCycleCents ?? cents(53400),
+      expectedNetIncomePerCycleCents:
+        params?.expectedNetIncomePerCycleCents ??
+        this.options.expectedNetIncomePerCycleCents ??
+        cents(DEFAULT_SEED_CONFIG.expectedBiweeklyNetCents),
       templates,
     });
     return {

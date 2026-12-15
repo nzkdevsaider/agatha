@@ -2,6 +2,8 @@ import {
   type CivilDate,
   addDays,
   daysBetweenInclusive,
+  getPayCycleForDate,
+  getPayDayForCycle,
   lastDayOfMonth,
   makeCivilDate,
   parseCivilDate,
@@ -12,7 +14,6 @@ export interface CreditCardCycleInput {
   today: CivilDate;
   closingDay: number; // e.g. 17
   dueDay: number; // e.g. 15
-  payDayOfMonth: number; // e.g. 15
   warningLeadDays?: number; // default 3
 }
 
@@ -62,7 +63,8 @@ export function computeCreditCardCycleInfo(input: CreditCardCycleInput): CreditC
   const nextPaymentDueDate = clampedDate(dueYm.year, dueYm.month, input.dueDay);
   const daysUntilDue = Math.max(0, daysBetweenInclusive(input.today, nextPaymentDueDate) - 1);
 
-  const sameDayPaydayCollision = input.dueDay === input.payDayOfMonth;
+  const sameDayPaydayCollision =
+    nextPaymentDueDate === getPayDayForCycle(getPayCycleForDate(nextPaymentDueDate));
   const settlementWarningActive = sameDayPaydayCollision && daysUntilDue <= warningLeadDays;
 
   return {

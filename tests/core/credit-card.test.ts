@@ -14,7 +14,6 @@ describe("credit card 18th-17th cycle, 2% monthly interest, and reconciliation",
       today: "2026-12-14",
       closingDay: 17,
       dueDay: 15,
-      payDayOfMonth: 15,
       warningLeadDays: 3,
     });
     expect(info.currentStatementStart).toBe("2026-11-18");
@@ -28,7 +27,6 @@ describe("credit card 18th-17th cycle, 2% monthly interest, and reconciliation",
       today: "2026-12-20",
       closingDay: 17,
       dueDay: 15,
-      payDayOfMonth: 15,
     });
     expect(afterClose.currentStatementStart).toBe("2026-12-18");
     expect(afterClose.currentStatementClose).toBe("2027-01-17");

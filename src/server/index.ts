@@ -1,5 +1,6 @@
+import { cents } from "../core/money";
 import { openAgathaDb, runIntegrityCheck } from "../db/client";
-import { seedAgathaDb } from "../db/seed";
+import { loadSeedConfig, seedAgathaDb } from "../db/seed";
 import { AiChatService } from "../services/ai-chat-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
@@ -24,7 +25,9 @@ export function startAgathaServer() {
   }
 
   const ledgerService = new LedgerService(handle);
-  const queryService = new QueryProjectionService(handle, ledgerService);
+  const queryService = new QueryProjectionService(handle, ledgerService, {
+    expectedNetIncomePerCycleCents: cents(loadSeedConfig(dataDir).expectedBiweeklyNetCents),
+  });
   const proposalService = new ProposalService(handle, ledgerService);
   const receiptStore = new ReceiptStore(handle, dataDir);
   const aiChatService = new AiChatService(queryService, proposalService);
