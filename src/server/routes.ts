@@ -90,13 +90,20 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const app = new Hono();
   const redactPii = deps.redactAiPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
   const auditService = deps.auditService ?? new AuditService(deps.handle, deps.ledgerService);
-  const aiChat =
-    deps.aiChatService ??
-    new AiChatService(deps.queryService, deps.proposalService, { redactPii }, fetch, auditService);
   const forAi = <T>(data: T) =>
     toAiPayload(data, { redactPii: aiChat.getPublicConfig().redactPii });
   const catalog =
     deps.catalogService ?? new CatalogService(deps.handle, deps.ledgerService, auditService);
+  const aiChat =
+    deps.aiChatService ??
+    new AiChatService(
+      deps.queryService,
+      deps.proposalService,
+      catalog,
+      { redactPii },
+      fetch,
+      auditService,
+    );
   const importer =
     deps.importService ?? new ImportService(deps.handle, deps.ledgerService, auditService);
 

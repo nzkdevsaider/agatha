@@ -3,6 +3,7 @@ import { openAgathaDb, runIntegrityCheck } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
+import { CatalogService } from "../services/catalog-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
@@ -32,9 +33,11 @@ export function startAgathaServer() {
   const proposalService = new ProposalService(handle, ledgerService);
   const receiptStore = new ReceiptStore(handle, dataDir);
   const auditService = new AuditService(handle, ledgerService);
+  const catalogService = new CatalogService(handle, ledgerService, auditService);
   const aiChatService = new AiChatService(
     queryService,
     proposalService,
+    catalogService,
     undefined,
     fetch,
     auditService,
@@ -63,6 +66,7 @@ export function startAgathaServer() {
     receiptStore,
     aiChatService,
     auditService,
+    catalogService,
     autoBackup,
     dataDir,
     backupDir,

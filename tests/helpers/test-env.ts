@@ -4,6 +4,7 @@ import path from "node:path";
 import { type AgathaDbHandle, openAgathaDb } from "../../src/db/client";
 import { seedAgathaDb } from "../../src/db/seed";
 import { type AgathaAppDeps, createAgathaApp } from "../../src/server/routes";
+import { CatalogService } from "../../src/services/catalog-service";
 import { LedgerService } from "../../src/services/ledger-service";
 import { ProposalService } from "../../src/services/proposal-service";
 import { QueryProjectionService } from "../../src/services/query-projection-service";
@@ -18,6 +19,7 @@ export interface TestEnv {
   queryService: QueryProjectionService;
   proposalService: ProposalService;
   receiptStore: ReceiptStore;
+  catalogService: CatalogService;
   cleanup: () => void;
 }
 
@@ -38,6 +40,7 @@ export function createTestEnv(): TestEnv {
   const queryService = new QueryProjectionService(handle, ledgerService);
   const proposalService = new ProposalService(handle, ledgerService);
   const receiptStore = new ReceiptStore(handle, dataDir);
+  const catalogService = new CatalogService(handle, ledgerService);
 
   return {
     tempDir,
@@ -48,6 +51,7 @@ export function createTestEnv(): TestEnv {
     queryService,
     proposalService,
     receiptStore,
+    catalogService,
     cleanup: () => {
       handle.close();
       try {

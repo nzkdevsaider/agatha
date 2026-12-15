@@ -33,6 +33,7 @@ describe("E2E round-trip: HTTP capture + obligation pay + proposal approval + MC
     const mcp = createAgathaMcpServer({
       queryService: env.queryService,
       proposalService: env.proposalService,
+      catalogService: env.catalogService,
       redactPii: true,
     });
     expect(mcp).toBeDefined();

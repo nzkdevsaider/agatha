@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
 import { toAiPayload } from "../core/ai-payload";
 import { type CivilDate, type PayCycleId, formatCivilDate } from "../core/calendar";
 import { cents, formatUsd } from "../core/money";
@@ -8,7 +10,9 @@ import {
   CreateProposalInputSchema,
   QueryTransactionsFilterSchema,
 } from "../core/schemas";
+import { type AiReadTool, createAiReadTools } from "./ai-read-tools";
 import type { AuditService } from "./audit-service";
+import type { CatalogService } from "./catalog-service";
 import type { ProposalService } from "./proposal-service";
 import type { QueryProjectionService } from "./query-projection-service";
 
@@ -42,114 +46,47 @@ interface OpenAiMessage {
   tool_calls?: OpenAiToolCall[];
 }
 
-const AGATHA_TOOLS = [
-  {
-    type: "function",
-    function: {
-      name: "list_accounts",
-      description:
-        "Returns all accounts and cards with their internal id, human name, type (Checking, Savings, CreditCard), last4, and formatted USD balance. Call this whenever you need to list accounts for the user or resolve an account by name.",
-      parameters: { type: "object", properties: {} },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "get_cycle_summary",
-      description:
-        "Returns deterministic semi-monthly cycle summary, balances, obligations, carryover quarantine, credit card info, and leaks.",
-      parameters: {
-        type: "object",
-        properties: {
-          payCycleId: { type: "string", description: "Optional YYYY-MM-Q15 or YYYY-MM-Q30" },
-          today: { type: "string", description: "Optional civil date YYYY-MM-DD" },
+const PROPOSE_MUTATION_TOOL = {
+  type: "function",
+  function: {
+    name: "propose_mutation",
+    description:
+      "Stages a tentative movement (transaction, obligation payment, or credit card reconciliation) for explicit user approval in the Notification Bell. Never mutates balances directly. Always provide integer amountCents (e.g., $181.13 = 18113) or amountDollars (e.g., 181.13).",
+    parameters: {
+      type: "object",
+      required: ["summary"],
+      properties: {
+        idempotencyKey: { type: "string" },
+        summary: {
+          type: "string",
+          description: "Short human-readable summary (e.g. 'Vacation + Decimo income ($1,377.17)')",
         },
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "get_projection",
-      description: "Returns rolling semi-monthly cash-flow projections (1 to 24 cycles).",
-      parameters: {
-        type: "object",
-        properties: {
-          cyclesCount: { type: "integer", minimum: 1, maximum: 24 },
-        },
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "get_leak_report",
-      description:
-        "Returns active spending leaks, bill creep, statement variance, and missing receipts.",
-      parameters: { type: "object", properties: {} },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "query_transactions",
-      description: "Returns bounded paginated ledger transactions (max 50).",
-      parameters: {
-        type: "object",
-        properties: {
-          payCycleId: { type: "string" },
-          type: {
-            type: "string",
-            enum: ["Income", "RealExpense", "Transfer", "ReconciliationAdjustment"],
-          },
-          limit: { type: "integer", minimum: 1, maximum: 50 },
-        },
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "propose_mutation",
-      description:
-        "Stages a tentative movement (transaction, obligation payment, or credit card reconciliation) for explicit user approval in the Notification Bell. Never mutates balances directly. Always provide integer amountCents (e.g., $181.13 = 18113) or amountDollars (e.g., 181.13).",
-      parameters: {
-        type: "object",
-        required: ["summary"],
-        properties: {
-          idempotencyKey: { type: "string" },
-          summary: {
-            type: "string",
-            description:
-              "Short human-readable summary (e.g. 'Vacation + Decimo income ($1,377.17)')",
-          },
-          payload: {
-            type: "object",
-            description:
-              "Preferred structured payload: { action: 'create_transaction', data: { accountId, type: 'Income'|'RealExpense'|'Transfer', amountCents, category, description, occurredOn: 'YYYY-MM-DD', counterpartyAccountId? } } or { action: 'pay_obligation', obligationId, data: { actualCents, paidOn: 'YYYY-MM-DD', accountId, counterpartyAccountId? } }",
-            properties: {
-              action: {
-                type: "string",
-                enum: ["create_transaction", "pay_obligation", "reconcile_credit_card"],
-              },
-              obligationId: { type: "string" },
-              data: {
-                type: "object",
-                properties: {
-                  accountId: { type: "string" },
-                  counterpartyAccountId: { type: "string" },
-                  type: {
-                    type: "string",
-                    enum: ["Income", "RealExpense", "Transfer", "ReconciliationAdjustment"],
-                  },
-                  amountCents: { type: "integer" },
-                  amountDollars: { type: "number" },
-                  actualCents: { type: "integer" },
-                  category: { type: "string" },
-                  description: { type: "string" },
-                  occurredOn: { type: "string", description: "Civil date YYYY-MM-DD" },
-                  paidOn: { type: "string", description: "Civil date YYYY-MM-DD" },
+        payload: {
+          type: "object",
+          description:
+            "Preferred structured payload: { action: 'create_transaction', data: { accountId, type: 'Income'|'RealExpense'|'Transfer', amountCents, category, description, occurredOn: 'YYYY-MM-DD', counterpartyAccountId? } } or { action: 'pay_obligation', obligationId, data: { actualCents, paidOn: 'YYYY-MM-DD', accountId, counterpartyAccountId? } }",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["create_transaction", "pay_obligation", "reconcile_credit_card"],
+            },
+            obligationId: { type: "string" },
+            data: {
+              type: "object",
+              properties: {
+                accountId: { type: "string" },
+                counterpartyAccountId: { type: "string" },
+                type: {
+                  type: "string",
+                  enum: ["Income", "RealExpense", "Transfer", "ReconciliationAdjustment"],
                 },
+                amountCents: { type: "integer" },
+                amountDollars: { type: "number" },
+                actualCents: { type: "integer" },
+                category: { type: "string" },
+                description: { type: "string" },
+                occurredOn: { type: "string", description: "Civil date YYYY-MM-DD" },
+                paidOn: { type: "string", description: "Civil date YYYY-MM-DD" },
               },
             },
           },
@@ -157,18 +94,36 @@ const AGATHA_TOOLS = [
       },
     },
   },
-] as const;
+};
 
 export class AiChatService {
   private config: AiRuntimeConfig;
+  private readonly readTools: AiReadTool[];
+  private readonly toolDefinitions: unknown[];
 
   constructor(
     private readonly queryService: QueryProjectionService,
     private readonly proposalService: ProposalService,
+    catalogService: CatalogService,
     initialConfig?: Partial<AiRuntimeConfig>,
     private readonly fetchImpl: typeof fetch = fetch,
     private readonly auditService?: AuditService,
   ) {
+    this.readTools = createAiReadTools({ queryService, proposalService, catalogService });
+    this.toolDefinitions = [
+      ...this.readTools.map((tool) => ({
+        type: "function",
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: zodToJsonSchema(z.object(tool.input), {
+            target: "openApi3",
+            $refStrategy: "none",
+          }),
+        },
+      })),
+      PROPOSE_MUTATION_TOOL,
+    ];
     this.config = {
       baseUrl: (
         initialConfig?.baseUrl ??
@@ -442,52 +397,9 @@ export class AiChatService {
     }>,
   ): string {
     const args = rawArgs ? (JSON.parse(rawArgs) as Record<string, unknown>) : {};
-    const usd = (amount: number) => formatUsd(cents(amount));
-    if (name === "list_accounts") {
-      return JSON.stringify({
-        accounts: accounts.map((a) => ({
-          id: a.id,
-          name: a.name,
-          type: a.type,
-          last4: a.last4 ?? null,
-          balanceCents: a.balanceCents,
-          formattedBalanceUsd: usd(a.balanceCents),
-        })),
-      });
-    }
-    if (name === "get_cycle_summary") {
-      const data = this.queryService.getCycleSummary({
-        payCycleId: args.payCycleId as PayCycleId | undefined,
-        today: args.today as CivilDate | undefined,
-        redactPii: this.config.redactPii,
-        forAi: true,
-      });
-      const enriched = {
-        ...data,
-        formattedUsd: {
-          freeCash: usd(data.summary.freeCashCents),
-          availableChecking: usd(data.summary.availableCheckingCents),
-          dailyAllowance: usd(data.summary.dailyAllowanceCents),
-          unpaidCommitted: usd(data.summary.unpaidCommittedCents),
-          priorCycleUnpaid: usd(data.summary.priorCycleUnpaidCents),
-          quarantined: usd(data.summary.quarantinedCents),
-          accounts: Object.fromEntries(data.accounts.map((a) => [a.id, usd(a.balanceCents)])),
-        },
-      };
-      return JSON.stringify(this.forAi(enriched));
-    }
-    if (name === "get_projection") {
-      const data = this.queryService.getProjection({
-        cyclesCount: typeof args.cyclesCount === "number" ? args.cyclesCount : 6,
-      });
-      return JSON.stringify(this.forAi(data));
-    }
-    if (name === "get_leak_report") {
-      return JSON.stringify(this.forAi(this.queryService.getLeakReport()));
-    }
-    if (name === "query_transactions") {
-      const filter = QueryTransactionsFilterSchema.parse(args);
-      return JSON.stringify(this.forAi(this.queryService.queryTransactions(filter)));
+    const readTool = this.readTools.find((tool) => tool.name === name);
+    if (readTool) {
+      return JSON.stringify(this.forAi(readTool.execute(args)));
     }
     if (name === "propose_mutation") {
       const summary =
@@ -591,7 +503,7 @@ export class AiChatService {
         body: JSON.stringify({
           model: this.config.model,
           messages: history,
-          tools: AGATHA_TOOLS,
+          tools: this.toolDefinitions,
           tool_choice: "auto",
           temperature: 0.2,
         }),

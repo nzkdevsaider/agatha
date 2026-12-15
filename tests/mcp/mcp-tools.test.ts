@@ -18,6 +18,7 @@ async function connect() {
   const server = createAgathaMcpServer({
     queryService: env.queryService,
     proposalService: env.proposalService,
+    catalogService: env.catalogService,
     auditService: audit,
     redactPii: true,
   });
@@ -80,5 +81,94 @@ describe("MCP tools", () => {
       arguments: { today: "2027-03-02", cyclesCount: 1 },
     });
     expect(JSON.parse(textOf(result)).data.rows[0].payCycleId).toBe("2027-02-Q30");
+  });
+
+  test("lists every read tool next to propose_mutation", async () => {
+    const { client } = await connect();
+    const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
+    expect(names).toEqual([
+      "get_cycle_summary",
+      "get_leak_report",
+      "get_projection",
+      "list_accounts",
+      "list_obligations",
+      "list_proposals",
+      "list_rules",
+      "list_templates",
+      "propose_mutation",
+      "query_transactions",
+    ]);
+  });
+
+  test("every read tool answers within the AI budget", async () => {
+    const { client } = await connect();
+    for (const name of [
+      "get_cycle_summary",
+      "get_projection",
+      "get_leak_report",
+      "query_transactions",
+      "list_accounts",
+      "list_obligations",
+      "list_templates",
+      "list_rules",
+      "list_proposals",
+    ]) {
+      const result = await client.callTool({ name, arguments: { today: "2026-12-16" } });
+      expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });
+      expect(JSON.parse(textOf(result)).estimatedTokens).toBeLessThanOrEqual(4000);
+    }
+  });
+
+  test("list_accounts redacts bank and last4", async () => {
+    const { client } = await connect();
+    const result = await client.callTool({ name: "list_accounts", arguments: {} });
+    const checking = JSON.parse(textOf(result)).data.accounts.find(
+      (account: { id: string }) => account.id === "acc-checking",
+    );
+    expect(checking).toMatchObject({ bank: "[REDACTED]", last4: "****", name: expect.any(String) });
+  });
+
+  test("list_obligations returns the cycle obligations and the tentative movements", async () => {
+    const { client } = await connect();
+    const result = await client.callTool({
+      name: "list_obligations",
+      arguments: { today: "2026-12-20", payCycleId: "2026-12-Q15" },
+    });
+    const data = JSON.parse(textOf(result)).data;
+    expect(data.payCycleId).toBe("2026-12-Q15");
+    expect(
+      data.obligations.some((o: { templateId: string }) => o.templateId === "tpl-smartfit"),
+    ).toBe(true);
+    expect(Array.isArray(data.tentativeMovements)).toBe(true);
+  });
+
+  test("list_proposals shows whether a staged proposal was approved", async () => {
+    const { client } = await connect();
+    const staged = await client.callTool({
+      name: "propose_mutation",
+      arguments: {
+        idempotencyKey: "mcp-coffee",
+        summary: "Coffee",
+        payload: {
+          action: "create_transaction",
+          data: {
+            accountId: "acc-checking",
+            type: "RealExpense",
+            amountCents: 350,
+            category: "Food",
+            description: "Coffee",
+            occurredOn: "2026-12-16",
+          },
+        },
+      },
+    });
+    const proposalId = JSON.parse(textOf(staged)).data.proposal.id;
+    env?.proposalService.approveProposal(proposalId, {});
+    const listed = await client.callTool({ name: "list_proposals", arguments: {} });
+    expect(JSON.parse(textOf(listed)).data.proposals[0]).toMatchObject({
+      id: proposalId,
+      status: "approved",
+      summary: "Coffee",
+    });
   });
 });

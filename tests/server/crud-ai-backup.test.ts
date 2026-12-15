@@ -175,6 +175,7 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
     const aiService = new AiChatService(
       env.queryService,
       env.proposalService,
+      env.catalogService,
       { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
       mockFetch,
     );
@@ -266,6 +267,7 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
     const aiService = new AiChatService(
       env.queryService,
       env.proposalService,
+      env.catalogService,
       { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
       mockFetch,
     );
