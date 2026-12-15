@@ -106,10 +106,90 @@ export const QueryTransactionsFilterSchema = z.object({
 
 export type QueryTransactionsFilter = z.infer<typeof QueryTransactionsFilterSchema>;
 
+export const CreateAccountInputSchema = z.object({
+  name: z.string().min(1).max(80),
+  type: AccountTypeSchema,
+  openingBalanceCents: CentsSchema.default(0),
+  provider: z.string().max(40).nullable().optional(),
+  bank: z.string().max(80).nullable().optional(),
+  last4: z
+    .string()
+    .regex(/^\d{4}$/, "last4 must be 4 digits")
+    .nullable()
+    .optional(),
+  dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  closingDay: z.number().int().min(1).max(31).nullable().optional(),
+  monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
+});
+
+export type CreateAccountInput = z.infer<typeof CreateAccountInputSchema>;
+
+export const UpdateAccountInputSchema = z.object({
+  name: z.string().min(1).max(80).optional(),
+  provider: z.string().max(40).nullable().optional(),
+  bank: z.string().max(80).nullable().optional(),
+  last4: z
+    .string()
+    .regex(/^\d{4}$/, "last4 must be 4 digits")
+    .nullable()
+    .optional(),
+  dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  closingDay: z.number().int().min(1).max(31).nullable().optional(),
+  monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
+});
+
+export type UpdateAccountInput = z.infer<typeof UpdateAccountInputSchema>;
+
+export const CreateTemplateInputSchema = z.object({
+  name: z.string().min(1).max(100),
+  type: z.enum(["RealExpense", "Transfer"]),
+  category: z.string().min(1).max(64),
+  expectedCents: CentsSchema.nonnegative(),
+  assignedCycle: z.enum(["Q15", "Q30"]),
+  dueDay: z.number().int().min(1).max(31),
+  cadence: z.enum(["semi_monthly", "monthly", "annual"]).default("monthly"),
+  dueMonth: z.number().int().min(1).max(12).nullable().optional(),
+  accountId: z.string().min(1).default("acc-checking"),
+  counterpartyAccountId: z.string().min(1).nullable().optional(),
+  validFrom: CivilDateSchema.optional(),
+  isActive: z.boolean().default(true),
+});
+
+export type CreateTemplateInput = z.infer<typeof CreateTemplateInputSchema>;
+
 export const UpdateTemplateInputSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  type: z.enum(["RealExpense", "Transfer"]).optional(),
+  category: z.string().min(1).max(64).optional(),
   expectedCents: CentsSchema.nonnegative().optional(),
+  assignedCycle: z.enum(["Q15", "Q30"]).optional(),
   dueDay: z.number().int().min(1).max(31).optional(),
+  cadence: z.enum(["semi_monthly", "monthly", "annual"]).optional(),
+  dueMonth: z.number().int().min(1).max(12).nullable().optional(),
+  accountId: z.string().min(1).optional(),
+  counterpartyAccountId: z.string().min(1).nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInputSchema>;
+
+export const AiConfigUpdateSchema = z.object({
+  baseUrl: z.string().url().optional(),
+  model: z.string().min(1).max(120).optional(),
+  apiKey: z.string().max(256).optional(),
+  redactPii: z.boolean().optional(),
+});
+
+export type AiConfigUpdate = z.infer<typeof AiConfigUpdateSchema>;
+
+export const AiChatMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().min(1).max(4000),
+});
+
+export const AiChatRequestSchema = z.object({
+  messages: z.array(AiChatMessageSchema).min(1).max(30),
+  locale: z.enum(["en", "es"]).default("en"),
+});
+
+export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;

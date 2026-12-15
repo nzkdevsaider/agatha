@@ -1,8 +1,10 @@
 import { openAgathaDb, runIntegrityCheck } from "../db/client";
 import { seedAgathaDb } from "../db/seed";
+import { AiChatService } from "../services/ai-chat-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
+import { AutoBackupScheduler } from "../storage/backup";
 import { ReceiptStore } from "../storage/receipts";
 import { createAgathaApp } from "./routes";
 
@@ -11,6 +13,7 @@ export function startAgathaServer() {
   const backupDir = process.env.AGATHA_BACKUP_DIR ?? "./backups";
   const host = process.env.AGATHA_BIND_HOST ?? "127.0.0.1";
   const port = Number(process.env.AGATHA_PORT ?? 3001);
+  const autoBackupIntervalMs = Number(process.env.AGATHA_AUTO_BACKUP_INTERVAL_MS ?? 300_000);
 
   const handle = openAgathaDb();
   seedAgathaDb(handle);
@@ -24,10 +27,22 @@ export function startAgathaServer() {
   const queryService = new QueryProjectionService(handle, ledgerService);
   const proposalService = new ProposalService(handle, ledgerService);
   const receiptStore = new ReceiptStore(handle, dataDir);
+  const aiChatService = new AiChatService(queryService, proposalService);
+  const autoBackup = new AutoBackupScheduler({
+    handle,
+    dataDir,
+    backupDir,
+    intervalMs: autoBackupIntervalMs,
+  });
+
   const receiptHealth = receiptStore.verifyReceiptsOnDisk();
   if (receiptHealth.missingIds.length > 0) {
     console.warn(`Missing receipt files on disk: ${receiptHealth.missingIds.join(", ")}`);
   }
+
+  // Initial baseline snapshot + 5-minute dirty-check auto-backup
+  autoBackup.runIfDirty();
+  autoBackup.start();
 
   const app = createAgathaApp({
     handle,
@@ -35,6 +50,8 @@ export function startAgathaServer() {
     queryService,
     proposalService,
     receiptStore,
+    aiChatService,
+    autoBackup,
     dataDir,
     backupDir,
   });
@@ -46,7 +63,7 @@ export function startAgathaServer() {
   });
 
   console.log(`Agatha server listening on http://${host}:${server.port}`);
-  return { server, handle };
+  return { server, handle, autoBackup };
 }
 
 if (import.meta.main) {

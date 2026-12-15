@@ -11,25 +11,31 @@ import {
   getPayCycleForDate,
 } from "../core/calendar";
 import {
+  AiChatRequestSchema,
+  AiConfigUpdateSchema,
   CivilDateSchema,
+  CreateAccountInputSchema,
   CreateProposalInputSchema,
+  CreateTemplateInputSchema,
   CreateTransactionInputSchema,
   MobileCaptureInputSchema,
   PayCycleIdSchema,
   PayObligationInputSchema,
   QueryTransactionsFilterSchema,
   ReconcileCreditCardInputSchema,
+  UpdateAccountInputSchema,
   UpdateTemplateInputSchema,
 } from "../core/schemas";
 import { type AgathaDbHandle, runIntegrityCheck } from "../db/client";
-import { recurringTemplates } from "../db/schema";
+import { accounts, recurringTemplates } from "../db/schema";
+import { AiChatService } from "../services/ai-chat-service";
 import type { LedgerService } from "../services/ledger-service";
 import { ProposalError, type ProposalService } from "../services/proposal-service";
 import {
   type QueryProjectionService,
   enforcePayloadBudget,
 } from "../services/query-projection-service";
-import { createAtomicBackup } from "../storage/backup";
+import { type AutoBackupScheduler, createAtomicBackup } from "../storage/backup";
 import type { ReceiptStore } from "../storage/receipts";
 import { createAuthGuard } from "./auth-guard";
 
@@ -39,6 +45,8 @@ export interface AgathaAppDeps {
   queryService: QueryProjectionService;
   proposalService: ProposalService;
   receiptStore: ReceiptStore;
+  aiChatService?: AiChatService;
+  autoBackup?: AutoBackupScheduler;
   dataDir: string;
   backupDir: string;
   captureToken?: string;
@@ -49,6 +57,8 @@ export interface AgathaAppDeps {
 export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const app = new Hono();
   const redactPii = deps.redactAiPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
+  const aiChat =
+    deps.aiChatService ?? new AiChatService(deps.queryService, deps.proposalService, { redactPii });
 
   app.onError((err, c) => {
     if (err instanceof ZodError) {
@@ -92,6 +102,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       receiptsTotal: receipts.total,
       missingReceiptIds: receipts.missingIds,
       ledgerRevision: deps.ledgerService.getLedgerRevision(),
+      autoBackup: deps.autoBackup?.getStatus() ?? null,
     });
   });
 
@@ -111,7 +122,11 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       cyclesCount: 6,
       today,
     });
-    return c.json({ ...cycle, forecast: projection.rows });
+    return c.json({
+      ...cycle,
+      forecast: projection.rows,
+      autoBackup: deps.autoBackup?.getStatus() ?? null,
+    });
   });
 
   app.get("/api/cycles/:id", (c) => {
@@ -123,6 +138,65 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json(deps.queryService.getCycleSummary({ payCycleId, today, redactPii: false }));
   });
 
+  // Accounts & Cards CRUD
+  app.get("/api/accounts", (c) => {
+    const balances = deps.ledgerService.getAccountBalances();
+    const rows = deps.handle.db.select().from(accounts).all();
+    return c.json({
+      items: rows.map((row) => ({
+        ...row,
+        balanceCents: balances[row.id] ?? row.openingBalanceCents,
+      })),
+    });
+  });
+
+  app.post("/api/accounts", async (c) => {
+    const body = CreateAccountInputSchema.parse(await c.req.json());
+    const id = `acc-${crypto.randomUUID().slice(0, 8)}`;
+    const record = {
+      id,
+      name: body.name,
+      type: body.type,
+      openingBalanceCents: body.openingBalanceCents,
+      provider: body.provider ?? null,
+      bank: body.bank ?? null,
+      last4: body.last4 ?? null,
+      dueDay: body.dueDay ?? null,
+      closingDay: body.closingDay ?? null,
+      monthlyInterestBps: body.monthlyInterestBps ?? null,
+      createdAt: new Date().toISOString(),
+    };
+    deps.handle.db.insert(accounts).values(record).run();
+    return c.json({ ...record, balanceCents: record.openingBalanceCents }, 201);
+  });
+
+  app.patch("/api/accounts/:id", async (c) => {
+    const id = c.req.param("id");
+    const body = UpdateAccountInputSchema.parse(await c.req.json());
+    const existing = deps.handle.db.select().from(accounts).where(eq(accounts.id, id)).get();
+    if (!existing) {
+      return c.json({ error: "NOT_FOUND", message: `Account ${id} not found` }, 404);
+    }
+    deps.handle.db
+      .update(accounts)
+      .set({
+        name: body.name ?? existing.name,
+        provider: body.provider !== undefined ? body.provider : existing.provider,
+        bank: body.bank !== undefined ? body.bank : existing.bank,
+        last4: body.last4 !== undefined ? body.last4 : existing.last4,
+        dueDay: body.dueDay !== undefined ? body.dueDay : existing.dueDay,
+        closingDay: body.closingDay !== undefined ? body.closingDay : existing.closingDay,
+        monthlyInterestBps:
+          body.monthlyInterestBps !== undefined
+            ? body.monthlyInterestBps
+            : existing.monthlyInterestBps,
+      })
+      .where(eq(accounts.id, id))
+      .run();
+    const updated = deps.handle.db.select().from(accounts).where(eq(accounts.id, id)).get();
+    return c.json(updated);
+  });
+
   app.post("/api/obligations/:id/pay", async (c) => {
     const obligationId = c.req.param("id");
     const body = PayObligationInputSchema.parse(await c.req.json());
@@ -130,9 +204,32 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json(result, 200);
   });
 
+  // Recurring Obligations (Templates) CRUD
   app.get("/api/templates", (c) => {
     const rows = deps.handle.db.select().from(recurringTemplates).all();
     return c.json({ items: rows });
+  });
+
+  app.post("/api/templates", async (c) => {
+    const body = CreateTemplateInputSchema.parse(await c.req.json());
+    const record = {
+      id: `tpl-${crypto.randomUUID().slice(0, 8)}`,
+      name: body.name,
+      type: body.type,
+      category: body.category,
+      expectedCents: body.expectedCents,
+      assignedCycle: body.assignedCycle,
+      dueDay: body.dueDay,
+      cadence: body.cadence,
+      dueMonth: body.cadence === "annual" ? (body.dueMonth ?? 1) : null,
+      accountId: body.accountId,
+      counterpartyAccountId: body.type === "Transfer" ? (body.counterpartyAccountId ?? null) : null,
+      validFrom: body.validFrom ?? formatCivilDate(new Date()),
+      validTo: null,
+      isActive: body.isActive,
+    };
+    deps.handle.db.insert(recurringTemplates).values(record).run();
+    return c.json(record, 201);
   });
 
   app.patch("/api/templates/:id", async (c) => {
@@ -149,8 +246,19 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     deps.handle.db
       .update(recurringTemplates)
       .set({
+        name: body.name ?? existing.name,
+        type: body.type ?? existing.type,
+        category: body.category ?? existing.category,
         expectedCents: body.expectedCents ?? existing.expectedCents,
+        assignedCycle: body.assignedCycle ?? existing.assignedCycle,
         dueDay: body.dueDay ?? existing.dueDay,
+        cadence: body.cadence ?? existing.cadence,
+        dueMonth: body.dueMonth !== undefined ? body.dueMonth : existing.dueMonth,
+        accountId: body.accountId ?? existing.accountId,
+        counterpartyAccountId:
+          body.counterpartyAccountId !== undefined
+            ? body.counterpartyAccountId
+            : existing.counterpartyAccountId,
         isActive: body.isActive ?? existing.isActive,
       })
       .where(eq(recurringTemplates.id, id))
@@ -161,6 +269,24 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       .where(eq(recurringTemplates.id, id))
       .get();
     return c.json(updated);
+  });
+
+  app.delete("/api/templates/:id", (c) => {
+    const id = c.req.param("id");
+    const existing = deps.handle.db
+      .select()
+      .from(recurringTemplates)
+      .where(eq(recurringTemplates.id, id))
+      .get();
+    if (!existing) {
+      return c.json({ error: "NOT_FOUND", message: `Template ${id} not found` }, 404);
+    }
+    deps.handle.db
+      .update(recurringTemplates)
+      .set({ isActive: false, validTo: formatCivilDate(new Date()) })
+      .where(eq(recurringTemplates.id, id))
+      .run();
+    return c.json({ id, isActive: false });
   });
 
   app.get("/api/transactions", (c) => {
@@ -264,6 +390,27 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       },
     });
     return c.json(res, res.created ? 201 : 200);
+  });
+
+  // AI Chat & Connection Config
+  app.get("/api/ai/config", (c) => {
+    return c.json(aiChat.getPublicConfig());
+  });
+
+  app.patch("/api/ai/config", async (c) => {
+    const body = AiConfigUpdateSchema.parse(await c.req.json());
+    return c.json(aiChat.updateConfig(body));
+  });
+
+  app.post("/api/ai/test", async (c) => {
+    const status = await aiChat.testConnection();
+    return c.json(status, status.ok ? 200 : 502);
+  });
+
+  app.post("/api/ai/chat", async (c) => {
+    const body = AiChatRequestSchema.parse(await c.req.json());
+    const result = await aiChat.chat(body);
+    return c.json(result);
   });
 
   // Bounded AI read endpoints

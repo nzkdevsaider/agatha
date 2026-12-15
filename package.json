@@ -21,6 +21,7 @@
   "dependencies": {
     "@date-fns/tz": "^1.2.0",
     "@modelcontextprotocol/sdk": "^1.12.0",
+    "@tabler/icons-react": "^3.59.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "drizzle-orm": "^0.41.0",

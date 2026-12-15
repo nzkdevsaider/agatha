@@ -3,12 +3,41 @@ export interface AccountView {
   name: string;
   type: "Checking" | "Savings" | "CreditCard";
   balanceCents: number;
+  openingBalanceCents?: number;
   provider: string | null;
   bank: string | null;
   last4: string | null;
   dueDay: number | null;
   closingDay: number | null;
   monthlyInterestBps: number | null;
+}
+
+export interface TemplateView {
+  id: string;
+  name: string;
+  type: "RealExpense" | "Transfer";
+  category: string;
+  expectedCents: number;
+  assignedCycle: "Q15" | "Q30";
+  dueDay: number;
+  cadence: "semi_monthly" | "monthly" | "annual";
+  dueMonth: number | null;
+  accountId: string;
+  counterpartyAccountId: string | null;
+  validFrom: string;
+  validTo: string | null;
+  isActive: boolean;
+}
+
+export interface AutoBackupStatusView {
+  enabled: boolean;
+  intervalMs: number;
+  lastBackupAt: string | null;
+  lastBackedUpRevision: number | null;
+  lastBackedUpReceiptCount: number | null;
+  lastSnapshotDir: string | null;
+  dirty: boolean;
+  lastError: string | null;
 }
 
 export interface ObligationView {
@@ -94,6 +123,7 @@ export interface DashboardView {
   leaks: LeakView[];
   pendingProposals: number;
   forecast: ForecastRowView[];
+  autoBackup: AutoBackupStatusView | null;
 }
 
 export interface TransactionRowView {
@@ -130,6 +160,13 @@ export interface ProposalView {
   } | null;
 }
 
+export interface AiPublicConfigView {
+  baseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+  redactPii: boolean;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
@@ -147,6 +184,77 @@ export const api = {
     const query = qs.toString();
     return requestJson<DashboardView>(`/api/dashboard${query ? `?${query}` : ""}`);
   },
+  getAccounts: () => requestJson<{ items: AccountView[] }>("/api/accounts"),
+  createAccount: (body: {
+    name: string;
+    type: "Checking" | "Savings" | "CreditCard";
+    openingBalanceCents: number;
+    provider?: string | null;
+    bank?: string | null;
+    last4?: string | null;
+    dueDay?: number | null;
+    closingDay?: number | null;
+    monthlyInterestBps?: number | null;
+  }) =>
+    requestJson<AccountView>("/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateAccount: (
+    id: string,
+    body: {
+      name?: string;
+      provider?: string | null;
+      bank?: string | null;
+      last4?: string | null;
+      dueDay?: number | null;
+      closingDay?: number | null;
+      monthlyInterestBps?: number | null;
+    },
+  ) =>
+    requestJson<AccountView>(`/api/accounts/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  getTemplates: () => requestJson<{ items: TemplateView[] }>("/api/templates"),
+  createTemplate: (body: {
+    name: string;
+    type: "RealExpense" | "Transfer";
+    category: string;
+    expectedCents: number;
+    assignedCycle: "Q15" | "Q30";
+    dueDay: number;
+    cadence: "semi_monthly" | "monthly" | "annual";
+    dueMonth?: number | null;
+    accountId: string;
+    counterpartyAccountId?: string | null;
+  }) =>
+    requestJson<TemplateView>("/api/templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateTemplate: (
+    id: string,
+    body: {
+      name?: string;
+      expectedCents?: number;
+      assignedCycle?: "Q15" | "Q30";
+      dueDay?: number;
+      cadence?: "semi_monthly" | "monthly" | "annual";
+      dueMonth?: number | null;
+      isActive?: boolean;
+    },
+  ) =>
+    requestJson<TemplateView>(`/api/templates/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  deleteTemplate: (id: string) =>
+    requestJson<{ id: string; isActive: boolean }>(`/api/templates/${id}`, { method: "DELETE" }),
   getTransactions: (params?: { payCycleId?: string; type?: string }) => {
     const qs = new URLSearchParams();
     if (params?.payCycleId) qs.set("payCycleId", params.payCycleId);
@@ -217,5 +325,36 @@ export const api = {
     }),
   rejectProposal: (proposalId: string) =>
     requestJson(`/api/proposals/${proposalId}/reject`, { method: "POST" }),
-  triggerBackup: () => requestJson<{ snapshotDir: string }>("/api/backup", { method: "POST" }),
+  getAiConfig: () => requestJson<AiPublicConfigView>("/api/ai/config"),
+  updateAiConfig: (body: {
+    baseUrl?: string;
+    model?: string;
+    apiKey?: string;
+    redactPii?: boolean;
+  }) =>
+    requestJson<AiPublicConfigView>("/api/ai/config", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  testAiConnection: () =>
+    requestJson<{
+      ok: boolean;
+      baseUrl: string;
+      model: string;
+      availableModels: string[];
+      error?: string;
+    }>("/api/ai/test", { method: "POST" }),
+  sendAiChat: (body: {
+    messages: Array<{ role: "user" | "assistant"; content: string }>;
+    locale: "en" | "es";
+  }) =>
+    requestJson<{ reply: string; toolsUsed: string[]; stagedProposalIds: string[] }>(
+      "/api/ai/chat",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    ),
 };
