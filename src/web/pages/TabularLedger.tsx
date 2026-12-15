@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useState } from "react";
+import { SpotlightCard } from "../components/ui/spotlight-card";
+import { type DashboardView, type TransactionRowView, api } from "../lib/api";
+import { formatMoney } from "../lib/utils";
+
+export function TabularLedger({
+  dashboard,
+  onMutated,
+}: {
+  dashboard: DashboardView;
+  onMutated: () => Promise<void>;
+}) {
+  const [rows, setRows] = useState<TransactionRowView[]>([]);
+  const [filterType, setFilterType] = useState<string>("");
+  const [txType, setTxType] = useState<"Income" | "RealExpense" | "Transfer">("RealExpense");
+  const [accountId, setAccountId] = useState("acc-checking");
+  const [counterpartyId, setCounterpartyId] = useState("acc-savings");
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Discretionary");
+  const [description, setDescription] = useState("");
+  const [statementDebt, setStatementDebt] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+
+  const loadRows = useCallback(async () => {
+    const res = await api.getTransactions({ type: filterType || undefined });
+    setRows(res.items);
+  }, [filterType]);
+
+  useEffect(() => {
+    void loadRows();
+  }, [loadRows]);
+
+  async function handleAddTransaction(e: React.FormEvent) {
+    e.preventDefault();
+    setMessage(null);
+    const amountCents = Math.round(Number(amount) * 100);
+    if (!Number.isFinite(amountCents) || amountCents <= 0) {
+      setMessage("Enter a valid positive dollar amount.");
+      return;
+    }
+    await api.createTransaction({
+      accountId,
+      counterpartyAccountId: txType === "Transfer" ? counterpartyId : undefined,
+      type: txType,
+      amountCents,
+      category,
+      description,
+      occurredOn: dashboard.today,
+    });
+    setAmount("");
+    setDescription("");
+    await Promise.all([loadRows(), onMutated()]);
+  }
+
+  async function handleReconcile(e: React.FormEvent) {
+    e.preventDefault();
+    setMessage(null);
+    const actualCents = Math.round(Number(statementDebt) * 100);
+    if (!Number.isFinite(actualCents) || actualCents < 0) {
+      setMessage("Enter a valid statement debt total.");
+      return;
+    }
+    await api.reconcileCreditCard({
+      accountId: "acc-credit",
+      statementClosingDate: dashboard.creditCard?.cycle.currentStatementClose ?? dashboard.today,
+      actualStatementDebtCents: actualCents,
+      notes: "Monthly statement reconciliation",
+    });
+    setStatementDebt("");
+    await Promise.all([loadRows(), onMutated()]);
+    setMessage("Credit card statement reconciled.");
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <SpotlightCard className="lg:col-span-2">
+          <h2 className="text-sm font-semibold">Record Transaction</h2>
+          <form
+            onSubmit={handleAddTransaction}
+            className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3"
+          >
+            <select
+              aria-label="Transaction type"
+              value={txType}
+              onChange={(e) => setTxType(e.target.value as "Income" | "RealExpense" | "Transfer")}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="RealExpense">RealExpense</option>
+              <option value="Income">Income</option>
+              <option value="Transfer">Transfer</option>
+            </select>
+
+            <select
+              aria-label="Primary account"
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
+            >
+              {dashboard.accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+
+            {txType === "Transfer" && (
+              <select
+                aria-label="Counterparty account"
+                value={counterpartyId}
+                onChange={(e) => setCounterpartyId(e.target.value)}
+                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
+              >
+                {dashboard.accounts
+                  .filter((a) => a.id !== accountId)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      To: {a.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              placeholder="Amount ($)"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs tabular-nums"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+            >
+              Commit Entry
+            </button>
+          </form>
+        </SpotlightCard>
+
+        <SpotlightCard>
+          <h2 className="text-sm font-semibold">Reconcile Credit Card (Day 17)</h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+            Projected debt: {formatMoney(dashboard.creditCard?.debtCents ?? 0)}
+          </p>
+          <form onSubmit={handleReconcile} className="mt-3 space-y-2">
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              placeholder="Actual Statement Debt ($)"
+              value={statementDebt}
+              onChange={(e) => setStatementDebt(e.target.value)}
+              className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs tabular-nums"
+            />
+            <button
+              type="submit"
+              className="w-full rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+            >
+              Post Reconciliation Adjustment
+            </button>
+          </form>
+        </SpotlightCard>
+      </div>
+
+      {message && (
+        <p className="rounded-lg bg-sky-500/15 px-3 py-2 text-xs text-sky-200">{message}</p>
+      )}
+
+      <SpotlightCard>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Tabular Ledger ({rows.length})</h2>
+          <select
+            aria-label="Filter transactions by type"
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
+            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
+          >
+            <option value="">All types</option>
+            <option value="Income">Income</option>
+            <option value="RealExpense">RealExpense</option>
+            <option value="Transfer">Transfer</option>
+            <option value="ReconciliationAdjustment">ReconciliationAdjustment</option>
+          </select>
+        </div>
+
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-xs tabular-nums">
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+                <th className="py-2">Date</th>
+                <th className="py-2">Cycle</th>
+                <th className="py-2">Account</th>
+                <th className="py-2">Type</th>
+                <th className="py-2">Category</th>
+                <th className="py-2">Description</th>
+                <th className="py-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((tx) => (
+                <tr key={tx.id} className="border-b border-[var(--border-subtle)]/40">
+                  <td className="py-2">{tx.occurredOn}</td>
+                  <td className="py-2 text-[var(--text-muted)]">{tx.payCycleId}</td>
+                  <td className="py-2">{tx.accountId}</td>
+                  <td className="py-2">{tx.type}</td>
+                  <td className="py-2">{tx.category}</td>
+                  <td className="py-2">{tx.description}</td>
+                  <td
+                    className={`py-2 text-right font-semibold ${
+                      tx.amountCents >= 0 ? "text-emerald-400" : "text-rose-300"
+                    }`}
+                  >
+                    {formatMoney(tx.amountCents)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </SpotlightCard>
+    </div>
+  );
+}
