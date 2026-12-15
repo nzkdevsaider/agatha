@@ -51,8 +51,8 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
         </p>
       ))}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
-        <Card className="flex flex-col justify-center py-8">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[3fr_2fr]">
+        <Card className="py-8">
           <h2 className="text-sm text-muted">{t("mission.freeCash")}</h2>
           <p
             className={`mt-2 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl ${
@@ -98,7 +98,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4">
         <Card>
           <h2 className="text-sm font-medium">{t("mission.leaksTitle")}</h2>
           {leaks.length === 0 ? (

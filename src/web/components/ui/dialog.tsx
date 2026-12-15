@@ -38,7 +38,10 @@ export function Dialog({ open, onClose, title, children, className, actions }: D
       {open && (
         <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
           <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <h1 id={titleId} className="min-w-0 truncate text-base font-semibold">
+            <h1
+              id={titleId}
+              className="min-w-0 flex-1 text-base font-semibold text-balance break-words"
+            >
               {title}
             </h1>
             <div className="flex shrink-0 items-center gap-1">

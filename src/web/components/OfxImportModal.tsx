@@ -122,7 +122,7 @@ export function OfxImportModal({
     >
       <div className="space-y-4 p-5 text-sm">
         <div className="flex flex-wrap items-end gap-4">
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 max-w-full flex-col gap-1">
             <label htmlFor="ofx-account" className="text-xs text-muted">
               {t("ofx.accountLabel")}
             </label>
@@ -131,7 +131,7 @@ export function OfxImportModal({
               value={accountId}
               disabled={busy}
               onChange={(e) => setAccountId(e.target.value)}
-              className={controlClass}
+              className={`${controlClass} max-w-full`}
             >
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -184,8 +184,8 @@ export function OfxImportModal({
               </p>
             ) : (
               <div className="relative overflow-x-auto">
-                <table className="w-full min-w-[44rem] text-left text-xs tabular-nums">
-                  <thead>
+                <table className="w-full text-left text-xs tabular-nums max-sm:block sm:min-w-[44rem]">
+                  <thead className="max-sm:hidden">
                     <tr className="border-b border-line text-muted">
                       <th scope="col" className="px-2 py-2 font-medium">
                         {t("ofx.col.date")}
@@ -207,14 +207,20 @@ export function OfxImportModal({
                       </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-sm:block">
                     {preview.items.map((item) => (
-                      <tr key={item.fitId} className="border-b border-line align-top">
-                        <td className="whitespace-nowrap px-2 py-2 text-muted">
+                      <tr
+                        key={item.fitId}
+                        className="border-b border-line align-top max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:py-3"
+                      >
+                        <td className="whitespace-nowrap px-2 py-2 text-muted max-sm:order-3 max-sm:p-0">
                           {date(item.postedOn)}
                         </td>
-                        <td className="min-w-0 px-2 py-2">
-                          <div className="max-w-xs break-words font-medium" title={item.memo}>
+                        <td className="min-w-0 px-2 py-2 max-sm:order-1 max-sm:p-0">
+                          <div
+                            className="max-w-xs break-words font-medium max-sm:max-w-none"
+                            title={item.memo}
+                          >
                             {item.memo}
                           </div>
                           {item.matchedExisting && (
@@ -227,13 +233,13 @@ export function OfxImportModal({
                           )}
                         </td>
                         <td
-                          className={`whitespace-nowrap px-2 py-2 text-right font-semibold ${
+                          className={`whitespace-nowrap px-2 py-2 text-right font-semibold max-sm:order-2 max-sm:p-0 ${
                             item.amountCents >= 0 ? "text-positive" : "text-danger"
                           }`}
                         >
                           {money(item.amountCents)}
                         </td>
-                        <td className="space-y-1 px-2 py-2">
+                        <td className="space-y-1 px-2 py-2 max-sm:order-5 max-sm:col-span-2 max-sm:p-0">
                           <label className="block">
                             <span className="sr-only">
                               {t("ofx.row.typeLabel", { memo: item.memo })}
@@ -247,7 +253,7 @@ export function OfxImportModal({
                                   [item.fitId]: e.target.value as TxType,
                                 }))
                               }
-                              className={controlClass}
+                              className={`${controlClass} max-sm:w-full`}
                             >
                               <option value="RealExpense">{t("txType.RealExpense")}</option>
                               <option value="Income">{t("txType.Income")}</option>
@@ -268,7 +274,7 @@ export function OfxImportModal({
                                     [item.fitId]: e.target.value,
                                   }))
                                 }
-                                className={controlClass}
+                                className={`${controlClass} max-sm:w-full`}
                               >
                                 <option value="">{t("ofx.counterpartyNone")}</option>
                                 {accounts
@@ -282,14 +288,14 @@ export function OfxImportModal({
                             </label>
                           )}
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-2 py-2 max-sm:order-4 max-sm:p-0 max-sm:text-right">
                           <span
                             className={`inline-block whitespace-nowrap rounded-lg px-2 py-0.5 text-xs font-medium ${statusClass[item.duplicateStatus]}`}
                           >
                             {t(`ofx.status.${item.duplicateStatus}`)}
                           </span>
                         </td>
-                        <td className="px-2 py-2">
+                        <td className="px-2 py-2 max-sm:order-6 max-sm:col-span-2 max-sm:p-0">
                           <label className="block">
                             <span className="sr-only">
                               {t("ofx.row.actionLabel", { memo: item.memo })}
@@ -303,7 +309,7 @@ export function OfxImportModal({
                                   [item.fitId]: e.target.value as Decision,
                                 }))
                               }
-                              className={controlClass}
+                              className={`${controlClass} max-sm:w-full`}
                             >
                               <option value="import">{t("ofx.decision.import")}</option>
                               <option value="skip">{t("ofx.decision.skip")}</option>
