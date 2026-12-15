@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SpotlightCard } from "../components/ui/spotlight-card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
-import { type DashboardView, type TransactionRowView, api } from "../lib/api";
+import { type AuditEventView, type DashboardView, type TransactionRowView, api } from "../lib/api";
 import { formatMoney } from "../lib/utils";
 
 const TX_TYPE_KEY: Record<TransactionRowView["type"], TranslationKey> = {
@@ -22,6 +22,9 @@ export function TabularLedger({
   const { t } = useI18n();
   const [rows, setRows] = useState<TransactionRowView[]>([]);
   const [filterType, setFilterType] = useState<string>("");
+  const [auditEvents, setAuditEvents] = useState<AuditEventView[]>([]);
+  const [auditActor, setAuditActor] = useState<string>("");
+  const [auditOutcome, setAuditOutcome] = useState<"" | "ok" | "error">("");
   const [txType, setTxType] = useState<"Income" | "RealExpense" | "Transfer">("RealExpense");
   const [accountId, setAccountId] = useState("acc-checking");
   const [counterpartyId, setCounterpartyId] = useState("acc-savings");
@@ -36,9 +39,22 @@ export function TabularLedger({
     setRows(res.items);
   }, [filterType]);
 
+  const loadAudit = useCallback(async () => {
+    const res = await api.getAuditEvents({
+      actor: auditActor || undefined,
+      outcome: auditOutcome || undefined,
+      limit: 30,
+    });
+    setAuditEvents(res.items);
+  }, [auditActor, auditOutcome]);
+
   useEffect(() => {
     void loadRows();
   }, [loadRows]);
+
+  useEffect(() => {
+    void loadAudit();
+  }, [loadAudit]);
 
   async function handleAddTransaction(e: React.FormEvent) {
     e.preventDefault();
@@ -59,7 +75,7 @@ export function TabularLedger({
     });
     setAmount("");
     setDescription("");
-    await Promise.all([loadRows(), onMutated()]);
+    await Promise.all([loadRows(), loadAudit(), onMutated()]);
   }
 
   async function handleReconcile(e: React.FormEvent) {
@@ -77,7 +93,7 @@ export function TabularLedger({
       notes: t("ledger.reconcileNote"),
     });
     setStatementDebt("");
-    await Promise.all([loadRows(), onMutated()]);
+    await Promise.all([loadRows(), loadAudit(), onMutated()]);
     setMessage(t("ledger.reconciledNotice"));
   }
 
@@ -252,6 +268,83 @@ export function TabularLedger({
               ))}
             </tbody>
           </table>
+        </div>
+      </SpotlightCard>
+
+      <SpotlightCard>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">
+              {t("audit.title", { count: auditEvents.length })}
+            </h2>
+            <p className="text-[11px] text-[var(--text-muted)]">{t("audit.subtitle")}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label={t("audit.col.actor")}
+              value={auditActor}
+              onChange={(e) => setAuditActor(e.target.value)}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
+            >
+              <option value="">{t("audit.filterActorAll")}</option>
+              <option value="user">{t("audit.filterActorUser")}</option>
+              <option value="ai">{t("audit.filterActorAi")}</option>
+              <option value="system">{t("audit.filterActorSystem")}</option>
+            </select>
+            <select
+              aria-label={t("audit.col.outcome")}
+              value={auditOutcome}
+              onChange={(e) => setAuditOutcome(e.target.value as "" | "ok" | "error")}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
+            >
+              <option value="">{t("audit.filterOutcomeAll")}</option>
+              <option value="ok">{t("audit.outcomeOk")}</option>
+              <option value="error">{t("audit.outcomeError")}</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-3 overflow-x-auto">
+          {auditEvents.length === 0 ? (
+            <p className="py-4 text-center text-xs text-[var(--text-muted)]">{t("audit.empty")}</p>
+          ) : (
+            <table className="w-full text-left text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+                  <th className="px-2 py-2">{t("audit.col.time")}</th>
+                  <th className="px-2 py-2">{t("audit.col.actor")}</th>
+                  <th className="px-2 py-2">{t("audit.col.action")}</th>
+                  <th className="px-2 py-2">{t("audit.col.outcome")}</th>
+                  <th className="px-2 py-2">{t("audit.col.details")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditEvents.map((ev) => (
+                  <tr key={ev.id} className="border-b border-[var(--border-subtle)]/40">
+                    <td className="px-2 py-2 text-[var(--text-muted)]">
+                      {ev.createdAt.slice(0, 19).replace("T", " ")}
+                    </td>
+                    <td className="px-2 py-2 font-mono text-[11px]">{ev.actor}</td>
+                    <td className="px-2 py-2 font-medium">{ev.action}</td>
+                    <td className="px-2 py-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          ev.outcome === "error"
+                            ? "bg-rose-500/20 text-rose-300"
+                            : "bg-emerald-500/20 text-emerald-300"
+                        }`}
+                      >
+                        {ev.outcome === "error" ? t("audit.outcomeError") : t("audit.outcomeOk")}
+                      </span>
+                    </td>
+                    <td className="max-w-xs truncate px-2 py-2 text-[var(--text-muted)]">
+                      {ev.errorMessage ?? ev.detailsJson ?? ev.entityId ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </SpotlightCard>
     </div>

@@ -223,6 +223,22 @@ export interface ProposalView {
   } | null;
 }
 
+export interface AuditEventView {
+  id: number;
+  traceId: string;
+  actor: string;
+  action: string;
+  outcome: "ok" | "error";
+  entityType: string | null;
+  entityId: string | null;
+  detailsJson: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  ledgerRevision: number;
+  invariantCheckPassed: boolean;
+  createdAt: string;
+}
+
 export interface AiPublicConfigView {
   baseUrl: string;
   model: string;
@@ -482,6 +498,13 @@ export const api = {
     }),
   rejectProposal: (proposalId: string) =>
     requestJson(`/api/proposals/${proposalId}/reject`, { method: "POST" }),
+  getAuditEvents: (params?: { actor?: string; outcome?: "ok" | "error"; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.actor) qs.set("actor", params.actor);
+    if (params?.outcome) qs.set("outcome", params.outcome);
+    qs.set("limit", String(params?.limit ?? 30));
+    return requestJson<{ total: number; items: AuditEventView[] }>(`/api/audit?${qs.toString()}`);
+  },
   getAiConfig: () => requestJson<AiPublicConfigView>("/api/ai/config"),
   updateAiConfig: (body: {
     baseUrl?: string;

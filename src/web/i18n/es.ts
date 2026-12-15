@@ -178,6 +178,24 @@ export const es: Record<TranslationKey, string> = {
   "ledger.col.description": "Descripción",
   "ledger.col.amount": "Monto",
 
+  // Audit Trail
+  "audit.title": "Registro de Auditoría ({count})",
+  "audit.subtitle":
+    "Historial inmutable de acciones humanas, de la IA y del sistema (éxitos y errores) para trazabilidad.",
+  "audit.filterActorAll": "Todos los actores",
+  "audit.filterActorUser": "Humano (UI)",
+  "audit.filterActorAi": "Agente IA",
+  "audit.filterActorSystem": "Sistema",
+  "audit.filterOutcomeAll": "Todos los resultados",
+  "audit.outcomeOk": "OK",
+  "audit.outcomeError": "Error",
+  "audit.col.time": "Hora",
+  "audit.col.actor": "Actor",
+  "audit.col.action": "Acción",
+  "audit.col.outcome": "Resultado",
+  "audit.col.details": "Detalle / Error",
+  "audit.empty": "Aún no hay eventos de auditoría registrados.",
+
   // Manage Cards & Obligations
   "manage.accountsTitle": "Cuentas y Tarjetas (Débito / Crédito / Ahorro)",
   "manage.accountsSubtitle":

@@ -174,6 +174,24 @@ export const en = {
   "ledger.col.description": "Description",
   "ledger.col.amount": "Amount",
 
+  // Audit Trail
+  "audit.title": "Audit Trail ({count})",
+  "audit.subtitle":
+    "Append-only log of human, AI, and system actions (both successes and errors) for traceability.",
+  "audit.filterActorAll": "All actors",
+  "audit.filterActorUser": "Human (UI)",
+  "audit.filterActorAi": "AI Agent",
+  "audit.filterActorSystem": "System",
+  "audit.filterOutcomeAll": "All outcomes",
+  "audit.outcomeOk": "OK",
+  "audit.outcomeError": "Error",
+  "audit.col.time": "Time",
+  "audit.col.actor": "Actor",
+  "audit.col.action": "Action",
+  "audit.col.outcome": "Outcome",
+  "audit.col.details": "Details / Error",
+  "audit.empty": "No audit events recorded yet.",
+
   // Manage Cards & Obligations
   "manage.accountsTitle": "Accounts & Cards (Debit / Credit / Savings)",
   "manage.accountsSubtitle":

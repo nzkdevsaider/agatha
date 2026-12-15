@@ -158,6 +158,12 @@ export const auditEvents = sqliteTable("audit_events", {
   traceId: text("trace_id").notNull(),
   actor: text("actor").notNull(),
   action: text("action").notNull(),
+  outcome: text("outcome").notNull().default("ok"), // ok | error
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  detailsJson: text("details_json"),
+  errorCode: text("error_code"),
+  errorMessage: text("error_message"),
   ledgerRevision: integer("ledger_revision").notNull(),
   beforeBalancesJson: text("before_balances_json").notNull(),
   afterBalancesJson: text("after_balances_json").notNull(),

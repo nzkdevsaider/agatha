@@ -6,6 +6,7 @@ import {
   CreateProposalInputSchema,
   QueryTransactionsFilterSchema,
 } from "../core/schemas";
+import type { AuditService } from "./audit-service";
 import type { ProposalService } from "./proposal-service";
 import { type QueryProjectionService, enforcePayloadBudget } from "./query-projection-service";
 
@@ -164,6 +165,7 @@ export class AiChatService {
     private readonly proposalService: ProposalService,
     initialConfig?: Partial<AiRuntimeConfig>,
     private readonly fetchImpl: typeof fetch = fetch,
+    private readonly auditService?: AuditService,
   ) {
     this.config = {
       baseUrl: (
@@ -581,6 +583,12 @@ export class AiChatService {
         for (const call of assistantMsg.tool_calls) {
           toolsUsed.push(call.function.name);
           let toolResult: string;
+          let parsedArgs: unknown = call.function.arguments;
+          try {
+            parsedArgs = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+          } catch {
+            // keep raw string if malformed JSON
+          }
           try {
             toolResult = this.executeTool(
               call.function.name,
@@ -589,9 +597,26 @@ export class AiChatService {
               today,
               liveCycle.accounts,
             );
+            this.auditService?.record({
+              actor: `ai:${this.config.model}`,
+              action: `ai_tool:${call.function.name}`,
+              outcome: "ok",
+              entityType: "ai_tool",
+              entityId: call.id,
+              details: { args: parsedArgs, stagedCount: stagedProposalIds.length },
+            });
           } catch (err) {
-            toolResult = JSON.stringify({
-              error: err instanceof Error ? err.message : "Tool execution failed",
+            const errMsg = err instanceof Error ? err.message : "Tool execution failed";
+            toolResult = JSON.stringify({ error: errMsg });
+            this.auditService?.record({
+              actor: `ai:${this.config.model}`,
+              action: `ai_tool:${call.function.name}`,
+              outcome: "error",
+              entityType: "ai_tool",
+              entityId: call.id,
+              details: { args: parsedArgs },
+              errorCode: "AI_TOOL_ERROR",
+              errorMessage: errMsg,
             });
           }
           history.push({

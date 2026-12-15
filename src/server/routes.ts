@@ -38,6 +38,7 @@ import {
   recurringTemplates,
 } from "../db/schema";
 import { AiChatService } from "../services/ai-chat-service";
+import { AuditService } from "../services/audit-service";
 import type { LedgerService } from "../services/ledger-service";
 import { ProposalError, type ProposalService } from "../services/proposal-service";
 import {
@@ -54,6 +55,7 @@ export interface AgathaAppDeps {
   queryService: QueryProjectionService;
   proposalService: ProposalService;
   receiptStore: ReceiptStore;
+  auditService?: AuditService;
   aiChatService?: AiChatService;
   autoBackup?: AutoBackupScheduler;
   dataDir: string;
@@ -66,14 +68,29 @@ export interface AgathaAppDeps {
 export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const app = new Hono();
   const redactPii = deps.redactAiPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
+  const auditService = deps.auditService ?? new AuditService(deps.handle, deps.ledgerService);
   const aiChat =
-    deps.aiChatService ?? new AiChatService(deps.queryService, deps.proposalService, { redactPii });
+    deps.aiChatService ??
+    new AiChatService(deps.queryService, deps.proposalService, { redactPii }, fetch, auditService);
 
   app.onError((err, c) => {
+    const action = `${c.req.method} ${c.req.path}`;
+    const recordErr = (errorCode: string, errorMessage: string) => {
+      auditService.record({
+        actor: "system:http",
+        action,
+        outcome: "error",
+        entityType: "http_request",
+        errorCode,
+        errorMessage,
+      });
+    };
     if (err instanceof ZodError) {
+      recordErr("VALIDATION_ERROR", err.message);
       return c.json({ error: "VALIDATION_ERROR", details: err.flatten() }, 400);
     }
     if (err instanceof ProposalError) {
+      recordErr(err.code, err.message);
       const statusMap = {
         NOT_FOUND: 404,
         IDEMPOTENCY_CONFLICT: 409,
@@ -86,15 +103,18 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       );
     }
     if (err.message === "OBLIGATION_ALREADY_PAID") {
+      recordErr("OBLIGATION_ALREADY_PAID", err.message);
       return c.json(
         { error: "OBLIGATION_ALREADY_PAID", message: "Obligation has already been paid" },
         409,
       );
     }
     if (err.message === "RECEIPT_TOO_LARGE") {
+      recordErr("PAYLOAD_TOO_LARGE", err.message);
       return c.json({ error: "PAYLOAD_TOO_LARGE", message: "Receipt exceeds 10 MB limit" }, 413);
     }
     if (err.message === "UNSUPPORTED_MEDIA_TYPE") {
+      recordErr("UNSUPPORTED_MEDIA_TYPE", err.message);
       return c.json(
         {
           error: "UNSUPPORTED_MEDIA_TYPE",
@@ -103,6 +123,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
         415,
       );
     }
+    recordErr("INTERNAL_ERROR", err.message);
     return c.json({ error: "INTERNAL_ERROR", message: err.message }, 500);
   });
 
@@ -234,6 +255,13 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       .set({ tentativeDismissed: true })
       .where(eq(cycleObligations.id, obligationId))
       .run();
+    auditService.record({
+      actor: "user:ui",
+      action: "obligation:dismiss_tentative",
+      outcome: "ok",
+      entityType: "obligation",
+      entityId: obligationId,
+    });
     return c.json({ id: obligationId, tentativeDismissed: true }, 200);
   });
 
@@ -289,6 +317,14 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       createdAt: new Date().toISOString(),
     };
     deps.handle.db.insert(obligationTypes).values(item).run();
+    auditService.record({
+      actor: "user:ui",
+      action: "obligation_type:create",
+      outcome: "ok",
+      entityType: "obligation_type",
+      entityId: item.id,
+      details: { name: item.name, slug: item.slug },
+    });
     return c.json({ item }, 201);
   });
 
@@ -423,6 +459,19 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
 
     try {
       const { record, createdAccount } = tx.immediate();
+      auditService.record({
+        actor: "user:ui",
+        action: "template:create",
+        outcome: "ok",
+        entityType: "template",
+        entityId: record.id,
+        details: {
+          name: record.name,
+          expectedCents: record.expectedCents,
+          obligationTypeId: record.obligationTypeId,
+          createdAccountId: createdAccount?.id ?? null,
+        },
+      });
       return c.json(createdAccount ? { ...record, linkedAccount: createdAccount } : record, 201);
     } catch (err) {
       if (err instanceof Error && err.message.startsWith("LINKED_ACCOUNT_NOT_FOUND:")) {
@@ -552,6 +601,14 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
 
     try {
       const updated = tx.immediate();
+      auditService.record({
+        actor: "user:ui",
+        action: "template:update",
+        outcome: "ok",
+        entityType: "template",
+        entityId: id,
+        details: body,
+      });
       return c.json(updated);
     } catch (err) {
       if (err instanceof Error && err.message.startsWith("LINKED_ACCOUNT_NOT_FOUND:")) {
@@ -574,6 +631,14 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       ...body,
     };
     deps.handle.db.insert(carryoverRules).values(item).run();
+    auditService.record({
+      actor: "user:ui",
+      action: "rule:create",
+      outcome: "ok",
+      entityType: "rule",
+      entityId: item.id,
+      details: item,
+    });
     return c.json({ item }, 201);
   });
 
@@ -622,6 +687,13 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       return c.json({ error: "NOT_FOUND", message: `Carryover rule ${id} not found` }, 404);
     }
     deps.handle.db.delete(carryoverRules).where(eq(carryoverRules.id, id)).run();
+    auditService.record({
+      actor: "user:ui",
+      action: "rule:delete",
+      outcome: "ok",
+      entityType: "rule",
+      entityId: id,
+    });
     return c.json({ deleted: true, id }, 200);
   });
 
@@ -717,11 +789,27 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const res = deps.proposalService.approveProposal(c.req.param("id"), {
       expectedRevision: parsed.expectedRevision,
     });
+    auditService.record({
+      actor: "user:ui",
+      action: "proposal:approve",
+      outcome: "ok",
+      entityType: "proposal",
+      entityId: c.req.param("id"),
+      details: { committedTransactionId: res.committedTransactionId },
+    });
     return c.json(res, 200);
   });
 
   app.post("/api/proposals/:id/reject", (c) => {
-    return c.json(deps.proposalService.rejectProposal(c.req.param("id")), 200);
+    const res = deps.proposalService.rejectProposal(c.req.param("id"));
+    auditService.record({
+      actor: "user:ui",
+      action: "proposal:reject",
+      outcome: "ok",
+      entityType: "proposal",
+      entityId: c.req.param("id"),
+    });
+    return c.json(res, 200);
   });
 
   app.post("/api/capture", async (c) => {
@@ -805,11 +893,40 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json(enforcePayloadBudget(data));
   });
 
+  app.get("/api/audit", (c) => {
+    const actorPrefix = c.req.query("actor") || undefined;
+    const outcomeParam = c.req.query("outcome");
+    const outcome = outcomeParam === "ok" || outcomeParam === "error" ? outcomeParam : undefined;
+    const actionPrefix = c.req.query("action") || undefined;
+    const entityType = c.req.query("entityType") || undefined;
+    const traceId = c.req.query("traceId") || undefined;
+    const limit = c.req.query("limit") ? Number(c.req.query("limit")) : 50;
+    const offset = c.req.query("offset") ? Number(c.req.query("offset")) : 0;
+    return c.json(
+      auditService.query({
+        actorPrefix,
+        outcome,
+        actionPrefix,
+        entityType,
+        traceId,
+        limit,
+        offset,
+      }),
+    );
+  });
+
   app.post("/api/backup", (c) => {
     const res = createAtomicBackup({
       handle: deps.handle,
       dataDir: deps.dataDir,
       backupDir: deps.backupDir,
+    });
+    auditService.record({
+      actor: "system:backup",
+      action: "backup:create",
+      outcome: "ok",
+      entityType: "backup",
+      details: res,
     });
     return c.json(res, 201);
   });
