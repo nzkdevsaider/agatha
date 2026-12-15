@@ -80,4 +80,26 @@ describe("request validation", () => {
     });
     expect(res.status).toBe(400);
   });
+
+  test("proposal list limits keep their previous clamping", async () => {
+    env = createTestEnv();
+    const app = createTestApp(env);
+    for (let index = 0; index < 60; index++) {
+      env.proposalService.createProposal({
+        ...COFFEE_PROPOSAL,
+        idempotencyKey: `clamp-${index}`,
+        source: "ai",
+      } as Parameters<typeof env.proposalService.createProposal>[0]);
+    }
+    const count = async (query: string) =>
+      ((await (await app.request(`/api/proposals${query}`)).json()) as { items: unknown[] }).items
+        .length;
+    expect(await count("?limit=100")).toBe(50);
+    expect(await count("?limit=51")).toBe(50);
+    expect(await count("?limit=-5")).toBe(1);
+    expect(await count("?limit=2.5")).toBe(2);
+    expect(await count("?limit=abc")).toBe(20);
+    expect(await count("?limit=0")).toBe(20);
+    expect(await count("")).toBe(60);
+  });
 });

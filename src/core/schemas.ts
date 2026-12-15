@@ -112,14 +112,18 @@ export const ApproveProposalBodySchema = z.object({
 
 export const ProposalListQuerySchema = z.object({
   status: z.enum(["pending", "approved", "rejected"]).optional().catch(undefined),
-  limit: z.coerce.number().int().min(1).max(50).optional().catch(20),
+  limit: z
+    .string()
+    .optional()
+    .transform((raw) =>
+      raw === undefined ? undefined : Math.min(Math.max(Number(raw) || 20, 1), 50),
+    ),
 });
 
 export const ProjectionQuerySchema = z.object({
   startCycleId: PayCycleIdSchema.optional(),
   cycles: z.coerce
     .number()
-    .int()
     .transform((value) => Math.min(Math.max(value, 1), 24))
     .default(6),
 });
@@ -130,8 +134,8 @@ export const AuditQuerySchema = z.object({
   action: z.string().min(1).optional(),
   entityType: z.string().min(1).optional(),
   traceId: z.string().min(1).optional(),
-  limit: z.coerce.number().int().default(50),
-  offset: z.coerce.number().int().default(0),
+  limit: z.coerce.number().default(50),
+  offset: z.coerce.number().default(0),
 });
 
 export const MobileCaptureInputSchema = z.object({
