@@ -1,0 +1,150 @@
+import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const ledgerMeta = sqliteTable("ledger_meta", {
+  id: integer("id").primaryKey(),
+  revision: integer("revision").notNull().default(0),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const accounts = sqliteTable("accounts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // Checking | Savings | CreditCard
+  openingBalanceCents: integer("opening_balance_cents").notNull().default(0),
+  provider: text("provider"),
+  bank: text("bank"),
+  last4: text("last4"),
+  dueDay: integer("due_day"),
+  closingDay: integer("closing_day"),
+  monthlyInterestBps: integer("monthly_interest_bps"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const receiptAssets = sqliteTable("receipt_assets", {
+  id: text("id").primaryKey(),
+  sha256: text("sha256").notNull().unique(),
+  mimeType: text("mime_type").notNull(),
+  byteSize: integer("byte_size").notNull(),
+  relativePath: text("relative_path").notNull(),
+  originalName: text("original_name").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const transactions = sqliteTable("transactions", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "restrict" }),
+  type: text("type").notNull(), // Income | RealExpense | Transfer | ReconciliationAdjustment
+  amountCents: integer("amount_cents").notNull(),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  occurredOn: text("occurred_on").notNull(), // YYYY-MM-DD (America/Panama)
+  postedOn: text("posted_on").notNull(),
+  payCycleId: text("pay_cycle_id").notNull(), // YYYY-MM-Q15 | YYYY-MM-Q30
+  transferGroupId: text("transfer_group_id"),
+  receiptId: text("receipt_id").references(() => receiptAssets.id, { onDelete: "set null" }),
+  createdAt: text("created_at").notNull(),
+});
+
+export const recurringTemplates = sqliteTable("recurring_templates", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type").notNull(), // RealExpense | Transfer
+  category: text("category").notNull(),
+  expectedCents: integer("expected_cents").notNull(),
+  assignedCycle: text("assigned_cycle").notNull(), // Q15 | Q30
+  dueDay: integer("due_day").notNull(),
+  cadence: text("cadence").notNull(), // semi_monthly | monthly | annual
+  dueMonth: integer("due_month"),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "restrict" }),
+  counterpartyAccountId: text("counterparty_account_id").references(() => accounts.id, {
+    onDelete: "restrict",
+  }),
+  validFrom: text("valid_from").notNull(),
+  validTo: text("valid_to"),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+});
+
+export const cycleObligations = sqliteTable(
+  "cycle_obligations",
+  {
+    id: text("id").primaryKey(),
+    recurringTemplateId: text("recurring_template_id")
+      .notNull()
+      .references(() => recurringTemplates.id, { onDelete: "restrict" }),
+    payCycleId: text("pay_cycle_id").notNull(),
+    expectedCents: integer("expected_cents").notNull(),
+    actualCents: integer("actual_cents"),
+    dueDate: text("due_date").notNull(),
+    status: text("status").notNull(), // Upcoming | Due | PaidUnverified | PaidWithProof | Reconciled
+    transactionId: text("transaction_id").references(() => transactions.id, {
+      onDelete: "set null",
+    }),
+    receiptId: text("receipt_id").references(() => receiptAssets.id, { onDelete: "set null" }),
+    paidOn: text("paid_on"),
+  },
+  (table) => [
+    uniqueIndex("idx_cycle_obligations_template_cycle").on(
+      table.recurringTemplateId,
+      table.payCycleId,
+    ),
+  ],
+);
+
+export const carryoverRules = sqliteTable("carryover_rules", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  targetMonth: integer("target_month").notNull(), // e.g. 12
+  targetHalf: text("target_half").notNull(), // Q15
+  expectedCurrentCycleNetCents: integer("expected_current_cycle_net_cents").notNull(),
+  expectedNextCycleReserveCents: integer("expected_next_cycle_reserve_cents").notNull(),
+  releaseDay: integer("release_day").notNull(), // e.g. 30
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+});
+
+export const statementSnapshots = sqliteTable("statement_snapshots", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => accounts.id, { onDelete: "restrict" }),
+  statementClosingDate: text("statement_closing_date").notNull(),
+  projectedDebtCents: integer("projected_debt_cents").notNull(),
+  actualStatementDebtCents: integer("actual_statement_debt_cents").notNull(),
+  deltaCents: integer("delta_cents").notNull(),
+  adjustmentTransactionId: text("adjustment_transaction_id").references(() => transactions.id, {
+    onDelete: "set null",
+  }),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const mutationProposals = sqliteTable("mutation_proposals", {
+  id: text("id").primaryKey(),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  source: text("source").notNull(), // ai | mobile_capture
+  modelId: text("model_id"),
+  summary: text("summary").notNull(),
+  payloadJson: text("payload_json").notNull(),
+  baseLedgerRevision: integer("base_ledger_revision").notNull(),
+  status: text("status").notNull(), // pending | approved | rejected
+  committedTransactionId: text("committed_transaction_id").references(() => transactions.id, {
+    onDelete: "set null",
+  }),
+  createdAt: text("created_at").notNull(),
+  decidedAt: text("decided_at"),
+});
+
+export const auditEvents = sqliteTable("audit_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  traceId: text("trace_id").notNull(),
+  actor: text("actor").notNull(),
+  action: text("action").notNull(),
+  ledgerRevision: integer("ledger_revision").notNull(),
+  beforeBalancesJson: text("before_balances_json").notNull(),
+  afterBalancesJson: text("after_balances_json").notNull(),
+  invariantCheckPassed: integer("invariant_check_passed", { mode: "boolean" }).notNull(),
+  createdAt: text("created_at").notNull(),
+});

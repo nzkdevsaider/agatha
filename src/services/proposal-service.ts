@@ -1,0 +1,270 @@
+import crypto from "node:crypto";
+import { desc, eq } from "drizzle-orm";
+import { type Cents, cents } from "../core/money";
+import {
+  type CreateProposalInput,
+  type ProposalPayload,
+  ProposalPayloadSchema,
+} from "../core/schemas";
+import type { AgathaDbHandle } from "../db/client";
+import { cycleObligations, mutationProposals, recurringTemplates } from "../db/schema";
+import type { LedgerService } from "./ledger-service";
+
+export class ProposalError extends Error {
+  constructor(
+    public readonly code:
+      | "NOT_FOUND"
+      | "IDEMPOTENCY_CONFLICT"
+      | "ALREADY_DECIDED"
+      | "STALE_REVISION",
+    message: string,
+    public readonly details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export interface ProposalPreview {
+  proposalId: string;
+  currentLedgerRevision: number;
+  baseLedgerRevision: number;
+  isStale: boolean;
+  beforeBalances: Record<string, Cents>;
+  afterBalances: Record<string, Cents>;
+  deltaBalances: Record<string, Cents>;
+}
+
+export class ProposalService {
+  constructor(
+    private readonly handle: AgathaDbHandle,
+    private readonly ledgerService: LedgerService,
+  ) {}
+
+  listProposals(status?: "pending" | "approved" | "rejected") {
+    const rows = this.handle.db
+      .select()
+      .from(mutationProposals)
+      .orderBy(desc(mutationProposals.createdAt))
+      .all();
+    const filtered = status ? rows.filter((r) => r.status === status) : rows;
+    return filtered.map((row) => ({
+      ...row,
+      payload: JSON.parse(row.payloadJson) as ProposalPayload,
+      preview: row.status === "pending" ? this.computePreviewForRow(row) : null,
+    }));
+  }
+
+  createProposal(input: CreateProposalInput): {
+    created: boolean;
+    proposal: typeof mutationProposals.$inferSelect;
+    preview: ProposalPreview;
+  } {
+    const payloadJson = JSON.stringify(input.payload);
+    const existing = this.handle.db
+      .select()
+      .from(mutationProposals)
+      .where(eq(mutationProposals.idempotencyKey, input.idempotencyKey))
+      .get();
+
+    if (existing) {
+      if (existing.payloadJson !== payloadJson) {
+        throw new ProposalError(
+          "IDEMPOTENCY_CONFLICT",
+          `Idempotency key ${input.idempotencyKey} already used with a different payload`,
+        );
+      }
+      return {
+        created: false,
+        proposal: existing,
+        preview: this.computePreviewForRow(existing),
+      };
+    }
+
+    const baseLedgerRevision = input.baseLedgerRevision ?? this.ledgerService.getLedgerRevision();
+    const row = {
+      id: `prop-${crypto.randomUUID()}`,
+      idempotencyKey: input.idempotencyKey,
+      source: input.source,
+      modelId: input.modelId ?? null,
+      summary: input.summary,
+      payloadJson,
+      baseLedgerRevision,
+      status: "pending",
+      committedTransactionId: null,
+      createdAt: new Date().toISOString(),
+      decidedAt: null,
+    };
+
+    this.handle.db.insert(mutationProposals).values(row).run();
+    return {
+      created: true,
+      proposal: row,
+      preview: this.computePreviewForRow(row),
+    };
+  }
+
+  private computePreviewForRow(row: typeof mutationProposals.$inferSelect): ProposalPreview {
+    const currentLedgerRevision = this.ledgerService.getLedgerRevision();
+    const beforeBalances = this.ledgerService.getAccountBalances();
+    const afterBalances: Record<string, Cents> = { ...beforeBalances };
+    const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
+
+    const applyDelta = (accountId: string, delta: number) => {
+      afterBalances[accountId] = cents((afterBalances[accountId] ?? 0) + delta);
+    };
+
+    if (payload.action === "create_transaction") {
+      const { type, accountId, counterpartyAccountId, amountCents } = payload.data;
+      if (type === "Transfer" && counterpartyAccountId) {
+        const abs = Math.abs(amountCents);
+        applyDelta(accountId, -abs);
+        applyDelta(counterpartyAccountId, abs);
+      } else if (type === "RealExpense") {
+        applyDelta(accountId, -Math.abs(amountCents));
+      } else if (type === "Income") {
+        applyDelta(accountId, Math.abs(amountCents));
+      } else {
+        applyDelta(accountId, amountCents);
+      }
+    } else if (payload.action === "pay_obligation") {
+      const ob = this.handle.db
+        .select()
+        .from(cycleObligations)
+        .where(eq(cycleObligations.id, payload.obligationId))
+        .get();
+      const tpl = ob
+        ? this.handle.db
+            .select()
+            .from(recurringTemplates)
+            .where(eq(recurringTemplates.id, ob.recurringTemplateId))
+            .get()
+        : null;
+      const abs = Math.abs(payload.data.actualCents);
+      if (tpl?.type === "Transfer") {
+        const cp = payload.data.counterpartyAccountId ?? tpl.counterpartyAccountId;
+        applyDelta(payload.data.accountId, -abs);
+        if (cp) applyDelta(cp, abs);
+      } else {
+        applyDelta(payload.data.accountId, -abs);
+      }
+    } else if (payload.action === "reconcile_credit_card") {
+      const currentBal = beforeBalances[payload.data.accountId] ?? cents(0);
+      const projectedDebt = Math.max(0, -currentBal);
+      const delta = payload.data.actualStatementDebtCents - projectedDebt;
+      applyDelta(payload.data.accountId, -delta);
+    }
+
+    const deltaBalances: Record<string, Cents> = {};
+    for (const key of new Set([...Object.keys(beforeBalances), ...Object.keys(afterBalances)])) {
+      const diff = (afterBalances[key] ?? 0) - (beforeBalances[key] ?? 0);
+      if (diff !== 0) {
+        deltaBalances[key] = cents(diff);
+      }
+    }
+
+    return {
+      proposalId: row.id,
+      currentLedgerRevision,
+      baseLedgerRevision: row.baseLedgerRevision,
+      isStale: row.baseLedgerRevision !== currentLedgerRevision,
+      beforeBalances,
+      afterBalances,
+      deltaBalances,
+    };
+  }
+
+  approveProposal(
+    proposalId: string,
+    options?: { expectedRevision?: number },
+  ): {
+    proposalId: string;
+    committedTransactionId: string | null;
+    ledgerRevision: number;
+  } {
+    const tx = this.handle.sqlite.transaction(() => {
+      const row = this.handle.db
+        .select()
+        .from(mutationProposals)
+        .where(eq(mutationProposals.id, proposalId))
+        .get();
+      if (!row) {
+        throw new ProposalError("NOT_FOUND", `Proposal not found: ${proposalId}`);
+      }
+      if (row.status !== "pending") {
+        throw new ProposalError(
+          "ALREADY_DECIDED",
+          `Proposal ${proposalId} is already ${row.status}`,
+        );
+      }
+
+      const currentRevision = this.ledgerService.getLedgerRevision();
+      const acceptedRevision = options?.expectedRevision ?? row.baseLedgerRevision;
+      if (acceptedRevision !== currentRevision) {
+        throw new ProposalError(
+          "STALE_REVISION",
+          `Ledger revision changed (${row.baseLedgerRevision} -> ${currentRevision}); refresh preview and confirm against revision ${currentRevision}`,
+          this.computePreviewForRow(row),
+        );
+      }
+
+      const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
+      const actor = `${row.source}:${row.modelId ?? "unknown"}`;
+      let committedTransactionId: string | null = null;
+      let nextRevision = currentRevision;
+
+      if (payload.action === "create_transaction") {
+        const res = this.ledgerService.commitTransactionInTx(payload.data, actor);
+        committedTransactionId = res.transactionId;
+        nextRevision = res.ledgerRevision;
+      } else if (payload.action === "pay_obligation") {
+        const res = this.ledgerService.payObligationInTx(payload.obligationId, payload.data, actor);
+        committedTransactionId = res.transactionId;
+        nextRevision = res.ledgerRevision;
+      } else if (payload.action === "reconcile_credit_card") {
+        const res = this.ledgerService.reconcileCreditCardInTx(payload.data, actor);
+        committedTransactionId = res.transactionId;
+        nextRevision = res.ledgerRevision;
+      }
+
+      this.handle.db
+        .update(mutationProposals)
+        .set({
+          status: "approved",
+          committedTransactionId,
+          decidedAt: new Date().toISOString(),
+        })
+        .where(eq(mutationProposals.id, proposalId))
+        .run();
+
+      return {
+        proposalId,
+        committedTransactionId,
+        ledgerRevision: nextRevision,
+      };
+    });
+
+    return tx.immediate();
+  }
+
+  rejectProposal(proposalId: string): { proposalId: string; status: "rejected" } {
+    const row = this.handle.db
+      .select()
+      .from(mutationProposals)
+      .where(eq(mutationProposals.id, proposalId))
+      .get();
+    if (!row) {
+      throw new ProposalError("NOT_FOUND", `Proposal not found: ${proposalId}`);
+    }
+    if (row.status !== "pending") {
+      throw new ProposalError("ALREADY_DECIDED", `Proposal ${proposalId} is already ${row.status}`);
+    }
+
+    this.handle.db
+      .update(mutationProposals)
+      .set({ status: "rejected", decidedAt: new Date().toISOString() })
+      .where(eq(mutationProposals.id, proposalId))
+      .run();
+
+    return { proposalId, status: "rejected" };
+  }
+}

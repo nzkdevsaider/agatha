@@ -1,0 +1,59 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { type AgathaDbHandle, openAgathaDb } from "../../src/db/client";
+import { seedAgathaDb } from "../../src/db/seed";
+import { LedgerService } from "../../src/services/ledger-service";
+import { ProposalService } from "../../src/services/proposal-service";
+import { QueryProjectionService } from "../../src/services/query-projection-service";
+import { ReceiptStore } from "../../src/storage/receipts";
+
+export interface TestEnv {
+  tempDir: string;
+  dataDir: string;
+  backupDir: string;
+  handle: AgathaDbHandle;
+  ledgerService: LedgerService;
+  queryService: QueryProjectionService;
+  proposalService: ProposalService;
+  receiptStore: ReceiptStore;
+  cleanup: () => void;
+}
+
+export function createTestEnv(): TestEnv {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "agatha-test-"));
+  const dataDir = path.join(tempDir, "data");
+  const backupDir = path.join(tempDir, "backups");
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(backupDir, { recursive: true });
+
+  const handle = openAgathaDb({
+    dbPath: path.join(dataDir, "agatha.db"),
+    migrationsDir: path.resolve(process.cwd(), "drizzle"),
+  });
+  seedAgathaDb(handle);
+
+  const ledgerService = new LedgerService(handle);
+  const queryService = new QueryProjectionService(handle, ledgerService);
+  const proposalService = new ProposalService(handle, ledgerService);
+  const receiptStore = new ReceiptStore(handle, dataDir);
+
+  return {
+    tempDir,
+    dataDir,
+    backupDir,
+    handle,
+    ledgerService,
+    queryService,
+    proposalService,
+    receiptStore,
+    cleanup: () => {
+      handle.close();
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // On Windows, SQLite WAL shm handles may release asynchronously after process exit
+      }
+    },
+  };
+}
