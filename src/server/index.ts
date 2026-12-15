@@ -2,6 +2,7 @@ import { cents } from "../core/money";
 import { openAgathaDb, runIntegrityCheck } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
 import { AiChatService } from "../services/ai-chat-service";
+import { AuditService } from "../services/audit-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
@@ -30,7 +31,14 @@ export function startAgathaServer() {
   });
   const proposalService = new ProposalService(handle, ledgerService);
   const receiptStore = new ReceiptStore(handle, dataDir);
-  const aiChatService = new AiChatService(queryService, proposalService);
+  const auditService = new AuditService(handle, ledgerService);
+  const aiChatService = new AiChatService(
+    queryService,
+    proposalService,
+    undefined,
+    fetch,
+    auditService,
+  );
   const autoBackup = new AutoBackupScheduler({
     handle,
     dataDir,
@@ -54,6 +62,7 @@ export function startAgathaServer() {
     proposalService,
     receiptStore,
     aiChatService,
+    auditService,
     autoBackup,
     dataDir,
     backupDir,

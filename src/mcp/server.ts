@@ -1,8 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
+import { ZodError, z } from "zod";
 import { toAiPayload } from "../core/ai-payload";
 import type { CivilDate, PayCycleId } from "../core/calendar";
+import { DomainError } from "../core/errors";
 import { cents } from "../core/money";
 import {
   CivilDateSchema,
@@ -12,6 +13,7 @@ import {
 } from "../core/schemas";
 import { openAgathaDb } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
+import { AuditService } from "../services/audit-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
@@ -19,9 +21,52 @@ import { QueryProjectionService } from "../services/query-projection-service";
 export function createAgathaMcpServer(deps: {
   queryService: QueryProjectionService;
   proposalService: ProposalService;
+  auditService?: AuditService;
   redactPii?: boolean;
 }): McpServer {
   const redactPii = deps.redactPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
+
+  const audited =
+    <A>(name: string, handler: (args: A) => unknown) =>
+    async (args: A) => {
+      const record = (outcome: "ok" | "error", error?: { code: string; message: string }) =>
+        deps.auditService?.record({
+          actor: "ai:mcp",
+          action: `mcp_tool:${name}`,
+          outcome,
+          entityType: "mcp_tool",
+          details: { args },
+          errorCode: error?.code,
+          errorMessage: error?.message,
+        });
+      try {
+        const data = handler(args);
+        record("ok");
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(toAiPayload(data, { redactPii })) },
+          ],
+        };
+      } catch (err) {
+        const error =
+          err instanceof DomainError
+            ? { code: err.code, message: err.message }
+            : err instanceof ZodError
+              ? { code: "VALIDATION_ERROR", message: err.message }
+              : null;
+        record("error", error ?? { code: "INTERNAL_ERROR", message: String(err) });
+        if (!error) throw err;
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify({ error: error.code, message: error.message }),
+            },
+          ],
+        };
+      }
+    };
 
   const server = new McpServer({
     name: "agatha-finance",
@@ -38,16 +83,13 @@ export function createAgathaMcpServer(deps: {
         today: CivilDateSchema.optional(),
       },
     },
-    async ({ payCycleId, today }) => {
-      const data = deps.queryService.getCycleSummary({
+    audited("get_cycle_summary", ({ payCycleId, today }) =>
+      deps.queryService.getCycleSummary({
         payCycleId: payCycleId as PayCycleId | undefined,
         today: today as CivilDate | undefined,
         forAi: true,
-      });
-      return {
-        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
-      };
-    },
+      }),
+    ),
   );
 
   server.registerTool(
@@ -57,17 +99,16 @@ export function createAgathaMcpServer(deps: {
       inputSchema: {
         startCycleId: PayCycleIdSchema.optional(),
         cyclesCount: z.number().int().min(1).max(24).default(6),
+        today: CivilDateSchema.optional(),
       },
     },
-    async ({ startCycleId, cyclesCount }) => {
-      const data = deps.queryService.getProjection({
+    audited("get_projection", ({ startCycleId, cyclesCount, today }) =>
+      deps.queryService.getProjection({
         startCycleId: startCycleId as PayCycleId | undefined,
         cyclesCount,
-      });
-      return {
-        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
-      };
-    },
+        today: today as CivilDate | undefined,
+      }),
+    ),
   );
 
   server.registerTool(
@@ -79,15 +120,12 @@ export function createAgathaMcpServer(deps: {
         today: CivilDateSchema.optional(),
       },
     },
-    async ({ payCycleId, today }) => {
-      const data = deps.queryService.getLeakReport({
+    audited("get_leak_report", ({ payCycleId, today }) =>
+      deps.queryService.getLeakReport({
         payCycleId: payCycleId as PayCycleId | undefined,
         today: today as CivilDate | undefined,
-      });
-      return {
-        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
-      };
-    },
+      }),
+    ),
   );
 
   server.registerTool(
@@ -96,13 +134,9 @@ export function createAgathaMcpServer(deps: {
       description: "Returns bounded paginated ledger transactions (max 50 per page).",
       inputSchema: QueryTransactionsFilterSchema.shape,
     },
-    async (args) => {
-      const filter = QueryTransactionsFilterSchema.parse(args);
-      const data = deps.queryService.queryTransactions(filter);
-      return {
-        content: [{ type: "text", text: JSON.stringify(toAiPayload(data, { redactPii })) }],
-      };
-    },
+    audited("query_transactions", (args) =>
+      deps.queryService.queryTransactions(QueryTransactionsFilterSchema.parse(args)),
+    ),
   );
 
   server.registerTool(
@@ -112,13 +146,12 @@ export function createAgathaMcpServer(deps: {
         "Stages a Zod-validated ledger mutation proposal for human approval. Never mutates balances directly.",
       inputSchema: CreateProposalRequestSchema.shape,
     },
-    async (args) => {
-      const parsed = CreateProposalRequestSchema.parse(args);
-      const result = deps.proposalService.createProposal({ ...parsed, source: "ai" });
-      return {
-        content: [{ type: "text", text: JSON.stringify(toAiPayload(result, { redactPii })) }],
-      };
-    },
+    audited("propose_mutation", (args) =>
+      deps.proposalService.createProposal({
+        ...CreateProposalRequestSchema.parse(args),
+        source: "ai",
+      }),
+    ),
   );
 
   return server;
@@ -135,7 +168,8 @@ if (import.meta.main) {
   });
   const proposalService = new ProposalService(handle, ledgerService);
 
-  const server = createAgathaMcpServer({ queryService, proposalService });
+  const auditService = new AuditService(handle, ledgerService);
+  const server = createAgathaMcpServer({ queryService, proposalService, auditService });
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }
