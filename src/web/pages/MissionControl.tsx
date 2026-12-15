@@ -3,6 +3,7 @@ import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import type { DashboardView, LeakView } from "../lib/api";
+import { LOCALE_TAGS } from "../lib/utils";
 
 const LEAK_TITLE_KEYS: Record<string, TranslationKey> = {
   FREE_CASH_OVERSPENT: "leakTitle.FREE_CASH_OVERSPENT",
@@ -27,23 +28,25 @@ function groupLeaksByKind(leaks: LeakView[]): Array<[string, LeakView[]]> {
 }
 
 export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
-  const { t, money, date, range } = useI18n();
+  const { t, money, date, range, locale } = useI18n();
   const { summary, accounts, creditCards, carryover, leaks, forecast, obligations } = dashboard;
   const checking = accounts.find((account) => account.type === "Checking");
   const savings = accounts.find((account) => account.type === "Savings");
-  const warningCards = creditCards.filter((card) => card.cycle.settlementWarningActive);
+  const cardNames = new Intl.ListFormat(LOCALE_TAGS[locale], { type: "conjunction" });
+  const warningsByDueDate = new Map<string, string[]>();
+  for (const card of creditCards) {
+    if (!card.cycle.settlementWarningActive) continue;
+    const dueDate = card.cycle.nextPaymentDueDate;
+    warningsByDueDate.set(dueDate, [...(warningsByDueDate.get(dueDate) ?? []), card.name]);
+  }
 
   return (
     <div className="space-y-6">
-      {warningCards.map((card) => (
-        <p
-          key={card.accountId}
-          role="alert"
-          className="rounded-xl bg-warning/10 px-4 py-3 text-sm break-words"
-        >
+      {[...warningsByDueDate].map(([dueDate, names]) => (
+        <p key={dueDate} className="rounded-xl bg-warning/10 px-4 py-3 text-sm break-words">
           {t("mission.collision", {
-            card: card.name,
-            dueDate: date(card.cycle.nextPaymentDueDate),
+            card: cardNames.format(names),
+            dueDate: date(dueDate),
           })}
         </p>
       ))}
@@ -52,7 +55,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
         <Card className="flex flex-col justify-center py-8">
           <h2 className="text-sm text-muted">{t("mission.freeCash")}</h2>
           <p
-            className={`mt-2 text-5xl font-semibold tracking-tight tabular-nums break-words ${
+            className={`mt-2 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl ${
               summary.freeCashCents < 0 ? "text-danger" : "text-fg"
             }`}
           >
@@ -151,17 +154,17 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           {forecast.length === 0 ? (
             <p className="mt-3 text-sm text-muted">{t("mission.noForecast")}</p>
           ) : (
-            <section aria-labelledby="forecast-title" className="mt-3 overflow-x-auto">
+            <section aria-labelledby="forecast-title" className="mt-3 relative overflow-x-auto">
               <table className="w-full text-sm tabular-nums">
                 <thead>
                   <tr className="border-b border-line text-xs text-muted">
                     <th scope="col" className="py-2 pr-3 text-left font-normal">
                       {t("mission.col.cycle")}
                     </th>
-                    <th scope="col" className="px-3 py-2 text-right font-normal">
+                    <th scope="col" className="px-3 py-2 text-right font-normal max-sm:hidden">
                       {t("mission.col.income")}
                     </th>
-                    <th scope="col" className="px-3 py-2 text-right font-normal">
+                    <th scope="col" className="px-3 py-2 text-right font-normal max-sm:hidden">
                       {t("mission.col.committed")}
                     </th>
                     <th scope="col" className="py-2 pl-3 text-right font-normal">
@@ -176,12 +179,14 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
                       <tr key={row.payCycleId} className="border-b border-line last:border-0">
                         <th
                           scope="row"
-                          className="whitespace-nowrap py-2 pr-3 text-left font-normal"
+                          className="py-2 pr-3 text-left font-normal sm:whitespace-nowrap"
                         >
                           {range(cycle.startDate, cycle.endDate)}
                         </th>
-                        <td className="px-3 py-2 text-right">{money(row.expectedIncomeCents)}</td>
-                        <td className="px-3 py-2 text-right text-muted">
+                        <td className="px-3 py-2 text-right max-sm:hidden">
+                          {money(row.expectedIncomeCents)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-muted max-sm:hidden">
                           {money(row.expectedCommittedCents)}
                         </td>
                         <td

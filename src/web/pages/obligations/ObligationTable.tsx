@@ -54,9 +54,9 @@ export function ObligationTable({
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="text-muted">
+    <div className="relative overflow-x-auto">
+      <table className="w-full text-left text-sm max-sm:block">
+        <thead className="text-muted max-sm:hidden">
           <tr className="border-b border-line">
             <th scope="col" className="px-3 py-2 font-medium">
               {t("obligations.col.obligation")}
@@ -78,14 +78,17 @@ export function ObligationTable({
             </th>
           </tr>
         </thead>
-        <tbody className="tabular-nums">
+        <tbody className="tabular-nums max-sm:block">
           {items.map((ob) => {
             const isPaid = PAID_STATUSES.includes(ob.status);
             const attached = receipts[ob.id];
             const isUploading = uploadingId === ob.id;
             return (
-              <tr key={ob.id} className="border-b border-line last:border-b-0">
-                <td className="max-w-64 px-3 py-2.5">
+              <tr
+                key={ob.id}
+                className="border-b border-line last:border-b-0 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-3"
+              >
+                <td className="max-w-64 px-3 py-2.5 max-sm:max-w-none max-sm:p-0">
                   <div className="break-words font-medium">{ob.name}</div>
                   <div className="flex flex-wrap gap-x-2 text-xs text-muted">
                     <span>{localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName)}</span>
@@ -94,18 +97,24 @@ export function ObligationTable({
                     )}
                   </div>
                 </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-muted">{date(ob.dueDate)}</td>
-                <td className="px-3 py-2.5 text-right">{money(ob.expectedCents)}</td>
-                <td className="px-3 py-2.5 text-right">
+                <td className="whitespace-nowrap px-3 py-2.5 text-muted max-sm:order-4 max-sm:p-0 max-sm:text-right">
+                  {date(ob.dueDate)}
+                </td>
+                <td className="px-3 py-2.5 text-right max-sm:order-2 max-sm:p-0 max-sm:font-medium">
+                  {money(ob.expectedCents)}
+                </td>
+                <td className="px-3 py-2.5 text-right max-sm:hidden">
                   {isPaid ? (
                     money(ob.actualCents ?? ob.expectedCents)
                   ) : (
                     <span className="text-muted">—</span>
                   )}
                 </td>
-                <td className={`px-3 py-2.5 ${STATUS_TONE[ob.status]}`}>{statusLabel(ob)}</td>
-                <td className="px-3 py-2.5">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                <td className={`px-3 py-2.5 max-sm:order-3 max-sm:p-0 ${STATUS_TONE[ob.status]}`}>
+                  {statusLabel(ob)}
+                </td>
+                <td className="px-3 py-2.5 max-sm:order-5 max-sm:col-span-2 max-sm:p-0 max-sm:pt-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2 max-sm:justify-start">
                     {isPaid ? (
                       ob.receiptId ? (
                         <a

@@ -459,9 +459,9 @@ export function TabularLedger({
           <p className="py-6 text-center text-sm text-muted">{t("ledger.empty")}</p>
         ) : (
           rows.length > 0 && (
-            <section aria-labelledby={tableHeadingId} className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
+            <section aria-labelledby={tableHeadingId} className="mt-3 relative overflow-x-auto">
+              <table className="w-full text-left text-sm max-sm:block">
+                <thead className="max-sm:hidden">
                   <tr className="border-b border-line text-muted">
                     <th scope="col" className={headCellClass}>
                       {t("ledger.col.date")}
@@ -483,29 +483,40 @@ export function TabularLedger({
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block">
                   {rows.map((tx) => (
-                    <tr key={tx.id} className="border-b border-line/60">
-                      <td className={`${cellClass} whitespace-nowrap tabular-nums`}>
+                    <tr
+                      key={tx.id}
+                      className="border-b border-line/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:py-2.5"
+                    >
+                      <td
+                        className={`${cellClass} whitespace-nowrap tabular-nums max-sm:order-4 max-sm:p-0 max-sm:text-right max-sm:text-xs max-sm:text-muted`}
+                      >
                         {date(tx.occurredOn)}
                       </td>
                       <td
-                        className={`${cellClass} max-w-48 truncate`}
+                        className={`${cellClass} max-w-48 truncate max-sm:order-3 max-sm:max-w-none max-sm:p-0 max-sm:text-xs max-sm:text-muted`}
                         title={accountName(tx.accountId)}
                       >
                         {accountName(tx.accountId)}
                       </td>
-                      <td className={`${cellClass} whitespace-nowrap`}>
+                      <td className={`${cellClass} whitespace-nowrap max-sm:hidden`}>
                         {t(TX_TYPE_KEY[tx.type])}
                       </td>
-                      <td className={`${cellClass} max-w-40 truncate`} title={tx.category}>
+                      <td
+                        className={`${cellClass} max-w-40 truncate max-sm:hidden`}
+                        title={tx.category}
+                      >
                         {tx.category}
                       </td>
-                      <td className={`${cellClass} max-w-64 truncate`} title={tx.description}>
+                      <td
+                        className={`${cellClass} max-w-64 truncate max-sm:order-1 max-sm:max-w-none max-sm:p-0`}
+                        title={tx.description}
+                      >
                         {tx.description}
                       </td>
                       <td
-                        className={`${cellClass} whitespace-nowrap text-right font-medium tabular-nums ${
+                        className={`${cellClass} whitespace-nowrap text-right font-medium tabular-nums max-sm:order-2 max-sm:p-0 ${
                           tx.amountCents >= 0 ? "text-positive" : "text-danger"
                         }`}
                       >
@@ -570,9 +581,9 @@ export function TabularLedger({
           <p className="py-6 text-center text-sm text-muted">{t("audit.empty")}</p>
         ) : (
           auditEvents.length > 0 && (
-            <section aria-labelledby={auditHeadingId} className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
+            <section aria-labelledby={auditHeadingId} className="mt-3 relative overflow-x-auto">
+              <table className="w-full text-left text-sm max-sm:block">
+                <thead className="max-sm:hidden">
                   <tr className="border-b border-line text-muted">
                     <th scope="col" className={headCellClass}>
                       {t("audit.col.time")}
@@ -591,19 +602,30 @@ export function TabularLedger({
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-sm:block">
                   {auditEvents.map((ev) => {
                     const details = ev.errorMessage ?? ev.detailsJson ?? ev.entityId ?? "—";
                     return (
-                      <tr key={ev.id} className="border-b border-line/60">
-                        <td className={`${cellClass} whitespace-nowrap text-muted tabular-nums`}>
+                      <tr
+                        key={ev.id}
+                        className="border-b border-line/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:py-2.5"
+                      >
+                        <td
+                          className={`${cellClass} whitespace-nowrap text-muted tabular-nums max-sm:order-3 max-sm:p-0 max-sm:text-xs`}
+                        >
                           {timestamp(ev.createdAt)}
                         </td>
-                        <td className={`${cellClass} whitespace-nowrap font-mono text-xs`}>
+                        <td
+                          className={`${cellClass} whitespace-nowrap font-mono text-xs max-sm:order-4 max-sm:p-0 max-sm:text-right`}
+                        >
                           {ev.actor}
                         </td>
-                        <td className={`${cellClass} font-medium`}>{ev.action}</td>
-                        <td className={cellClass}>
+                        <td
+                          className={`${cellClass} font-medium break-words max-sm:order-1 max-sm:p-0`}
+                        >
+                          {ev.action}
+                        </td>
+                        <td className={`${cellClass} max-sm:order-2 max-sm:p-0`}>
                           <span
                             className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                               ev.outcome === "error"
@@ -616,7 +638,10 @@ export function TabularLedger({
                               : t("audit.outcomeOk")}
                           </span>
                         </td>
-                        <td className={`${cellClass} max-w-xs truncate text-muted`} title={details}>
+                        <td
+                          className={`${cellClass} max-w-xs truncate text-muted max-sm:order-5 max-sm:col-span-2 max-sm:max-w-none max-sm:p-0 max-sm:text-xs`}
+                          title={details}
+                        >
                           {details}
                         </td>
                       </tr>

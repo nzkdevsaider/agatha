@@ -215,7 +215,7 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
       {rules.length === 0 ? (
         <p className="mt-6 py-4 text-center text-sm text-muted">{t("rules.empty")}</p>
       ) : (
-        <section aria-labelledby={tableHeadingId} className="mt-6 overflow-x-auto">
+        <section aria-labelledby={tableHeadingId} className="mt-6 relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-line text-muted">

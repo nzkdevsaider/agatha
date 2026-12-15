@@ -183,7 +183,7 @@ export function OfxImportModal({
                 {t("ofx.empty")}
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[44rem] text-left text-xs tabular-nums">
                   <thead>
                     <tr className="border-b border-line text-muted">

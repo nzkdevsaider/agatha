@@ -101,7 +101,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
       {templates.length === 0 ? (
         <p className="mt-4 text-sm text-muted">{t("obligations.templatesEmpty")}</p>
       ) : (
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-muted">
               <tr className="border-b border-line">
