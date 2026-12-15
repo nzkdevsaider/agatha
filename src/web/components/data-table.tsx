@@ -62,12 +62,17 @@ export function SortableHeader<TData extends RowData>({
       size="sm"
       className={cn("-mx-2", align === "end" && "ml-auto flex")}
       onClick={() => column.toggleSorting(sorted === "asc")}
-      aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined}
     >
       {label}
       <Icon data-icon="inline-end" aria-hidden="true" />
     </Button>
   );
+}
+
+function ariaSort(sorted: false | "asc" | "desc") {
+  if (sorted === "asc") return "ascending";
+  if (sorted === "desc") return "descending";
+  return undefined;
 }
 
 interface DataTableProps<TData extends RowData> {
@@ -115,7 +120,7 @@ export function DataTable<TData extends RowData>({
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
+                  <TableHead key={header.id} aria-sort={ariaSort(header.column.getIsSorted())}>
                     {header.isPlaceholder ? null : <table.FlexRender header={header} />}
                   </TableHead>
                 ))}

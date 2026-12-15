@@ -5,6 +5,7 @@ import { common } from "./es/common";
 import { mission } from "./es/mission";
 import { obligations } from "./es/obligations";
 import { records } from "./es/records";
+import { subscriptions } from "./es/subscriptions";
 
 export const es: Record<TranslationKey, string> = {
   ...common,
@@ -13,4 +14,5 @@ export const es: Record<TranslationKey, string> = {
   ...records,
   ...assistant,
   ...cards,
+  ...subscriptions,
 };

@@ -24,6 +24,7 @@ import {
   CreditCard,
   LayoutDashboard,
   ListChecks,
+  Repeat,
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
@@ -38,11 +39,13 @@ import { MissionControl } from "./pages/MissionControl";
 import { RulesPage } from "./pages/RulesPage";
 import { TabularLedger } from "./pages/TabularLedger";
 import { CardsPage } from "./pages/cards/CardsPage";
+import { SubscriptionsPage } from "./pages/subscriptions/SubscriptionsPage";
 
 const ROUTES = [
   { id: "mission", label: "nav.mission", icon: LayoutDashboard },
   { id: "obligations", label: "nav.obligations", icon: ListChecks },
   { id: "cards", label: "nav.cards", icon: CreditCard },
+  { id: "subscriptions", label: "nav.subscriptions", icon: Repeat },
   { id: "ledger", label: "nav.ledger", icon: BookOpen },
   { id: "rules", label: "nav.rules", icon: SlidersHorizontal },
 ] as const satisfies ReadonlyArray<{
@@ -256,6 +259,7 @@ export function App() {
                   <CycleObligations dashboard={dashboard} onMutated={loadDashboard} />
                 )}
                 {route === "cards" && <CardsPage dashboard={dashboard} onMutated={loadDashboard} />}
+                {route === "subscriptions" && <SubscriptionsPage onMutated={loadDashboard} />}
                 {route === "ledger" && (
                   <TabularLedger dashboard={dashboard} onMutated={loadDashboard} />
                 )}
