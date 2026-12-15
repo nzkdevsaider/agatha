@@ -201,6 +201,26 @@ export const en = {
   "audit.col.details": "Details / Error",
   "audit.empty": "No audit events recorded yet.",
 
+  // OFX Bank Importer
+  "ofx.openBtn": "Import OFX",
+  "ofx.title": "Import Bank Statement (.OFX)",
+  "ofx.subtitle":
+    "Upload a bank .OFX file to preview movements, detect duplicates by FITID or amount/date, and choose per-row actions.",
+  "ofx.accountLabel": "Target Account",
+  "ofx.fileLabel": "Select .OFX file",
+  "ofx.bankMeta": "Bank: {bank} • Account: {account} • Statement Balance: {balance}",
+  "ofx.status.new": "New",
+  "ofx.status.exact_fitid": "Already Imported (FITID)",
+  "ofx.status.potential_duplicate": "Possible Duplicate",
+  "ofx.decision.import": "Import",
+  "ofx.decision.skip": "Skip",
+  "ofx.decision.replace": "Replace existing",
+  "ofx.decision.keep_distinct": "Confirm as distinct",
+  "ofx.matchedHint": "Matches: {desc} ({date})",
+  "ofx.commitBtn": "Import Selected Movements",
+  "ofx.resultNotice":
+    "OFX import complete: {imported} imported, {replaced} replaced, {skipped} skipped.",
+
   // Manage Cards & Obligations
   "manage.accountsTitle": "Accounts & Cards (Debit / Credit / Savings)",
   "manage.accountsSubtitle":

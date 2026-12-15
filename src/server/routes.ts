@@ -10,6 +10,7 @@ import {
   formatCivilDate,
   getPayCycleForDate,
 } from "../core/calendar";
+import { parseOfx } from "../core/ofx";
 import {
   AiChatRequestSchema,
   AiConfigUpdateSchema,
@@ -21,6 +22,7 @@ import {
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
   MobileCaptureInputSchema,
+  OfxCommitRequestSchema,
   PayCycleIdSchema,
   PayObligationInputSchema,
   QueryTransactionsFilterSchema,
@@ -36,6 +38,7 @@ import {
   cycleObligations,
   obligationTypes,
   recurringTemplates,
+  transactions,
 } from "../db/schema";
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
@@ -730,6 +733,206 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const body = CreateTransactionInputSchema.parse(await c.req.json());
     const res = deps.ledgerService.commitTransaction(body, "user:ui");
     return c.json(res, 201);
+  });
+
+  // Bank Statement OFX Importer (Preview with Duplicate Detection + Commit)
+  app.post("/api/import/ofx/preview", async (c) => {
+    const contentType = c.req.header("content-type") ?? "";
+    let rawContent = "";
+    let accountId = "acc-checking";
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await c.req.formData();
+      const file = form.get("file");
+      const accField = form.get("accountId");
+      if (typeof accField === "string" && accField.trim().length > 0) {
+        accountId = accField.trim();
+      }
+      if (!(file instanceof File)) {
+        return c.json(
+          { error: "VALIDATION_ERROR", message: "Expected multipart field 'file'" },
+          400,
+        );
+      }
+      rawContent = await file.text();
+    } else {
+      const body = (await c.req.json()) as { content?: string; accountId?: string };
+      rawContent = body.content ?? "";
+      if (typeof body.accountId === "string" && body.accountId.trim().length > 0) {
+        accountId = body.accountId.trim();
+      }
+    }
+
+    let parsed: ReturnType<typeof parseOfx>;
+    try {
+      parsed = parseOfx(rawContent);
+    } catch (err) {
+      return c.json(
+        {
+          error: "INVALID_OFX",
+          message: err instanceof Error ? err.message : "Invalid OFX file",
+        },
+        400,
+      );
+    }
+
+    const accountRows = deps.handle.db.select().from(accounts).all();
+    const creditCardId = accountRows.find((a) => a.type === "CreditCard")?.id ?? null;
+    const savingsId = accountRows.find((a) => a.type === "Savings")?.id ?? null;
+
+    const existingTxs = deps.handle.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.accountId, accountId))
+      .all();
+
+    const byFitId = new Map(
+      existingTxs
+        .filter((tx) => tx.externalFitId !== null)
+        .map((tx) => [tx.externalFitId as string, tx]),
+    );
+
+    const items = parsed.transactions.map((tx) => {
+      const exactMatch = byFitId.get(tx.fitId);
+      const fuzzyMatches = exactMatch
+        ? []
+        : existingTxs
+            .filter(
+              (ex) =>
+                Math.abs(ex.amountCents) === Math.abs(tx.amountCents) &&
+                ex.occurredOn === tx.postedOn,
+            )
+            .slice(0, 3);
+
+      const duplicateStatus: "new" | "exact_fitid" | "potential_duplicate" = exactMatch
+        ? "exact_fitid"
+        : fuzzyMatches.length > 0
+          ? "potential_duplicate"
+          : "new";
+
+      const defaultDecision: "import" | "skip" = duplicateStatus === "new" ? "import" : "skip";
+      const matchedTx = exactMatch ?? fuzzyMatches[0] ?? null;
+
+      let suggestedCounterpartyAccountId: string | null = null;
+      if (tx.suggestedType === "Transfer") {
+        suggestedCounterpartyAccountId =
+          tx.suggestedCounterpartyType === "CreditCard" ? creditCardId : savingsId;
+      }
+
+      return {
+        ...tx,
+        suggestedCounterpartyAccountId,
+        duplicateStatus,
+        defaultDecision,
+        matchedExisting: matchedTx
+          ? {
+              id: matchedTx.id,
+              occurredOn: matchedTx.occurredOn,
+              amountCents: matchedTx.amountCents,
+              description: matchedTx.description,
+              type: matchedTx.type,
+              externalFitId: matchedTx.externalFitId,
+            }
+          : null,
+      };
+    });
+
+    return c.json({
+      accountId,
+      bankId: parsed.bankId,
+      bankAccountId: parsed.bankAccountId,
+      currency: parsed.currency,
+      ledgerBalanceCents: parsed.ledgerBalanceCents,
+      items,
+    });
+  });
+
+  app.post("/api/import/ofx/commit", async (c) => {
+    const body = OfxCommitRequestSchema.parse(await c.req.json());
+    let importedCount = 0;
+    let replacedCount = 0;
+    let skippedCount = 0;
+    const createdTransactionIds: string[] = [];
+
+    for (const item of body.items) {
+      if (item.decision === "skip") {
+        skippedCount++;
+        continue;
+      }
+
+      if (item.decision === "replace" && item.replaceTransactionId) {
+        const oldTx = deps.handle.db
+          .select()
+          .from(transactions)
+          .where(eq(transactions.id, item.replaceTransactionId))
+          .get();
+        if (oldTx) {
+          // Append-only reversal of the replaced transaction (or both legs if Transfer)
+          if (oldTx.transferGroupId) {
+            const legs = deps.handle.db
+              .select()
+              .from(transactions)
+              .where(eq(transactions.transferGroupId, oldTx.transferGroupId))
+              .all();
+            for (const leg of legs) {
+              deps.ledgerService.commitTransaction(
+                {
+                  accountId: leg.accountId,
+                  type: "ReconciliationAdjustment",
+                  amountCents: -leg.amountCents,
+                  category: "Reconciliation",
+                  description: `OFX replace reversal: ${leg.description}`,
+                  occurredOn: item.postedOn,
+                },
+                "user:ofx_import",
+              );
+            }
+          } else {
+            deps.ledgerService.commitTransaction(
+              {
+                accountId: oldTx.accountId,
+                type: "ReconciliationAdjustment",
+                amountCents: -oldTx.amountCents,
+                category: "Reconciliation",
+                description: `OFX replace reversal: ${oldTx.description}`,
+                occurredOn: item.postedOn,
+              },
+              "user:ofx_import",
+            );
+          }
+          replacedCount++;
+        }
+      }
+
+      const commitRes = deps.ledgerService.commitTransaction(
+        {
+          accountId: body.accountId,
+          counterpartyAccountId:
+            item.type === "Transfer" ? (item.counterpartyAccountId ?? undefined) : undefined,
+          type: item.type,
+          amountCents: Math.abs(item.amountCents),
+          category: item.category,
+          description: item.description,
+          occurredOn: item.postedOn,
+          externalFitId:
+            item.decision === "keep_distinct" ? `${item.fitId}-distinct-${Date.now()}` : item.fitId,
+        },
+        "user:ofx_import",
+      );
+      createdTransactionIds.push(commitRes.transactionId);
+      importedCount++;
+    }
+
+    auditService.record({
+      actor: "user:ui",
+      action: "import:ofx",
+      outcome: "ok",
+      entityType: "import",
+      entityId: body.accountId,
+      details: { importedCount, replacedCount, skippedCount },
+    });
+
+    return c.json({ importedCount, replacedCount, skippedCount, createdTransactionIds }, 201);
   });
 
   app.post("/api/receipts", async (c) => {

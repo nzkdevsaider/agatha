@@ -31,6 +31,7 @@ export const CreateTransactionInputSchema = z.object({
   payCycleId: PayCycleIdSchema.optional(),
   receiptId: z.string().min(1).optional(),
   obligationId: z.string().min(1).optional(),
+  externalFitId: z.string().min(1).max(128).optional(),
 });
 
 export type CreateTransactionInput = z.infer<typeof CreateTransactionInputSchema>;
@@ -214,6 +215,25 @@ export const UpdateTemplateInputSchema = z.object({
 });
 
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInputSchema>;
+
+export const OfxCommitItemSchema = z.object({
+  fitId: z.string().min(1).max(128),
+  postedOn: CivilDateSchema,
+  amountCents: CentsSchema.refine((v) => v !== 0, "amountCents must be non-zero"),
+  type: z.enum(["Income", "RealExpense", "Transfer"]),
+  category: z.string().min(1).max(64),
+  description: z.string().min(1).max(240),
+  counterpartyAccountId: z.string().min(1).nullable().optional(),
+  decision: z.enum(["import", "skip", "replace", "keep_distinct"]),
+  replaceTransactionId: z.string().min(1).nullable().optional(),
+});
+
+export const OfxCommitRequestSchema = z.object({
+  accountId: z.string().min(1).default("acc-checking"),
+  items: z.array(OfxCommitItemSchema).min(1).max(500),
+});
+
+export type OfxCommitRequest = z.infer<typeof OfxCommitRequestSchema>;
 
 export const AiConfigUpdateSchema = z.object({
   baseUrl: z.string().url().optional(),

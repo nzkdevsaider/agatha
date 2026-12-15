@@ -223,6 +223,37 @@ export interface ProposalView {
   } | null;
 }
 
+export interface OfxPreviewItemView {
+  fitId: string;
+  refNum: string | null;
+  postedOn: string;
+  amountCents: number;
+  memo: string;
+  suggestedType: "Income" | "RealExpense" | "Transfer";
+  suggestedCategory: string;
+  suggestedCounterpartyType: "CreditCard" | "Savings" | null;
+  suggestedCounterpartyAccountId: string | null;
+  duplicateStatus: "new" | "exact_fitid" | "potential_duplicate";
+  defaultDecision: "import" | "skip";
+  matchedExisting: {
+    id: string;
+    occurredOn: string;
+    amountCents: number;
+    description: string;
+    type: string;
+    externalFitId: string | null;
+  } | null;
+}
+
+export interface OfxPreviewResponseView {
+  accountId: string;
+  bankId: string | null;
+  bankAccountId: string | null;
+  currency: string;
+  ledgerBalanceCents: number | null;
+  items: OfxPreviewItemView[];
+}
+
 export interface AuditEventView {
   id: number;
   traceId: string;
@@ -498,6 +529,41 @@ export const api = {
     }),
   rejectProposal: (proposalId: string) =>
     requestJson(`/api/proposals/${proposalId}/reject`, { method: "POST" }),
+  previewOfxImport: async (file: File, accountId: string): Promise<OfxPreviewResponseView> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("accountId", accountId);
+    const res = await fetch("/api/import/ofx/preview", { method: "POST", body: form });
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as { message?: string };
+      throw new Error(err.message ?? `OFX preview failed (${res.status})`);
+    }
+    return (await res.json()) as OfxPreviewResponseView;
+  },
+  commitOfxImport: (body: {
+    accountId: string;
+    items: Array<{
+      fitId: string;
+      postedOn: string;
+      amountCents: number;
+      type: "Income" | "RealExpense" | "Transfer";
+      category: string;
+      description: string;
+      counterpartyAccountId?: string | null;
+      decision: "import" | "skip" | "replace" | "keep_distinct";
+      replaceTransactionId?: string | null;
+    }>;
+  }) =>
+    requestJson<{
+      importedCount: number;
+      replacedCount: number;
+      skippedCount: number;
+      createdTransactionIds: string[];
+    }>("/api/import/ofx/commit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   getAuditEvents: (params?: { actor?: string; outcome?: "ok" | "error"; limit?: number }) => {
     const qs = new URLSearchParams();
     if (params?.actor) qs.set("actor", params.actor);

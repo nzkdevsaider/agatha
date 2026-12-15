@@ -113,6 +113,7 @@ export class LedgerService {
             payCycleId,
             transferGroupId: groupId,
             receiptId: input.receiptId ?? null,
+            externalFitId: input.externalFitId ?? null,
             createdAt: now,
           },
           {
@@ -127,6 +128,7 @@ export class LedgerService {
             payCycleId,
             transferGroupId: groupId,
             receiptId: input.receiptId ?? null,
+            externalFitId: null,
             createdAt: now,
           },
         ])
@@ -153,6 +155,7 @@ export class LedgerService {
           payCycleId,
           transferGroupId: null,
           receiptId: input.receiptId ?? null,
+          externalFitId: input.externalFitId ?? null,
           createdAt: now,
         })
         .run();

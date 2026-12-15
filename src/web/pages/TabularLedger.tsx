@@ -1,4 +1,6 @@
+import { FileUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { OfxImportModal } from "../components/OfxImportModal";
 import { SpotlightCard } from "../components/ui/spotlight-card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
@@ -33,6 +35,7 @@ export function TabularLedger({
   const [description, setDescription] = useState("");
   const [statementDebt, setStatementDebt] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [showOfxModal, setShowOfxModal] = useState(false);
 
   const loadRows = useCallback(async () => {
     const res = await api.getTransactions({ type: filterType || undefined });
@@ -217,22 +220,34 @@ export function TabularLedger({
       )}
 
       <SpotlightCard>
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">
             {t("ledger.tableTitle", { count: rows.length })}
           </h2>
-          <select
-            aria-label={t("ledger.filterAria")}
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
-          >
-            <option value="">{t("ledger.filterAll")}</option>
-            <option value="Income">{t("txType.Income")}</option>
-            <option value="RealExpense">{t("txType.RealExpense")}</option>
-            <option value="Transfer">{t("txType.Transfer")}</option>
-            <option value="ReconciliationAdjustment">{t("txType.ReconciliationAdjustment")}</option>
-          </select>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowOfxModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-300 hover:bg-sky-500/25"
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              {t("ofx.openBtn")}
+            </button>
+            <select
+              aria-label={t("ledger.filterAria")}
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
+            >
+              <option value="">{t("ledger.filterAll")}</option>
+              <option value="Income">{t("txType.Income")}</option>
+              <option value="RealExpense">{t("txType.RealExpense")}</option>
+              <option value="Transfer">{t("txType.Transfer")}</option>
+              <option value="ReconciliationAdjustment">
+                {t("txType.ReconciliationAdjustment")}
+              </option>
+            </select>
+          </div>
         </div>
 
         <div className="mt-3 overflow-x-auto">
@@ -347,6 +362,17 @@ export function TabularLedger({
           )}
         </div>
       </SpotlightCard>
+
+      {showOfxModal && (
+        <OfxImportModal
+          accounts={dashboard.accounts}
+          onClose={() => setShowOfxModal(false)}
+          onImported={async (notice) => {
+            setMessage(notice);
+            await Promise.all([loadRows(), loadAudit(), onMutated()]);
+          }}
+        />
+      )}
     </div>
   );
 }

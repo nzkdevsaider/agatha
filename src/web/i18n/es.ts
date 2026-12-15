@@ -205,6 +205,26 @@ export const es: Record<TranslationKey, string> = {
   "audit.col.details": "Detalle / Error",
   "audit.empty": "Aún no hay eventos de auditoría registrados.",
 
+  // OFX Bank Importer
+  "ofx.openBtn": "Importar OFX",
+  "ofx.title": "Importar Estado de Cuenta (.OFX)",
+  "ofx.subtitle":
+    "Suba un archivo .OFX del banco para previsualizar movimientos, detectar duplicados por FITID o monto/fecha y elegir la acción por fila.",
+  "ofx.accountLabel": "Cuenta Destino",
+  "ofx.fileLabel": "Seleccionar archivo .OFX",
+  "ofx.bankMeta": "Banco: {bank} • Cuenta: {account} • Saldo del extracto: {balance}",
+  "ofx.status.new": "Nuevo",
+  "ofx.status.exact_fitid": "Ya Importado (FITID)",
+  "ofx.status.potential_duplicate": "Posible Duplicado",
+  "ofx.decision.import": "Importar",
+  "ofx.decision.skip": "Omitir",
+  "ofx.decision.replace": "Reemplazar existente",
+  "ofx.decision.keep_distinct": "Confirmar como distinto",
+  "ofx.matchedHint": "Coincide con: {desc} ({date})",
+  "ofx.commitBtn": "Importar Movimientos Seleccionados",
+  "ofx.resultNotice":
+    "Importación OFX completada: {imported} importados, {replaced} reemplazados, {skipped} omitidos.",
+
   // Manage Cards & Obligations
   "manage.accountsTitle": "Cuentas y Tarjetas (Débito / Crédito / Ahorro)",
   "manage.accountsSubtitle":

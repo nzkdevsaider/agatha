@@ -44,6 +44,7 @@ export const transactions = sqliteTable("transactions", {
   payCycleId: text("pay_cycle_id").notNull(), // YYYY-MM-Q15 | YYYY-MM-Q30
   transferGroupId: text("transfer_group_id"),
   receiptId: text("receipt_id").references(() => receiptAssets.id, { onDelete: "set null" }),
+  externalFitId: text("external_fit_id"),
   createdAt: text("created_at").notNull(),
 });
 
