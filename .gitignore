@@ -10,4 +10,7 @@ backups/
 coverage/
 *.log
 odd/
+docs/design/
+docs/designs/
+docs/egm/
 odd/
