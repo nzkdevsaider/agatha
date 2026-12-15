@@ -188,4 +188,99 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
     expect(res.stagedProposalIds).toHaveLength(1);
     expect(res.reply).toContain("Propuesta creada");
   });
+
+  test("AiChatService normalizes partial propose_mutation calls (missing accountId, ISO date, amountDollars, inferred transfer target)", async () => {
+    let callCount = 0;
+    const mockFetch = (async () => {
+      callCount++;
+      if (callCount === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: "tc-income",
+                      type: "function",
+                      function: {
+                        name: "propose_mutation",
+                        arguments: JSON.stringify({
+                          summary: "Vacaciones + Décimo ($1,377.17)",
+                          payload: {
+                            action: "create_transaction",
+                            data: {
+                              type: "Income",
+                              amountDollars: 1377.17,
+                              description: "Vacaciones + Décimo",
+                              occurredOn: "2026-12-15T15:00:00Z",
+                            },
+                          },
+                        }),
+                      },
+                    },
+                    {
+                      id: "tc-cc-transfer",
+                      type: "function",
+                      function: {
+                        name: "propose_mutation",
+                        arguments: JSON.stringify({
+                          summary: "Abono Tarjeta de Crédito ($181.13)",
+                          payload: {
+                            action: "create_transaction",
+                            data: {
+                              accountId: "acc-credit",
+                              type: "Transfer",
+                              amountCents: -18113,
+                              description: "Abono Tarjeta de Crédito",
+                            },
+                          },
+                        }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: "Movimientos tentativos creados en la campana de notificaciones.",
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+
+    const aiService = new AiChatService(
+      env.queryService,
+      env.proposalService,
+      { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
+      mockFetch,
+    );
+
+    const res = await aiService.chat({
+      messages: [{ role: "user", content: "Registra vacaciones y abono a tarjeta" }],
+      locale: "es",
+    });
+
+    expect(res.stagedProposalIds).toHaveLength(2);
+    const pending = env.proposalService.listProposals("pending");
+    expect(pending.length).toBeGreaterThanOrEqual(2);
+    const ccProposalId = res.stagedProposalIds[1];
+    if (!ccProposalId) throw new Error("Missing credit card proposal ID");
+    const approved = env.proposalService.approveProposal(ccProposalId);
+    expect(approved.committedTransactionId).toBeTruthy();
+  });
 });
