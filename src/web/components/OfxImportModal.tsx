@@ -1,4 +1,3 @@
-import { FileUp, X } from "lucide-react";
 import { useState } from "react";
 import { useI18n } from "../i18n";
 import {
@@ -7,9 +6,13 @@ import {
   type OfxPreviewResponseView,
   api,
 } from "../lib/api";
-import { formatMoney } from "../lib/utils";
+import { Dialog } from "./ui/dialog";
 
 type Decision = "import" | "skip" | "replace" | "keep_distinct";
+type TxType = "Income" | "RealExpense" | "Transfer";
+
+const controlClass =
+  "rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-xs text-fg disabled:opacity-50";
 
 export function OfxImportModal({
   accounts,
@@ -20,63 +23,73 @@ export function OfxImportModal({
   onClose: () => void;
   onImported: (notice: string) => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const { t, tc, money, date } = useI18n();
   const [accountId, setAccountId] = useState(
-    accounts.find((a) => a.type === "Checking")?.id ?? accounts[0]?.id ?? "acc-checking",
+    accounts.find((a) => a.type === "Checking")?.id ?? accounts[0]?.id ?? "",
   );
   const [preview, setPreview] = useState<OfxPreviewResponseView | null>(null);
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
-  const [types, setTypes] = useState<Record<string, "Income" | "RealExpense" | "Transfer">>({});
-  const [busy, setBusy] = useState(false);
+  const [types, setTypes] = useState<Record<string, TxType>>({});
+  const [counterparties, setCounterparties] = useState<Record<string, string>>({});
+  const [reading, setReading] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const busy = reading || committing;
+
+  function decisionOf(item: OfxPreviewItemView): Decision {
+    return decisions[item.fitId] ?? item.defaultDecision;
+  }
+
+  function typeOf(item: OfxPreviewItemView): TxType {
+    return types[item.fitId] ?? item.suggestedType;
+  }
+
+  function counterpartyOf(item: OfxPreviewItemView): string {
+    return counterparties[item.fitId] ?? item.suggestedCounterpartyAccountId ?? "";
+  }
+
   async function handleFileChange(file: File) {
-    setBusy(true);
+    setReading(true);
     setError(null);
     try {
       const res = await api.previewOfxImport(file, accountId);
       setPreview(res);
-      const nextDecisions: Record<string, Decision> = {};
-      const nextTypes: Record<string, "Income" | "RealExpense" | "Transfer"> = {};
-      for (const item of res.items) {
-        nextDecisions[item.fitId] = item.defaultDecision;
-        nextTypes[item.fitId] = item.suggestedType;
-      }
-      setDecisions(nextDecisions);
-      setTypes(nextTypes);
+      setDecisions(Object.fromEntries(res.items.map((item) => [item.fitId, item.defaultDecision])));
+      setTypes(Object.fromEntries(res.items.map((item) => [item.fitId, item.suggestedType])));
+      setCounterparties({});
     } catch (err) {
-      setError(err instanceof Error ? err.message : "OFX parse failed");
+      setPreview(null);
+      setError(err instanceof Error ? err.message : t("ofx.parseError"));
     } finally {
-      setBusy(false);
+      setReading(false);
     }
   }
 
   async function handleCommit() {
     if (!preview) return;
-    setBusy(true);
+    setCommitting(true);
     setError(null);
     try {
-      const payloadItems = preview.items.map((item: OfxPreviewItemView) => {
-        const decision = decisions[item.fitId] ?? item.defaultDecision;
-        const type = types[item.fitId] ?? item.suggestedType;
-        return {
-          fitId: item.fitId,
-          postedOn: item.postedOn,
-          amountCents: item.amountCents,
-          type,
-          category: item.suggestedCategory,
-          description: item.memo,
-          counterpartyAccountId: type === "Transfer" ? item.suggestedCounterpartyAccountId : null,
-          decision,
-          replaceTransactionId: decision === "replace" ? (item.matchedExisting?.id ?? null) : null,
-        };
-      });
-
       const res = await api.commitOfxImport({
         accountId: preview.accountId,
-        items: payloadItems,
+        items: preview.items.map((item) => {
+          const decision = decisionOf(item);
+          const type = typeOf(item);
+          return {
+            fitId: item.fitId,
+            postedOn: item.postedOn,
+            amountCents: item.amountCents,
+            type,
+            category: item.suggestedCategory,
+            description: item.memo,
+            counterpartyAccountId: type === "Transfer" ? counterpartyOf(item) || null : null,
+            decision,
+            replaceTransactionId:
+              decision === "replace" ? (item.matchedExisting?.id ?? null) : null,
+          };
+        }),
       });
-
       await onImported(
         t("ofx.resultNotice", {
           imported: res.importedCount,
@@ -86,59 +99,39 @@ export function OfxImportModal({
       );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "OFX commit failed");
+      setError(err instanceof Error ? err.message : t("ofx.commitError"));
     } finally {
-      setBusy(false);
+      setCommitting(false);
     }
   }
 
-  function statusBadge(status: OfxPreviewItemView["duplicateStatus"]) {
-    if (status === "exact_fitid") {
-      return (
-        <span className="rounded-full bg-slate-600/40 px-2 py-0.5 text-[10px] text-slate-300">
-          {t("ofx.status.exact_fitid")}
-        </span>
-      );
-    }
-    if (status === "potential_duplicate") {
-      return (
-        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-          {t("ofx.status.potential_duplicate")}
-        </span>
-      );
-    }
-    return (
-      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-        {t("ofx.status.new")}
-      </span>
-    );
-  }
+  const statusClass: Record<OfxPreviewItemView["duplicateStatus"], string> = {
+    new: "bg-positive/10 text-positive",
+    exact_fitid: "bg-elevated text-muted",
+    potential_duplicate: "bg-warning/10 text-warning",
+  };
+
+  const importCount = preview ? preview.items.filter((i) => decisionOf(i) !== "skip").length : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl">
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-3">
-          <div>
-            <h2 className="text-base font-semibold">{t("ofx.title")}</h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">{t("ofx.subtitle")}</p>
-          </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-[11px] text-[var(--text-muted)]">
-            <span>{t("ofx.accountLabel")}</span>
+    <Dialog
+      open
+      onClose={onClose}
+      title={t("ofx.title")}
+      className="w-[min(56rem,calc(100vw-2rem))]"
+    >
+      <div className="space-y-4 p-5 text-sm">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="ofx-account" className="text-xs text-muted">
+              {t("ofx.accountLabel")}
+            </label>
             <select
+              id="ofx-account"
               value={accountId}
+              disabled={busy}
               onChange={(e) => setAccountId(e.target.value)}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs text-[var(--text-primary)]"
+              className={controlClass}
             >
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -146,146 +139,215 @@ export function OfxImportModal({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-sky-500/25">
-            <FileUp className="h-4 w-4" />
-            {t("ofx.fileLabel")}
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="ofx-file" className="text-xs text-muted">
+              {t("ofx.fileLabel")}
+            </label>
             <input
+              id="ofx-file"
               type="file"
-              accept=".ofx,.OFX,.qfx,.QFX"
-              className="hidden"
+              accept=".ofx,.qfx"
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void handleFileChange(file);
               }}
+              className={`${controlClass} max-w-full file:mr-3 file:border-0 file:bg-transparent file:text-xs file:font-medium file:text-accent`}
             />
-          </label>
+          </div>
         </div>
 
+        {reading && <output className="block text-xs text-muted">{t("ofx.reading")}</output>}
+
         {error && (
-          <p
-            role="alert"
-            className="mt-3 rounded-lg bg-rose-500/15 px-3 py-2 text-xs text-rose-300"
-          >
+          <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
             {error}
           </p>
         )}
 
         {preview && (
           <>
-            <p className="mt-3 text-xs text-[var(--text-muted)] tabular-nums">
+            <p className="text-xs text-muted tabular-nums">
               {t("ofx.bankMeta", {
-                bank: preview.bankId ?? "—",
-                account: preview.bankAccountId ?? "—",
+                bank: preview.bankId ?? "-",
+                account: preview.bankAccountId ?? "-",
                 balance:
-                  preview.ledgerBalanceCents !== null
-                    ? formatMoney(preview.ledgerBalanceCents)
-                    : "—",
+                  preview.ledgerBalanceCents !== null ? money(preview.ledgerBalanceCents) : "-",
               })}
             </p>
 
-            <div className="mt-3 flex-1 overflow-auto">
-              <table className="w-full text-left text-xs tabular-nums">
-                <thead>
-                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                    <th className="px-2 py-2">{t("ledger.col.date")}</th>
-                    <th className="px-2 py-2">{t("ledger.col.description")}</th>
-                    <th className="px-2 py-2 text-right">{t("ledger.col.amount")}</th>
-                    <th className="px-2 py-2">{t("ledger.col.type")}</th>
-                    <th className="px-2 py-2">{t("obligations.col.status")}</th>
-                    <th className="px-2 py-2">{t("obligations.col.action")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.items.map((item) => (
-                    <tr key={item.fitId} className="border-b border-[var(--border-subtle)]/40">
-                      <td className="px-2 py-2 text-[var(--text-muted)]">{item.postedOn}</td>
-                      <td className="px-2 py-2">
-                        <div className="max-w-xs truncate font-medium" title={item.memo}>
-                          {item.memo}
-                        </div>
-                        {item.matchedExisting && (
-                          <div className="text-[10px] text-amber-300/90">
-                            {t("ofx.matchedHint", {
-                              desc: item.matchedExisting.description,
-                              date: item.matchedExisting.occurredOn,
-                            })}
-                          </div>
-                        )}
-                      </td>
-                      <td
-                        className={`px-2 py-2 text-right font-semibold ${
-                          item.amountCents >= 0 ? "text-emerald-400" : "text-rose-300"
-                        }`}
-                      >
-                        {formatMoney(item.amountCents)}
-                      </td>
-                      <td className="px-2 py-2">
-                        <select
-                          value={types[item.fitId] ?? item.suggestedType}
-                          onChange={(e) =>
-                            setTypes((prev) => ({
-                              ...prev,
-                              [item.fitId]: e.target.value as "Income" | "RealExpense" | "Transfer",
-                            }))
-                          }
-                          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-1 text-[11px]"
-                        >
-                          <option value="RealExpense">{t("txType.RealExpense")}</option>
-                          <option value="Income">{t("txType.Income")}</option>
-                          <option value="Transfer">{t("txType.Transfer")}</option>
-                        </select>
-                      </td>
-                      <td className="px-2 py-2">{statusBadge(item.duplicateStatus)}</td>
-                      <td className="px-2 py-2">
-                        <select
-                          value={decisions[item.fitId] ?? item.defaultDecision}
-                          onChange={(e) =>
-                            setDecisions((prev) => ({
-                              ...prev,
-                              [item.fitId]: e.target.value as Decision,
-                            }))
-                          }
-                          className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px]"
-                        >
-                          <option value="import">{t("ofx.decision.import")}</option>
-                          <option value="skip">{t("ofx.decision.skip")}</option>
-                          {item.matchedExisting && (
-                            <option value="replace">{t("ofx.decision.replace")}</option>
-                          )}
-                          {item.duplicateStatus !== "new" && (
-                            <option value="keep_distinct">{t("ofx.decision.keep_distinct")}</option>
-                          )}
-                        </select>
-                      </td>
+            {preview.items.length === 0 ? (
+              <p className="rounded-lg bg-elevated px-3 py-6 text-center text-xs text-muted">
+                {t("ofx.empty")}
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[44rem] text-left text-xs tabular-nums">
+                  <thead>
+                    <tr className="border-b border-line text-muted">
+                      <th scope="col" className="px-2 py-2 font-medium">
+                        {t("ofx.col.date")}
+                      </th>
+                      <th scope="col" className="px-2 py-2 font-medium">
+                        {t("ofx.col.description")}
+                      </th>
+                      <th scope="col" className="px-2 py-2 text-right font-medium">
+                        {t("ofx.col.amount")}
+                      </th>
+                      <th scope="col" className="px-2 py-2 font-medium">
+                        {t("ofx.col.type")}
+                      </th>
+                      <th scope="col" className="px-2 py-2 font-medium">
+                        {t("ofx.col.status")}
+                      </th>
+                      <th scope="col" className="px-2 py-2 font-medium">
+                        {t("ofx.col.action")}
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs hover:border-slate-400"
-              >
-                {t("manage.cancelBtn")}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleCommit()}
-                className="rounded-lg bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-              >
-                {t("ofx.commitBtn")}
-              </button>
-            </div>
+                  </thead>
+                  <tbody>
+                    {preview.items.map((item) => (
+                      <tr key={item.fitId} className="border-b border-line align-top">
+                        <td className="whitespace-nowrap px-2 py-2 text-muted">
+                          {date(item.postedOn)}
+                        </td>
+                        <td className="min-w-0 px-2 py-2">
+                          <div className="max-w-xs break-words font-medium" title={item.memo}>
+                            {item.memo}
+                          </div>
+                          {item.matchedExisting && (
+                            <div className="text-xs text-warning">
+                              {t("ofx.matchedHint", {
+                                desc: item.matchedExisting.description,
+                                date: date(item.matchedExisting.occurredOn),
+                              })}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          className={`whitespace-nowrap px-2 py-2 text-right font-semibold ${
+                            item.amountCents >= 0 ? "text-positive" : "text-danger"
+                          }`}
+                        >
+                          {money(item.amountCents)}
+                        </td>
+                        <td className="space-y-1 px-2 py-2">
+                          <label className="block">
+                            <span className="sr-only">
+                              {t("ofx.row.typeLabel", { memo: item.memo })}
+                            </span>
+                            <select
+                              value={typeOf(item)}
+                              disabled={committing}
+                              onChange={(e) =>
+                                setTypes((prev) => ({
+                                  ...prev,
+                                  [item.fitId]: e.target.value as TxType,
+                                }))
+                              }
+                              className={controlClass}
+                            >
+                              <option value="RealExpense">{t("txType.RealExpense")}</option>
+                              <option value="Income">{t("txType.Income")}</option>
+                              <option value="Transfer">{t("txType.Transfer")}</option>
+                            </select>
+                          </label>
+                          {typeOf(item) === "Transfer" && (
+                            <label className="block">
+                              <span className="sr-only">
+                                {t("ofx.row.counterpartyLabel", { memo: item.memo })}
+                              </span>
+                              <select
+                                value={counterpartyOf(item)}
+                                disabled={committing}
+                                onChange={(e) =>
+                                  setCounterparties((prev) => ({
+                                    ...prev,
+                                    [item.fitId]: e.target.value,
+                                  }))
+                                }
+                                className={controlClass}
+                              >
+                                <option value="">{t("ofx.counterpartyNone")}</option>
+                                {accounts
+                                  .filter((a) => a.id !== preview.accountId)
+                                  .map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                      {a.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                          )}
+                        </td>
+                        <td className="px-2 py-2">
+                          <span
+                            className={`inline-block whitespace-nowrap rounded-lg px-2 py-0.5 text-xs font-medium ${statusClass[item.duplicateStatus]}`}
+                          >
+                            {t(`ofx.status.${item.duplicateStatus}`)}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2">
+                          <label className="block">
+                            <span className="sr-only">
+                              {t("ofx.row.actionLabel", { memo: item.memo })}
+                            </span>
+                            <select
+                              value={decisionOf(item)}
+                              disabled={committing}
+                              onChange={(e) =>
+                                setDecisions((prev) => ({
+                                  ...prev,
+                                  [item.fitId]: e.target.value as Decision,
+                                }))
+                              }
+                              className={controlClass}
+                            >
+                              <option value="import">{t("ofx.decision.import")}</option>
+                              <option value="skip">{t("ofx.decision.skip")}</option>
+                              {item.matchedExisting && (
+                                <option value="replace">{t("ofx.decision.replace")}</option>
+                              )}
+                              {item.duplicateStatus !== "new" && (
+                                <option value="keep_distinct">
+                                  {t("ofx.decision.keep_distinct")}
+                                </option>
+                              )}
+                            </select>
+                          </label>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </>
         )}
       </div>
-    </div>
+
+      {preview && preview.items.length > 0 && (
+        <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-line bg-surface px-5 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={committing}
+            className="rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-elevated disabled:opacity-50"
+          >
+            {t("manage.cancelBtn")}
+          </button>
+          <button
+            type="button"
+            disabled={busy || importCount === 0}
+            onClick={() => void handleCommit()}
+            className="rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg disabled:opacity-50"
+          >
+            {committing ? t("ofx.committing") : tc("ofx.commitBtn", importCount)}
+          </button>
+        </div>
+      )}
+    </Dialog>
   );
 }

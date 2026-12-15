@@ -1,4 +1,3 @@
-import { Plug, Send, Settings2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { type AiPublicConfigView, api } from "../lib/api";
@@ -12,6 +11,17 @@ interface ChatMsg {
   stagedProposalIds?: string[];
 }
 
+const OLLAMA_PRESET = { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" };
+const GEMINI_PRESET = {
+  baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+  model: "gemini-2.5-flash",
+};
+
+const fieldClass =
+  "w-full rounded-lg border border-line bg-elevated px-3 py-2 text-sm text-fg disabled:opacity-50";
+const secondaryButtonClass =
+  "rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-elevated disabled:opacity-50";
+
 export function AiChatDrawer({
   open,
   onClose,
@@ -21,19 +31,20 @@ export function AiChatDrawer({
   onClose: () => void;
   onMutated: () => Promise<void>;
 }) {
-  const { locale, t } = useI18n();
+  const { locale, t, tc } = useI18n();
   const [drawerTab, setDrawerTab] = useState<"chat" | "connection">("chat");
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
 
-  // Connection state
   const [config, setConfig] = useState<AiPublicConfigView | null>(null);
-  const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:11434/v1");
-  const [model, setModel] = useState("qwen2.5:7b");
+  const [baseUrl, setBaseUrl] = useState(OLLAMA_PRESET.baseUrl);
+  const [model, setModel] = useState(OLLAMA_PRESET.model);
   const [apiKey, setApiKey] = useState("");
   const [redactPii, setRedactPii] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [connStatus, setConnStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadConfig = useCallback(async () => {
@@ -43,10 +54,10 @@ export function AiChatDrawer({
       setBaseUrl(cfg.baseUrl);
       setModel(cfg.model);
       setRedactPii(cfg.redactPii);
-    } catch {
-      // ignore initial config load errors
+    } catch (err) {
+      setConnStatus({ ok: false, text: err instanceof Error ? err.message : t("ai.unknownError") });
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (open) {
@@ -82,7 +93,7 @@ export function AiChatDrawer({
         await onMutated();
       }
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : "AI chat error");
+      setChatError(err instanceof Error ? err.message : t("ai.chatFailed"));
     } finally {
       setSending(false);
     }
@@ -91,6 +102,7 @@ export function AiChatDrawer({
   async function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault();
     setConnStatus(null);
+    setSaving(true);
     try {
       const updated = await api.updateAiConfig({
         baseUrl: baseUrl.trim(),
@@ -104,241 +116,259 @@ export function AiChatDrawer({
     } catch (err) {
       setConnStatus({
         ok: false,
-        text: err instanceof Error ? err.message : "Failed to save config",
+        text: err instanceof Error ? err.message : t("ai.saveFailed"),
       });
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleTestConnection() {
     setConnStatus(null);
+    setTesting(true);
     try {
       const res = await api.testAiConnection();
       setConnStatus({
         ok: res.ok,
         text: res.ok
-          ? t("ai.connected", { count: res.availableModels.length })
-          : t("ai.disconnected", { error: res.error ?? "unknown" }),
+          ? tc("ai.connected", res.availableModels.length)
+          : t("ai.disconnected", { error: res.error ?? t("ai.unknownError") }),
       });
     } catch (err) {
       setConnStatus({
         ok: false,
-        text: t("ai.disconnected", { error: err instanceof Error ? err.message : "network" }),
+        text: t("ai.disconnected", {
+          error: err instanceof Error ? err.message : t("ai.unknownError"),
+        }),
       });
+    } finally {
+      setTesting(false);
     }
   }
+
+  function applyPreset(preset: { baseUrl: string; model: string }) {
+    setBaseUrl(preset.baseUrl);
+    setModel(preset.model);
+  }
+
+  const tabClass = (active: boolean) =>
+    `rounded-lg px-2.5 py-1 text-xs font-medium ${
+      active ? "bg-accent text-accent-fg" : "text-muted hover:bg-elevated hover:text-fg"
+    }`;
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title={t("ai.drawerTitle")}
-      className="h-[min(40rem,calc(100dvh-2rem))] w-[min(30rem,calc(100vw-2rem))]"
+      className="w-[min(30rem,calc(100vw-2rem))]"
       actions={
-        <div className="flex items-center gap-1">
+        <fieldset className="flex items-center gap-1">
+          <legend className="sr-only">{t("ai.tabsLabel")}</legend>
           <button
             type="button"
+            aria-pressed={drawerTab === "chat"}
             onClick={() => setDrawerTab("chat")}
-            className={`rounded-md px-2 py-1 text-[11px] font-medium ${
-              drawerTab === "chat"
-                ? "bg-sky-500 text-slate-950"
-                : "text-[var(--text-muted)] hover:text-white"
-            }`}
+            className={tabClass(drawerTab === "chat")}
           >
             {t("ai.tabChat")}
           </button>
           <button
             type="button"
+            aria-pressed={drawerTab === "connection"}
             onClick={() => setDrawerTab("connection")}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium ${
-              drawerTab === "connection"
-                ? "bg-sky-500 text-slate-950"
-                : "text-[var(--text-muted)] hover:text-white"
-            }`}
+            className={tabClass(drawerTab === "connection")}
           >
-            <Settings2 className="h-3 w-3" />
             {t("ai.tabConnection")}
           </button>
-        </div>
+        </fieldset>
       }
     >
-      <div className="flex h-full flex-col">
-        {drawerTab === "chat" ? (
-          <>
-            <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
-              {messages.length === 0 && (
-                <div className="space-y-2">
-                  <p className="text-[var(--text-muted)]">{t("ai.emptyPrompt")}</p>
-                  <div className="flex flex-col gap-1.5 pt-1">
-                    {(["ai.starter1", "ai.starter2", "ai.starter3"] as const).map((key) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => void handleSend(t(key))}
-                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-left text-[11px] text-sky-200 hover:border-sky-400/50"
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
-                  </div>
+      {drawerTab === "chat" ? (
+        <div className="flex min-h-[22rem] flex-col">
+          <div className="flex-1 space-y-3 p-4 text-sm">
+            {messages.length === 0 && (
+              <div className="space-y-3">
+                <p className="text-muted">{t("ai.emptyPrompt")}</p>
+                <div className="flex flex-col gap-2">
+                  {(["ai.starter1", "ai.starter2", "ai.starter3"] as const).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => void handleSend(t(key))}
+                      className="rounded-lg border border-line bg-elevated px-3 py-2 text-left text-xs hover:border-line-strong disabled:opacity-50"
+                    >
+                      {t(key)}
+                    </button>
+                  ))}
                 </div>
-              )}
+              </div>
+            )}
 
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`rounded-xl px-3 py-2.5 leading-relaxed ${
-                    m.role === "user"
-                      ? "ml-8 bg-sky-500/20 text-sky-100"
-                      : "mr-4 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                  }`}
-                >
-                  <p className="whitespace-pre-wrap">{m.content}</p>
-                  {m.toolsUsed && m.toolsUsed.length > 0 && (
-                    <p className="mt-1.5 text-[10px] text-[var(--text-muted)]">
-                      {t("ai.toolsUsed", { tools: m.toolsUsed.join(", ") })}
-                    </p>
-                  )}
-                  {m.stagedProposalIds && m.stagedProposalIds.length > 0 && (
-                    <p className="mt-1 rounded bg-emerald-500/15 px-2 py-1 text-[10px] text-emerald-300">
-                      {t("ai.proposalsStaged", { count: m.stagedProposalIds.length })}
-                    </p>
-                  )}
-                </div>
-              ))}
+            {messages.map((m) => (
+              <div
+                key={m.id}
+                className={`rounded-xl px-3 py-2.5 leading-relaxed ${
+                  m.role === "user" ? "ml-8 bg-accent/10" : "mr-4 bg-elevated"
+                }`}
+              >
+                <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                {m.toolsUsed && m.toolsUsed.length > 0 && (
+                  <p className="mt-2 break-words text-xs text-muted">
+                    {t("ai.toolsUsed", { tools: m.toolsUsed.join(", ") })}
+                  </p>
+                )}
+                {m.stagedProposalIds && m.stagedProposalIds.length > 0 && (
+                  <p className="mt-2 rounded-lg bg-positive/10 px-2 py-1 text-xs text-positive">
+                    {tc("ai.proposalsStaged", m.stagedProposalIds.length)}
+                  </p>
+                )}
+              </div>
+            ))}
 
-              {chatError && (
-                <p role="alert" className="rounded-lg bg-rose-500/15 px-3 py-2 text-rose-300">
-                  {chatError}
-                </p>
-              )}
-            </div>
+            {sending && <output className="block text-xs text-muted">{t("ai.sending")}</output>}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSend();
-              }}
-              className="flex items-center gap-2 border-t border-[var(--border-subtle)] p-3"
-            >
+            {chatError && (
+              <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
+                {chatError}
+              </p>
+            )}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSend();
+            }}
+            className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-surface p-3"
+          >
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">{t("ai.inputLabel")}</span>
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={t("ai.inputPlaceholder")}
                 disabled={sending}
-                className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-xs"
-              />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {sending ? t("ai.sending") : t("ai.sendBtn")}
-              </button>
-            </form>
-          </>
-        ) : (
-          <form
-            onSubmit={handleSaveConfig}
-            className="flex-1 space-y-3 overflow-y-auto p-4 text-xs"
-          >
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setBaseUrl("http://127.0.0.1:11434/v1");
-                  setModel("qwen2.5:7b");
-                }}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] hover:border-sky-400/50"
-              >
-                {t("ai.presetOllama")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setBaseUrl("https://generativelanguage.googleapis.com/v1beta/openai");
-                  setModel("gemini-2.5-flash");
-                }}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] hover:border-sky-400/50"
-              >
-                {t("ai.presetGemini")}
-              </button>
-            </div>
-
-            <label className="block">
-              <span className="text-[11px] text-[var(--text-muted)]">{t("ai.baseUrlLabel")}</span>
-              <input
-                type="url"
-                required
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
+                className={fieldClass}
               />
             </label>
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              className="shrink-0 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-fg disabled:opacity-50"
+            >
+              {sending ? t("ai.sending") : t("ai.sendBtn")}
+            </button>
+          </form>
+        </div>
+      ) : (
+        <form onSubmit={handleSaveConfig} className="space-y-4 p-4 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted">{t("ai.presetsLabel")}</span>
+            <button
+              type="button"
+              onClick={() => applyPreset(OLLAMA_PRESET)}
+              className={secondaryButtonClass}
+            >
+              {t("ai.presetOllama")}
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset(GEMINI_PRESET)}
+              className={secondaryButtonClass}
+            >
+              {t("ai.presetGemini")}
+            </button>
+          </div>
 
-            <label className="block">
-              <span className="text-[11px] text-[var(--text-muted)]">{t("ai.modelLabel")}</span>
-              <input
-                type="text"
-                required
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
-              />
+          <div className="space-y-1">
+            <label htmlFor="ai-base-url" className="text-xs text-muted">
+              {t("ai.baseUrlLabel")}
             </label>
+            <input
+              id="ai-base-url"
+              type="url"
+              required
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              className={fieldClass}
+            />
+          </div>
 
-            <label className="block">
-              <span className="text-[11px] text-[var(--text-muted)]">{t("ai.apiKeyLabel")}</span>
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={config?.hasApiKey ? "•••••••• (configured)" : ""}
-                className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
-              />
+          <div className="space-y-1">
+            <label htmlFor="ai-model" className="text-xs text-muted">
+              {t("ai.modelLabel")}
             </label>
+            <input
+              id="ai-model"
+              type="text"
+              required
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              className={fieldClass}
+            />
+          </div>
 
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={redactPii}
-                onChange={(e) => setRedactPii(e.target.checked)}
-              />
-              <span className="text-[11px] text-[var(--text-muted)]">{t("ai.redactPiiLabel")}</span>
+          <div className="space-y-1">
+            <label htmlFor="ai-api-key" className="text-xs text-muted">
+              {t("ai.apiKeyLabel")}
             </label>
-
-            <div className="flex gap-2 pt-1">
-              <button
-                type="submit"
-                className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-              >
-                {t("ai.saveConfigBtn")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleTestConnection()}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-3 py-1.5 text-xs hover:border-sky-400/50"
-              >
-                <Plug className="h-3.5 w-3.5" />
-                {t("ai.testConnectionBtn")}
-              </button>
-            </div>
-
-            {connStatus && (
-              <p
-                className={`rounded-lg px-3 py-2 text-[11px] ${
-                  connStatus.ok
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-rose-500/15 text-rose-300"
-                }`}
-              >
-                {connStatus.text}
+            <input
+              id="ai-api-key"
+              type="password"
+              autoComplete="off"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              className={fieldClass}
+            />
+            {config && (
+              <p className="text-xs text-muted">
+                {config.hasApiKey ? t("ai.apiKeySaved") : t("ai.apiKeyNone")}
               </p>
             )}
-          </form>
-        )}
-      </div>
+          </div>
+
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={redactPii}
+              onChange={(e) => setRedactPii(e.target.checked)}
+            />
+            <span className="text-xs">{t("ai.redactPiiLabel")}</span>
+          </label>
+
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={saving || testing}
+              className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg disabled:opacity-50"
+            >
+              {saving ? t("ai.saving") : t("ai.saveConfigBtn")}
+            </button>
+            <button
+              type="button"
+              disabled={saving || testing}
+              onClick={() => void handleTestConnection()}
+              className={secondaryButtonClass}
+            >
+              {testing ? t("ai.testing") : t("ai.testConnectionBtn")}
+            </button>
+          </div>
+
+          {connStatus && (
+            <p
+              role={connStatus.ok ? "status" : "alert"}
+              className={`rounded-lg px-3 py-2 text-xs ${
+                connStatus.ok ? "bg-positive/10 text-positive" : "bg-danger/10 text-danger"
+              }`}
+            >
+              {connStatus.text}
+            </p>
+          )}
+        </form>
+      )}
     </Dialog>
   );
 }
