@@ -10,6 +10,7 @@ import {
   formatCivilDate,
   getPayCycleForDate,
 } from "../core/calendar";
+import { DomainError, type DomainErrorKind } from "../core/errors";
 import { parseOfx } from "../core/ofx";
 import {
   AiChatRequestSchema,
@@ -43,7 +44,7 @@ import {
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
 import type { LedgerService } from "../services/ledger-service";
-import { ProposalError, type ProposalService } from "../services/proposal-service";
+import type { ProposalService } from "../services/proposal-service";
 import {
   type QueryProjectionService,
   enforcePayloadBudget,
@@ -51,6 +52,14 @@ import {
 import { type AutoBackupScheduler, createAtomicBackup } from "../storage/backup";
 import type { ReceiptStore } from "../storage/receipts";
 import { createAuthGuard } from "./auth-guard";
+
+const HTTP_STATUS_BY_ERROR_KIND = {
+  NOT_FOUND: 404,
+  VALIDATION: 400,
+  CONFLICT: 409,
+  PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+} as const satisfies Record<DomainErrorKind, number>;
 
 export interface AgathaAppDeps {
   handle: AgathaDbHandle;
@@ -92,38 +101,11 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       recordErr("VALIDATION_ERROR", err.message);
       return c.json({ error: "VALIDATION_ERROR", details: err.flatten() }, 400);
     }
-    if (err instanceof ProposalError) {
+    if (err instanceof DomainError) {
       recordErr(err.code, err.message);
-      const statusMap = {
-        NOT_FOUND: 404,
-        IDEMPOTENCY_CONFLICT: 409,
-        ALREADY_DECIDED: 409,
-        STALE_REVISION: 409,
-      } as const;
       return c.json(
         { error: err.code, message: err.message, details: err.details },
-        statusMap[err.code],
-      );
-    }
-    if (err.message === "OBLIGATION_ALREADY_PAID") {
-      recordErr("OBLIGATION_ALREADY_PAID", err.message);
-      return c.json(
-        { error: "OBLIGATION_ALREADY_PAID", message: "Obligation has already been paid" },
-        409,
-      );
-    }
-    if (err.message === "RECEIPT_TOO_LARGE") {
-      recordErr("PAYLOAD_TOO_LARGE", err.message);
-      return c.json({ error: "PAYLOAD_TOO_LARGE", message: "Receipt exceeds 10 MB limit" }, 413);
-    }
-    if (err.message === "UNSUPPORTED_MEDIA_TYPE") {
-      recordErr("UNSUPPORTED_MEDIA_TYPE", err.message);
-      return c.json(
-        {
-          error: "UNSUPPORTED_MEDIA_TYPE",
-          message: "Accepted receipt formats: JPEG, PNG, WebP, or PDF",
-        },
-        415,
+        HTTP_STATUS_BY_ERROR_KIND[err.kind],
       );
     }
     recordErr("INTERNAL_ERROR", err.message);

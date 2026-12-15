@@ -1,3 +1,4 @@
+import { invalid } from "./errors";
 export type CivilDate = `${number}-${number}-${number}`;
 export type PayCycleHalf = "Q15" | "Q30";
 export type PayCycleId = `${number}-${number}-${PayCycleHalf}`;
@@ -30,7 +31,7 @@ export function makeCivilDate(year: number, month: number, day: number): CivilDa
 export function parseCivilDate(date: string): { year: number; month: number; day: number } {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) {
-    throw new Error(`Invalid civil date: ${date}`);
+    throw invalid("INVALID_CIVIL_DATE", `Invalid civil date: ${date}`);
   }
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -41,7 +42,7 @@ export function parseCivilDate(date: string): { year: number; month: number; day
     check.getUTCMonth() !== month - 1 ||
     check.getUTCDate() !== day
   ) {
-    throw new Error(`Non-existent civil date: ${date}`);
+    throw invalid("INVALID_CIVIL_DATE", `Non-existent civil date: ${date}`);
   }
   return { year, month, day };
 }
@@ -76,13 +77,13 @@ export function daysBetweenInclusive(start: CivilDate, end: CivilDate): number {
 export function parsePayCycleId(id: string): ParsedPayCycle {
   const match = /^(\d{4})-(\d{2})-(Q15|Q30)$/.exec(id);
   if (!match) {
-    throw new Error(`Invalid payCycleId: ${id}`);
+    throw invalid("INVALID_PAY_CYCLE_ID", `Invalid payCycleId: ${id}`);
   }
   const year = Number(match[1]);
   const month = Number(match[2]);
   const half = match[3] as PayCycleHalf;
   if (month < 1 || month > 12) {
-    throw new Error(`Invalid month in payCycleId: ${id}`);
+    throw invalid("INVALID_PAY_CYCLE_ID", `Invalid month in payCycleId: ${id}`);
   }
   return { year, month, half };
 }

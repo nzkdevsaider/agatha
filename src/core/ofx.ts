@@ -1,4 +1,5 @@
 import type { CivilDate } from "./calendar";
+import { invalid } from "./errors";
 import { type Cents, cents } from "./money";
 
 export interface ParsedOfxTransaction {
@@ -42,7 +43,7 @@ function parseOfxAmountCents(raw: string | null): Cents {
   const cleaned = raw.replace(/,/g, "").trim();
   const parsed = Number(cleaned);
   if (!Number.isFinite(parsed)) {
-    throw new Error(`Invalid OFX TRNAMT: ${raw}`);
+    throw invalid("INVALID_OFX_FORMAT", `Invalid OFX TRNAMT: ${raw}`);
   }
   return cents(Math.round(parsed * 100));
 }
@@ -125,7 +126,7 @@ function classifyOfxTransaction(
 
 export function parseOfx(rawText: string): ParsedOfxStatement {
   if (!rawText || !rawText.toUpperCase().includes("<OFX>")) {
-    throw new Error("INVALID_OFX_FORMAT");
+    throw invalid("INVALID_OFX_FORMAT", "INVALID_OFX_FORMAT");
   }
 
   const bankId = extractTagValue(rawText, "BANKID") ?? extractTagValue(rawText, "ORG");

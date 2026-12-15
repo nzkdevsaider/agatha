@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
+import { DomainError, invalid } from "../core/errors";
 import type { AgathaDbHandle } from "../db/client";
 import { receiptAssets } from "../db/schema";
 
@@ -65,15 +66,23 @@ export class ReceiptStore {
     originalName: string;
   }): Promise<StoredReceiptRecord> {
     if (input.buffer.byteLength === 0) {
-      throw new Error("EMPTY_RECEIPT");
+      throw invalid("EMPTY_RECEIPT", "Receipt file is empty");
     }
     if (input.buffer.byteLength > MAX_RECEIPT_BYTES) {
-      throw new Error("RECEIPT_TOO_LARGE");
+      throw new DomainError(
+        "PAYLOAD_TOO_LARGE",
+        "PAYLOAD_TOO_LARGE",
+        "Receipt exceeds 10 MB limit",
+      );
     }
 
     const detected = detectMimeByMagicBytes(input.buffer);
     if (!detected) {
-      throw new Error("UNSUPPORTED_MEDIA_TYPE");
+      throw new DomainError(
+        "UNSUPPORTED_MEDIA_TYPE",
+        "UNSUPPORTED_MEDIA_TYPE",
+        "Accepted receipt formats: JPEG, PNG, WebP, or PDF",
+      );
     }
 
     let finalBuffer: Buffer;

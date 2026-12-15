@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { desc, eq } from "drizzle-orm";
+import { DomainError } from "../core/errors";
 import { type Cents, cents } from "../core/money";
 import {
   type CreateProposalInput,
@@ -10,17 +11,16 @@ import type { AgathaDbHandle } from "../db/client";
 import { cycleObligations, mutationProposals, recurringTemplates } from "../db/schema";
 import type { LedgerService } from "./ledger-service";
 
-export class ProposalError extends Error {
-  constructor(
-    public readonly code:
-      | "NOT_FOUND"
-      | "IDEMPOTENCY_CONFLICT"
-      | "ALREADY_DECIDED"
-      | "STALE_REVISION",
-    message: string,
-    public readonly details?: unknown,
-  ) {
-    super(message);
+export type ProposalErrorCode =
+  | "NOT_FOUND"
+  | "IDEMPOTENCY_CONFLICT"
+  | "ALREADY_DECIDED"
+  | "STALE_REVISION";
+
+export class ProposalError extends DomainError {
+  constructor(code: ProposalErrorCode, message: string, details?: unknown) {
+    super(code === "NOT_FOUND" ? "NOT_FOUND" : "CONFLICT", code, message, details);
+    this.name = "ProposalError";
   }
 }
 

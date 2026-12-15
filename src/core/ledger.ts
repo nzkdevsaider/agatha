@@ -1,4 +1,5 @@
 import type { CivilDate, PayCycleId } from "./calendar";
+import { invalid } from "./errors";
 import { type Cents, addCents, cents } from "./money";
 
 export type TransactionType = "Income" | "RealExpense" | "Transfer" | "ReconciliationAdjustment";
@@ -24,17 +25,17 @@ export interface TransferLegInput {
  */
 export function validateTransferLegs(legs: readonly TransferLegInput[]): void {
   if (legs.length < 2) {
-    throw new Error("Transfer requires at least two legs");
+    throw invalid("INVALID_TRANSFER", "Transfer requires at least two legs");
   }
   let sum = 0;
   for (const leg of legs) {
     if (leg.amountCents === 0) {
-      throw new Error("Transfer leg cannot have zero amount");
+      throw invalid("INVALID_TRANSFER", "Transfer leg cannot have zero amount");
     }
     sum += leg.amountCents;
   }
   if (sum !== 0) {
-    throw new Error(`Transfer legs must sum to 0 cents, got ${sum}`);
+    throw invalid("INVALID_TRANSFER", `Transfer legs must sum to 0 cents, got ${sum}`);
   }
 }
 

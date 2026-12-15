@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { type CivilDate, type PayCycleId, getPayCycleForDate } from "../core/calendar";
 import { computeReconciliationDelta } from "../core/credit-card";
+import { conflict, invalid, notFound } from "../core/errors";
 import {
   type LedgerEntryInput,
   type TransactionType,
@@ -84,10 +85,10 @@ export class LedgerService {
 
     if (input.type === "Transfer") {
       if (!input.counterpartyAccountId) {
-        throw new Error("Transfer requires counterpartyAccountId");
+        throw invalid("TRANSFER_COUNTERPARTY_REQUIRED", "Transfer requires counterpartyAccountId");
       }
       if (input.counterpartyAccountId === input.accountId) {
-        throw new Error("Transfer accounts must be distinct");
+        throw invalid("TRANSFER_SAME_ACCOUNT", "Transfer accounts must be distinct");
       }
       const absAmount = Math.abs(input.amountCents);
       const debit = cents(-absAmount);
@@ -208,7 +209,7 @@ export class LedgerService {
       .where(eq(cycleObligations.id, obligationId))
       .get();
     if (!ob) {
-      throw new Error(`Obligation not found: ${obligationId}`);
+      throw notFound("OBLIGATION_NOT_FOUND", `Obligation not found: ${obligationId}`);
     }
     if (
       ob.transactionId !== null ||
@@ -216,7 +217,7 @@ export class LedgerService {
       ob.status === "PaidWithProof" ||
       ob.status === "Reconciled"
     ) {
-      throw new Error("OBLIGATION_ALREADY_PAID");
+      throw conflict("OBLIGATION_ALREADY_PAID", "Obligation has already been paid");
     }
     const tpl = this.handle.db
       .select()
@@ -224,7 +225,7 @@ export class LedgerService {
       .where(eq(recurringTemplates.id, ob.recurringTemplateId))
       .get();
     if (!tpl) {
-      throw new Error(`Template not found for obligation: ${obligationId}`);
+      throw notFound("TEMPLATE_NOT_FOUND", `Template not found for obligation: ${obligationId}`);
     }
 
     const commitRes = this.commitTransactionInTx(
