@@ -1,292 +1,217 @@
-import { AlertTriangle, Calendar, Info, ShieldAlert, TrendingDown, Wallet } from "lucide-react";
-import { useState } from "react";
-import { BentoGrid } from "../components/ui/bento-grid";
+import { type PayCycleId, getCycleDateWindow } from "../../core/calendar";
 import { Card } from "../components/ui/card";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
-import type { DashboardView } from "../lib/api";
-import { formatMoney } from "../lib/utils";
+import type { DashboardView, LeakView } from "../lib/api";
 
-const LEAK_KEY_MAP: Record<string, TranslationKey> = {
-  FREE_CASH_OVERSPENT: "leak.FREE_CASH_OVERSPENT",
-  STATEMENT_VARIANCE: "leak.STATEMENT_VARIANCE",
-  BILL_CREEP: "leak.BILL_CREEP",
-  MISSING_RECEIPT: "leak.MISSING_RECEIPT",
-};
-
-const LEAK_TITLE_MAP: Record<string, TranslationKey> = {
+const LEAK_TITLE_KEYS: Record<string, TranslationKey> = {
   FREE_CASH_OVERSPENT: "leakTitle.FREE_CASH_OVERSPENT",
   STATEMENT_VARIANCE: "leakTitle.STATEMENT_VARIANCE",
   BILL_CREEP: "leakTitle.BILL_CREEP",
   MISSING_RECEIPT: "leakTitle.MISSING_RECEIPT",
 };
 
-function StatInfoTooltip({ label, text }: { label: string; text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="relative inline-flex items-center">
-      <button
-        type="button"
-        aria-label={label}
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:text-sky-300 focus:text-sky-300 focus:outline-none"
-      >
-        <Info className="h-3.5 w-3.5" />
-      </button>
-      {open && (
-        <span
-          role="tooltip"
-          className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-lg border border-[var(--border-strong)] bg-slate-950/95 px-3 py-2 text-left text-[11px] leading-relaxed font-normal text-slate-200 shadow-xl backdrop-blur"
-        >
-          {text}
-        </span>
-      )}
-    </span>
-  );
+const LEAK_MESSAGE_KEYS: Record<string, TranslationKey> = {
+  FREE_CASH_OVERSPENT: "leak.FREE_CASH_OVERSPENT",
+  STATEMENT_VARIANCE: "leak.STATEMENT_VARIANCE",
+  BILL_CREEP: "leak.BILL_CREEP",
+  MISSING_RECEIPT: "leak.MISSING_RECEIPT",
+};
+
+function groupLeaksByKind(leaks: LeakView[]): Array<[string, LeakView[]]> {
+  const groups = new Map<string, LeakView[]>();
+  for (const leak of leaks) {
+    groups.set(leak.code, [...(groups.get(leak.code) ?? []), leak]);
+  }
+  return [...groups];
 }
 
 export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
-  const { t } = useI18n();
-  const { summary, accounts, creditCard, carryover, leaks, forecast } = dashboard;
-  const checking = accounts.find((a) => a.type === "Checking");
-  const savings = accounts.find((a) => a.type === "Savings");
+  const { t, money, date, range } = useI18n();
+  const { summary, accounts, creditCards, carryover, leaks, forecast, obligations } = dashboard;
+  const checking = accounts.find((account) => account.type === "Checking");
+  const savings = accounts.find((account) => account.type === "Savings");
+  const warningCards = creditCards.filter((card) => card.cycle.settlementWarningActive);
 
   return (
     <div className="space-y-6">
-      {creditCard?.cycle.settlementWarningActive && (
-        <div
+      {warningCards.map((card) => (
+        <p
+          key={card.accountId}
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200"
+          className="rounded-xl bg-warning/10 px-4 py-3 text-sm break-words"
         >
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-          <div>
-            <p className="font-semibold">
-              {t("mission.collisionTitle", { dueDate: creditCard.cycle.nextPaymentDueDate })}
-            </p>
-            <p className="text-amber-200/80">
-              {t("mission.collisionDesc", {
-                dueDate: creditCard.cycle.nextPaymentDueDate,
-                days: creditCard.cycle.daysUntilDue,
-                closeDate: creditCard.cycle.currentStatementClose,
-              })}
-            </p>
-          </div>
-        </div>
-      )}
+          {t("mission.collision", {
+            card: card.name,
+            dueDate: date(card.cycle.nextPaymentDueDate),
+          })}
+        </p>
+      ))}
 
-      {carryover && (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xs uppercase tracking-wider text-amber-300">
-                {t("mission.quarantineTitle", { cycleId: carryover.payCycleId })}
-              </p>
-              <p className="mt-1 text-lg font-semibold">
-                {t("mission.quarantineLocked", {
-                  amount: formatMoney(carryover.quarantinedReserveCents),
-                  releaseDate: carryover.releaseDate,
-                })}
-              </p>
-            </div>
-            <div className="flex gap-6 text-right tabular-nums">
-              <div>
-                <p className="text-xs text-[var(--text-muted)]">{t("mission.decimoSurplus")}</p>
-                <p className="text-lg font-semibold text-emerald-400">
-                  {formatMoney(carryover.surplusCents)}
-                </p>
-              </div>
-              {carryover.surplusCents > 0 && (
-                <div>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {t("mission.suggestedPrincipal")}
-                  </p>
-                  <p className="text-lg font-semibold text-sky-400">
-                    {formatMoney(Math.round(carryover.surplusCents * 0.75))}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </Card>
-      )}
-
-      <BentoGrid>
-        <Card className="overflow-visible">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              {t("mission.freeCashLabel")}
-              <StatInfoTooltip
-                label={t("mission.infoAria", { title: t("mission.freeCashLabel") })}
-                text={t("mission.infoFreeCash", {
-                  checking: formatMoney(checking?.balanceCents ?? 0),
-                  quarantine: formatMoney(summary.quarantinedCents),
-                  unpaid: formatMoney(summary.unpaidCommittedCents),
-                  prior: formatMoney(summary.priorCycleUnpaidCents),
-                })}
-              />
-            </span>
-            <Wallet className="h-4 w-4 text-sky-400" />
-          </div>
-          <p className="mt-2 text-3xl font-bold tabular-nums">
-            {formatMoney(summary.freeCashCents)}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
+        <Card className="flex flex-col justify-center py-8">
+          <h2 className="text-sm text-muted">{t("mission.freeCash")}</h2>
+          <p
+            className={`mt-2 text-5xl font-semibold tracking-tight tabular-nums break-words ${
+              summary.freeCashCents < 0 ? "text-danger" : "text-fg"
+            }`}
+          >
+            {money(summary.freeCashCents)}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+          <p className="mt-3 text-sm text-muted tabular-nums">
             {t("mission.dailyRunway", {
-              amount: formatMoney(summary.dailyAllowanceCents),
+              amount: money(summary.dailyAllowanceCents),
               days: summary.remainingDays,
             })}
           </p>
         </Card>
 
-        <Card className="overflow-visible">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              {t("mission.checkingLabel")}
-              <StatInfoTooltip
-                label={t("mission.infoAria", { title: t("mission.checkingLabel") })}
-                text={t("mission.infoChecking", {
-                  balance: formatMoney(checking?.balanceCents ?? 0),
-                  unpaid: formatMoney(summary.unpaidCommittedCents),
-                })}
+        <Card>
+          <h2 className="text-sm font-medium">{t("mission.balancesTitle")}</h2>
+          <dl className="mt-3 divide-y divide-line text-sm">
+            <BalanceRow label={t("mission.checking")} value={money(checking?.balanceCents ?? 0)} />
+            <BalanceRow label={t("mission.savings")} value={money(savings?.balanceCents ?? 0)} />
+            <BalanceRow
+              label={t("mission.quarantine")}
+              value={money(summary.quarantinedCents)}
+              note={
+                carryover
+                  ? t("mission.quarantineUntil", { releaseDate: date(carryover.releaseDate) })
+                  : undefined
+              }
+            />
+            {carryover && carryover.surplusCents > 0 && (
+              <BalanceRow label={t("mission.surplus")} value={money(carryover.surplusCents)} />
+            )}
+            {creditCards.map((card) => (
+              <BalanceRow
+                key={card.accountId}
+                label={card.name}
+                value={money(card.debtCents)}
+                note={t("mission.cardDue", { date: date(card.cycle.nextPaymentDueDate) })}
               />
-            </span>
-            <Calendar className="h-4 w-4 text-sky-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums">
-            {formatMoney(checking?.balanceCents ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
-            {t("mission.unpaidBills", { amount: formatMoney(summary.unpaidCommittedCents) })}
-          </p>
+            ))}
+          </dl>
         </Card>
-
-        <Card className="overflow-visible">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              {t("mission.savingsLabel")}
-              <StatInfoTooltip
-                label={t("mission.infoAria", { title: t("mission.savingsLabel") })}
-                text={t("mission.infoSavings", {
-                  balance: formatMoney(savings?.balanceCents ?? 0),
-                  quarantine: formatMoney(summary.quarantinedCents),
-                })}
-              />
-            </span>
-            <Wallet className="h-4 w-4 text-emerald-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-emerald-400">
-            {formatMoney(savings?.balanceCents ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
-            {t("mission.quarantinedReserve", { amount: formatMoney(summary.quarantinedCents) })}
-          </p>
-        </Card>
-
-        <Card className="overflow-visible">
-          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              {t("mission.creditCardLabel")}
-              <StatInfoTooltip
-                label={t("mission.infoAria", { title: t("mission.creditCardLabel") })}
-                text={t("mission.infoCreditCard", {
-                  debt: formatMoney(creditCard?.debtCents ?? 0),
-                  interest: formatMoney(creditCard?.estimatedMonthlyInterestCents ?? 0),
-                })}
-              />
-            </span>
-            <TrendingDown className="h-4 w-4 text-rose-400" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tabular-nums text-rose-400">
-            {formatMoney(creditCard?.debtCents ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
-            {t("mission.estInterest", {
-              amount: formatMoney(creditCard?.estimatedMonthlyInterestCents ?? 0),
-              closeDate: creditCard?.cycle.currentStatementClose ?? "—",
-            })}
-          </p>
-        </Card>
-      </BentoGrid>
+      </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="overflow-visible">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <ShieldAlert className="h-4 w-4 text-amber-400" />
-            {t("mission.leaksTitle", { count: leaks.length })}
-          </h2>
+        <Card>
+          <h2 className="text-sm font-medium">{t("mission.leaksTitle")}</h2>
           {leaks.length === 0 ? (
-            <p className="mt-3 text-sm text-[var(--text-muted)]">
-              {t("mission.noLeaks", { cycleId: dashboard.payCycleId })}
-            </p>
+            <p className="mt-3 text-sm text-muted">{t("mission.noLeaks")}</p>
           ) : (
-            <ul className="mt-3 space-y-2">
-              {leaks.map((leak, idx) => {
-                const leakKey = LEAK_KEY_MAP[leak.code];
-                const leakTitleKey = LEAK_TITLE_MAP[leak.code];
-                const linkedOb = leak.entityId
-                  ? dashboard.obligations.find((o) => o.id === leak.entityId)
-                  : undefined;
-                return (
-                  <li
-                    key={`${leak.code}-${leak.entityId ?? idx}`}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-medium text-amber-300">
-                        {leakTitleKey ? t(leakTitleKey) : leak.code}
-                        {linkedOb ? ` — ${linkedOb.name}` : ""}
-                      </span>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {leakKey ? t(leakKey) : leak.message}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-semibold tabular-nums text-rose-300">
-                      {formatMoney(leak.amountCents)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="mt-3 space-y-5">
+              {groupLeaksByKind(leaks).map(([kind, items]) => (
+                <section key={kind}>
+                  <h3 className="text-sm text-muted">
+                    {LEAK_TITLE_KEYS[kind] ? t(LEAK_TITLE_KEYS[kind]) : kind}
+                  </h3>
+                  <ul className="mt-1 divide-y divide-line text-sm">
+                    {items.map((leak, index) => {
+                      const obligation = leak.entityId
+                        ? obligations.find((candidate) => candidate.id === leak.entityId)
+                        : undefined;
+                      const messageKey = LEAK_MESSAGE_KEYS[kind];
+                      return (
+                        <li
+                          key={`${kind}-${leak.entityId ?? index}`}
+                          className="flex items-center justify-between gap-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="break-words">
+                              {obligation?.name ?? (messageKey ? t(messageKey) : leak.message)}
+                            </p>
+                            {kind === "MISSING_RECEIPT" && (
+                              <a
+                                href="#/obligations"
+                                className="text-accent underline-offset-2 hover:underline"
+                              >
+                                {t("mission.attachReceipt")}
+                              </a>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-medium tabular-nums">
+                            {money(leak.amountCents)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
           )}
         </Card>
 
-        <Card className="overflow-visible">
-          <h2 className="text-sm font-semibold">{t("mission.forecastTitle")}</h2>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
-                  <th className="py-2">{t("mission.col.cycle")}</th>
-                  <th className="py-2 text-right">{t("mission.col.expectedNet")}</th>
-                  <th className="py-2 text-right">{t("mission.col.committed")}</th>
-                  <th className="py-2 text-right">{t("mission.col.projectedFree")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {forecast.map((row) => (
-                  <tr
-                    key={row.payCycleId}
-                    className="border-b border-[var(--border-subtle)]/50 last:border-0"
-                  >
-                    <td className="py-2 font-medium">{row.payCycleId}</td>
-                    <td className="py-2 text-right">{formatMoney(row.expectedIncomeCents)}</td>
-                    <td className="py-2 text-right text-[var(--text-muted)]">
-                      {formatMoney(row.expectedCommittedCents)}
-                    </td>
-                    <td className="py-2 text-right font-semibold text-emerald-400">
-                      {formatMoney(row.projectedFreeCashCents)}
-                    </td>
+        <Card>
+          <h2 id="forecast-title" className="text-sm font-medium">
+            {t("mission.forecastTitle")}
+          </h2>
+          {forecast.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">{t("mission.noForecast")}</p>
+          ) : (
+            <section aria-labelledby="forecast-title" className="mt-3 overflow-x-auto">
+              <table className="w-full text-sm tabular-nums">
+                <thead>
+                  <tr className="border-b border-line text-xs text-muted">
+                    <th scope="col" className="py-2 pr-3 text-left font-normal">
+                      {t("mission.col.cycle")}
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-normal">
+                      {t("mission.col.income")}
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-normal">
+                      {t("mission.col.committed")}
+                    </th>
+                    <th scope="col" className="py-2 pl-3 text-right font-normal">
+                      {t("mission.col.projectedFree")}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {forecast.map((row) => {
+                    const cycle = getCycleDateWindow(row.payCycleId as PayCycleId);
+                    return (
+                      <tr key={row.payCycleId} className="border-b border-line last:border-0">
+                        <th
+                          scope="row"
+                          className="whitespace-nowrap py-2 pr-3 text-left font-normal"
+                        >
+                          {range(cycle.startDate, cycle.endDate)}
+                        </th>
+                        <td className="px-3 py-2 text-right">{money(row.expectedIncomeCents)}</td>
+                        <td className="px-3 py-2 text-right text-muted">
+                          {money(row.expectedCommittedCents)}
+                        </td>
+                        <td
+                          className={`py-2 pl-3 text-right font-medium ${
+                            row.projectedFreeCashCents < 0 ? "text-danger" : ""
+                          }`}
+                        >
+                          {money(row.projectedFreeCashCents)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          )}
         </Card>
       </div>
+    </div>
+  );
+}
+
+function BalanceRow({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2">
+      <dt className="min-w-0">
+        <span className="break-words">{label}</span>
+        {note && <span className="block text-xs text-muted">{note}</span>}
+      </dt>
+      <dd className="shrink-0 tabular-nums">{value}</dd>
     </div>
   );
 }
