@@ -1,8 +1,23 @@
 import { CheckCircle2, FileCheck, Upload } from "lucide-react";
 import { useState } from "react";
 import { SpotlightCard } from "../components/ui/spotlight-card";
+import { useI18n } from "../i18n";
+import type { TranslationKey } from "../i18n/en";
 import { type DashboardView, type ObligationView, api } from "../lib/api";
 import { formatMoney } from "../lib/utils";
+
+const STATUS_KEY: Record<ObligationView["status"], TranslationKey> = {
+  Upcoming: "status.Upcoming",
+  Due: "status.Due",
+  PaidUnverified: "status.PaidUnverified",
+  PaidWithProof: "status.PaidWithProof",
+  Reconciled: "status.Reconciled",
+};
+
+const TYPE_KEY: Record<ObligationView["type"], TranslationKey> = {
+  RealExpense: "txType.RealExpense",
+  Transfer: "txType.Transfer",
+};
 
 export function CycleObligations({
   dashboard,
@@ -11,6 +26,7 @@ export function CycleObligations({
   dashboard: DashboardView;
   onMutated: () => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [amountOverrides, setAmountOverrides] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +52,7 @@ export function CycleObligations({
       });
       await onMutated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to pay obligation");
+      setError(err instanceof Error ? err.message : t("obligations.payFailed"));
     } finally {
       setBusyId(null);
     }
@@ -46,14 +62,15 @@ export function CycleObligations({
     <SpotlightCard>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold">Cycle Obligations — {dashboard.payCycleId}</h2>
-          <p className="text-xs text-[var(--text-muted)]">
-            Mark bills paid with optional actual amount override and receipt proof (JPEG, PNG, WebP,
-            PDF).
-          </p>
+          <h2 className="text-base font-semibold">
+            {t("obligations.title", { cycleId: dashboard.payCycleId })}
+          </h2>
+          <p className="text-xs text-[var(--text-muted)]">{t("obligations.subtitle")}</p>
         </div>
         <span className="text-xs text-[var(--text-muted)] tabular-nums">
-          Total committed: {formatMoney(dashboard.summary.totalCommittedCents)}
+          {t("obligations.totalCommitted", {
+            amount: formatMoney(dashboard.summary.totalCommittedCents),
+          })}
         </span>
       </div>
 
@@ -67,13 +84,13 @@ export function CycleObligations({
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-[var(--border-subtle)] text-xs text-[var(--text-muted)]">
-              <th className="py-2">Obligation</th>
-              <th className="py-2">Due</th>
-              <th className="py-2">Type</th>
-              <th className="py-2 text-right">Baseline</th>
-              <th className="py-2 text-right">Actual ($)</th>
-              <th className="py-2">Status</th>
-              <th className="py-2 text-right">Action</th>
+              <th className="py-2">{t("obligations.col.obligation")}</th>
+              <th className="py-2">{t("obligations.col.due")}</th>
+              <th className="py-2">{t("obligations.col.type")}</th>
+              <th className="py-2 text-right">{t("obligations.col.baseline")}</th>
+              <th className="py-2 text-right">{t("obligations.col.actual")}</th>
+              <th className="py-2">{t("obligations.col.status")}</th>
+              <th className="py-2 text-right">{t("obligations.col.action")}</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
@@ -87,14 +104,16 @@ export function CycleObligations({
                 <tr key={ob.id} className="border-b border-[var(--border-subtle)]/50">
                   <td className="py-2.5 font-medium">{ob.name}</td>
                   <td className="py-2.5 text-[var(--text-muted)]">{ob.dueDate}</td>
-                  <td className="py-2.5 text-xs text-[var(--text-muted)]">{ob.type}</td>
+                  <td className="py-2.5 text-xs text-[var(--text-muted)]">
+                    {t(TYPE_KEY[ob.type])}
+                  </td>
                   <td className="py-2.5 text-right">{formatMoney(ob.expectedCents)}</td>
                   <td className="py-2.5 text-right">
                     {isPaid ? (
                       formatMoney(ob.actualCents ?? ob.expectedCents)
                     ) : (
                       <input
-                        aria-label={`Actual amount for ${ob.name}`}
+                        aria-label={t("obligations.actualAria", { name: ob.name })}
                         type="number"
                         step="0.01"
                         min="0.01"
@@ -113,7 +132,7 @@ export function CycleObligations({
                       ) : isPaid ? (
                         <CheckCircle2 className="h-3.5 w-3.5 text-amber-400" />
                       ) : null}
-                      {ob.status}
+                      {t(STATUS_KEY[ob.status])}
                     </span>
                   </td>
                   <td className="py-2.5 text-right">
@@ -125,16 +144,16 @@ export function CycleObligations({
                           rel="noreferrer"
                           className="text-xs text-sky-400 underline"
                         >
-                          View Receipt
+                          {t("obligations.viewReceipt")}
                         </a>
                       ) : (
-                        <span className="text-xs text-amber-300">No proof</span>
+                        <span className="text-xs text-amber-300">{t("obligations.noProof")}</span>
                       )
                     ) : (
                       <div className="inline-flex items-center gap-2">
                         <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs hover:border-sky-400/50">
                           <Upload className="h-3.5 w-3.5" />
-                          Pay + Proof
+                          {t("obligations.payProof")}
                           <input
                             type="file"
                             accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -152,7 +171,7 @@ export function CycleObligations({
                           onClick={() => void handlePay(ob)}
                           className="rounded-md bg-sky-500 px-2.5 py-1 text-xs font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
                         >
-                          Mark Paid
+                          {t("obligations.markPaid")}
                         </button>
                       </div>
                     )}

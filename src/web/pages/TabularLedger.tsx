@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { SpotlightCard } from "../components/ui/spotlight-card";
+import { useI18n } from "../i18n";
+import type { TranslationKey } from "../i18n/en";
 import { type DashboardView, type TransactionRowView, api } from "../lib/api";
 import { formatMoney } from "../lib/utils";
+
+const TX_TYPE_KEY: Record<TransactionRowView["type"], TranslationKey> = {
+  Income: "txType.Income",
+  RealExpense: "txType.RealExpense",
+  Transfer: "txType.Transfer",
+  ReconciliationAdjustment: "txType.ReconciliationAdjustment",
+};
 
 export function TabularLedger({
   dashboard,
@@ -10,6 +19,7 @@ export function TabularLedger({
   dashboard: DashboardView;
   onMutated: () => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [rows, setRows] = useState<TransactionRowView[]>([]);
   const [filterType, setFilterType] = useState<string>("");
   const [txType, setTxType] = useState<"Income" | "RealExpense" | "Transfer">("RealExpense");
@@ -35,7 +45,7 @@ export function TabularLedger({
     setMessage(null);
     const amountCents = Math.round(Number(amount) * 100);
     if (!Number.isFinite(amountCents) || amountCents <= 0) {
-      setMessage("Enter a valid positive dollar amount.");
+      setMessage(t("ledger.invalidAmount"));
       return;
     }
     await api.createTransaction({
@@ -57,42 +67,42 @@ export function TabularLedger({
     setMessage(null);
     const actualCents = Math.round(Number(statementDebt) * 100);
     if (!Number.isFinite(actualCents) || actualCents < 0) {
-      setMessage("Enter a valid statement debt total.");
+      setMessage(t("ledger.invalidStatementDebt"));
       return;
     }
     await api.reconcileCreditCard({
       accountId: "acc-credit",
       statementClosingDate: dashboard.creditCard?.cycle.currentStatementClose ?? dashboard.today,
       actualStatementDebtCents: actualCents,
-      notes: "Monthly statement reconciliation",
+      notes: t("ledger.reconcileNote"),
     });
     setStatementDebt("");
     await Promise.all([loadRows(), onMutated()]);
-    setMessage("Credit card statement reconciled.");
+    setMessage(t("ledger.reconciledNotice"));
   }
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <SpotlightCard className="lg:col-span-2">
-          <h2 className="text-sm font-semibold">Record Transaction</h2>
+          <h2 className="text-sm font-semibold">{t("ledger.recordTitle")}</h2>
           <form
             onSubmit={handleAddTransaction}
             className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3"
           >
             <select
-              aria-label="Transaction type"
+              aria-label={t("ledger.typeAria")}
               value={txType}
               onChange={(e) => setTxType(e.target.value as "Income" | "RealExpense" | "Transfer")}
               className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
             >
-              <option value="RealExpense">RealExpense</option>
-              <option value="Income">Income</option>
-              <option value="Transfer">Transfer</option>
+              <option value="RealExpense">{t("txType.RealExpense")}</option>
+              <option value="Income">{t("txType.Income")}</option>
+              <option value="Transfer">{t("txType.Transfer")}</option>
             </select>
 
             <select
-              aria-label="Primary account"
+              aria-label={t("ledger.accountAria")}
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
               className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
@@ -106,7 +116,7 @@ export function TabularLedger({
 
             {txType === "Transfer" && (
               <select
-                aria-label="Counterparty account"
+                aria-label={t("ledger.counterpartyAria")}
                 value={counterpartyId}
                 onChange={(e) => setCounterpartyId(e.target.value)}
                 className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
@@ -115,7 +125,7 @@ export function TabularLedger({
                   .filter((a) => a.id !== accountId)
                   .map((a) => (
                     <option key={a.id} value={a.id}>
-                      To: {a.name}
+                      {t("ledger.toAccount", { name: a.name })}
                     </option>
                   ))}
               </select>
@@ -126,7 +136,7 @@ export function TabularLedger({
               step="0.01"
               min="0.01"
               required
-              placeholder="Amount ($)"
+              placeholder={t("ledger.amountPlaceholder")}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs tabular-nums"
@@ -134,7 +144,7 @@ export function TabularLedger({
             <input
               type="text"
               required
-              placeholder="Category"
+              placeholder={t("ledger.categoryPlaceholder")}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
@@ -142,7 +152,7 @@ export function TabularLedger({
             <input
               type="text"
               required
-              placeholder="Description"
+              placeholder={t("ledger.descriptionPlaceholder")}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
@@ -151,15 +161,17 @@ export function TabularLedger({
               type="submit"
               className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
             >
-              Commit Entry
+              {t("ledger.commitBtn")}
             </button>
           </form>
         </SpotlightCard>
 
         <SpotlightCard>
-          <h2 className="text-sm font-semibold">Reconcile Credit Card (Day 17)</h2>
+          <h2 className="text-sm font-semibold">{t("ledger.reconcileTitle")}</h2>
           <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
-            Projected debt: {formatMoney(dashboard.creditCard?.debtCents ?? 0)}
+            {t("ledger.projectedDebt", {
+              amount: formatMoney(dashboard.creditCard?.debtCents ?? 0),
+            })}
           </p>
           <form onSubmit={handleReconcile} className="mt-3 space-y-2">
             <input
@@ -167,7 +179,7 @@ export function TabularLedger({
               step="0.01"
               min="0"
               required
-              placeholder="Actual Statement Debt ($)"
+              placeholder={t("ledger.statementDebtPlaceholder")}
               value={statementDebt}
               onChange={(e) => setStatementDebt(e.target.value)}
               className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs tabular-nums"
@@ -176,7 +188,7 @@ export function TabularLedger({
               type="submit"
               className="w-full rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
             >
-              Post Reconciliation Adjustment
+              {t("ledger.reconcileBtn")}
             </button>
           </form>
         </SpotlightCard>
@@ -188,18 +200,20 @@ export function TabularLedger({
 
       <SpotlightCard>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Tabular Ledger ({rows.length})</h2>
+          <h2 className="text-sm font-semibold">
+            {t("ledger.tableTitle", { count: rows.length })}
+          </h2>
           <select
-            aria-label="Filter transactions by type"
+            aria-label={t("ledger.filterAria")}
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
             className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
           >
-            <option value="">All types</option>
-            <option value="Income">Income</option>
-            <option value="RealExpense">RealExpense</option>
-            <option value="Transfer">Transfer</option>
-            <option value="ReconciliationAdjustment">ReconciliationAdjustment</option>
+            <option value="">{t("ledger.filterAll")}</option>
+            <option value="Income">{t("txType.Income")}</option>
+            <option value="RealExpense">{t("txType.RealExpense")}</option>
+            <option value="Transfer">{t("txType.Transfer")}</option>
+            <option value="ReconciliationAdjustment">{t("txType.ReconciliationAdjustment")}</option>
           </select>
         </div>
 
@@ -207,13 +221,13 @@ export function TabularLedger({
           <table className="w-full text-left text-xs tabular-nums">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                <th className="py-2">Date</th>
-                <th className="py-2">Cycle</th>
-                <th className="py-2">Account</th>
-                <th className="py-2">Type</th>
-                <th className="py-2">Category</th>
-                <th className="py-2">Description</th>
-                <th className="py-2 text-right">Amount</th>
+                <th className="py-2">{t("ledger.col.date")}</th>
+                <th className="py-2">{t("ledger.col.cycle")}</th>
+                <th className="py-2">{t("ledger.col.account")}</th>
+                <th className="py-2">{t("ledger.col.type")}</th>
+                <th className="py-2">{t("ledger.col.category")}</th>
+                <th className="py-2">{t("ledger.col.description")}</th>
+                <th className="py-2 text-right">{t("ledger.col.amount")}</th>
               </tr>
             </thead>
             <tbody>
@@ -222,7 +236,7 @@ export function TabularLedger({
                   <td className="py-2">{tx.occurredOn}</td>
                   <td className="py-2 text-[var(--text-muted)]">{tx.payCycleId}</td>
                   <td className="py-2">{tx.accountId}</td>
-                  <td className="py-2">{tx.type}</td>
+                  <td className="py-2">{t(TX_TYPE_KEY[tx.type])}</td>
                   <td className="py-2">{tx.category}</td>
                   <td className="py-2">{tx.description}</td>
                   <td

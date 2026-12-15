@@ -1,5 +1,6 @@
-import { DatabaseBackup, Inbox, LayoutDashboard, ListChecks, Table2 } from "lucide-react";
+import { DatabaseBackup, Globe, Inbox, LayoutDashboard, ListChecks, Table2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { type Locale, useI18n } from "./i18n";
 import { type DashboardView, api } from "./lib/api";
 import { CycleObligations } from "./pages/CycleObligations";
 import { MissionControl } from "./pages/MissionControl";
@@ -9,6 +10,7 @@ import { TabularLedger } from "./pages/TabularLedger";
 type TabId = "mission" | "obligations" | "ledger" | "inbox";
 
 export function App() {
+  const { locale, setLocale, t } = useI18n();
   const [tab, setTab] = useState<TabId>("mission");
   const [dashboard, setDashboard] = useState<DashboardView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -20,9 +22,9 @@ export function App() {
       const data = await api.getDashboard();
       setDashboard(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load dashboard");
+      setError(err instanceof Error ? err.message : t("errors.loadDashboard"));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadDashboard();
@@ -31,9 +33,9 @@ export function App() {
   async function handleBackup() {
     try {
       const res = await api.triggerBackup();
-      setBackupNotice(`Snapshot saved: ${res.snapshotDir}`);
+      setBackupNotice(t("backup.saved", { path: res.snapshotDir }));
     } catch (err) {
-      setBackupNotice(err instanceof Error ? err.message : "Backup failed");
+      setBackupNotice(err instanceof Error ? err.message : t("backup.failed"));
     }
   }
 
@@ -42,23 +44,28 @@ export function App() {
       <header className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3">
           <div>
-            <h1 className="text-lg font-bold tracking-tight">Agatha Mission Control</h1>
+            <h1 className="text-lg font-bold tracking-tight">{t("header.title")}</h1>
             <p className="text-xs text-[var(--text-muted)]">
               {dashboard
-                ? `${dashboard.payCycleId} (${dashboard.window.startDate} .. ${dashboard.window.endDate}) • Rev #${dashboard.ledgerRevision}`
-                : "Loading Panama semi-monthly ledger..."}
+                ? t("header.cycleMeta", {
+                    cycleId: dashboard.payCycleId,
+                    startDate: dashboard.window.startDate,
+                    endDate: dashboard.window.endDate,
+                    revision: dashboard.ledgerRevision,
+                  })
+                : t("header.loading")}
             </p>
           </div>
 
-          <nav aria-label="Main sections" className="flex flex-wrap items-center gap-1.5">
+          <nav aria-label={t("nav.ariaLabel")} className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { id: "mission", label: "Mission Control", icon: LayoutDashboard },
-                { id: "obligations", label: "Obligations", icon: ListChecks },
-                { id: "ledger", label: "Tabular Ledger", icon: Table2 },
+                { id: "mission", label: t("nav.mission"), icon: LayoutDashboard },
+                { id: "obligations", label: t("nav.obligations"), icon: ListChecks },
+                { id: "ledger", label: t("nav.ledger"), icon: Table2 },
                 {
                   id: "inbox",
-                  label: `Proposals (${dashboard?.pendingProposals ?? 0})`,
+                  label: t("nav.proposals", { count: dashboard?.pendingProposals ?? 0 }),
                   icon: Inbox,
                 },
               ] as const
@@ -84,8 +91,30 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs text-[var(--text-muted)] hover:border-sky-400/50 hover:text-[var(--text-primary)]"
             >
               <DatabaseBackup className="h-3.5 w-3.5" />
-              Backup
+              {t("actions.backup")}
             </button>
+
+            <fieldset
+              aria-label={t("actions.languageAria")}
+              className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-0.5 text-xs"
+            >
+              <Globe className="mx-1.5 h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              {(["en", "es"] as const satisfies readonly Locale[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={locale === code}
+                  onClick={() => setLocale(code)}
+                  className={`rounded-md px-2 py-1 font-medium uppercase transition-colors ${
+                    locale === code
+                      ? "bg-sky-500 text-slate-950"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </fieldset>
           </nav>
         </div>
       </header>

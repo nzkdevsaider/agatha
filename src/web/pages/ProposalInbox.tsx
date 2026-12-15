@@ -1,10 +1,24 @@
 import { Check, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { SpotlightCard } from "../components/ui/spotlight-card";
+import { useI18n } from "../i18n";
+import type { TranslationKey } from "../i18n/en";
 import { type ProposalView, api } from "../lib/api";
 import { formatMoney } from "../lib/utils";
 
+const SOURCE_KEY: Record<ProposalView["source"], TranslationKey> = {
+  ai: "proposalSource.ai",
+  mobile_capture: "proposalSource.mobile_capture",
+};
+
+const PROPOSAL_STATUS_KEY: Record<ProposalView["status"], TranslationKey> = {
+  pending: "proposalStatus.pending",
+  approved: "proposalStatus.approved",
+  rejected: "proposalStatus.rejected",
+};
+
 export function ProposalInbox({ onMutated }: { onMutated: () => Promise<void> }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<ProposalView[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +37,7 @@ export function ProposalInbox({ onMutated }: { onMutated: () => Promise<void> })
       await api.approveProposal(p.id, p.preview?.currentLedgerRevision);
       await Promise.all([load(), onMutated()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Approval failed");
+      setError(err instanceof Error ? err.message : t("inbox.approveFailed"));
     }
   }
 
@@ -33,17 +47,14 @@ export function ProposalInbox({ onMutated }: { onMutated: () => Promise<void> })
       await api.rejectProposal(id);
       await Promise.all([load(), onMutated()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Rejection failed");
+      setError(err instanceof Error ? err.message : t("inbox.rejectFailed"));
     }
   }
 
   return (
     <SpotlightCard>
-      <h2 className="text-base font-semibold">AI & Mobile Capture Approval Queue</h2>
-      <p className="mt-1 text-xs text-[var(--text-muted)]">
-        Every AI proposal and iPhone street capture requires explicit review of its deterministic
-        before/after balance diff before committing.
-      </p>
+      <h2 className="text-base font-semibold">{t("inbox.title")}</h2>
+      <p className="mt-1 text-xs text-[var(--text-muted)]">{t("inbox.subtitle")}</p>
 
       {error && (
         <p role="alert" className="mt-3 rounded-lg bg-rose-500/15 px-3 py-2 text-xs text-rose-300">
@@ -52,7 +63,7 @@ export function ProposalInbox({ onMutated }: { onMutated: () => Promise<void> })
       )}
 
       {items.length === 0 ? (
-        <p className="mt-4 text-sm text-[var(--text-muted)]">No proposals staged.</p>
+        <p className="mt-4 text-sm text-[var(--text-muted)]">{t("inbox.empty")}</p>
       ) : (
         <ul className="mt-4 space-y-3">
           {items.map((p) => (
@@ -64,13 +75,18 @@ export function ProposalInbox({ onMutated }: { onMutated: () => Promise<void> })
                 <div>
                   <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
                     <span className="rounded bg-sky-500/15 px-2 py-0.5 text-sky-300">
-                      {p.source}
+                      {t(SOURCE_KEY[p.source])}
                     </span>
                     {p.modelId && <span>{p.modelId}</span>}
-                    <span>Status: {p.status}</span>
+                    <span>
+                      {t("inbox.statusLabel", { status: t(PROPOSAL_STATUS_KEY[p.status]) })}
+                    </span>
                     {p.preview?.isStale && (
                       <span className="text-amber-300">
-                        Stale (rev {p.baseLedgerRevision} {"->"} {p.preview.currentLedgerRevision})
+                        {t("inbox.staleLabel", {
+                          from: p.baseLedgerRevision,
+                          to: p.preview.currentLedgerRevision,
+                        })}
                       </span>
                     )}
                   </div>
@@ -85,7 +101,7 @@ export function ProposalInbox({ onMutated }: { onMutated: () => Promise<void> })
                       className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
                     >
                       <Check className="h-3.5 w-3.5" />
-                      Approve
+                      {t("inbox.approve")}
                     </button>
                     <button
                       type="button"
@@ -93,7 +109,7 @@ export function ProposalInbox({ onMutated }: { onMutated: () => Promise<void> })
                       className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
                     >
                       <X className="h-3.5 w-3.5" />
-                      Reject
+                      {t("inbox.reject")}
                     </button>
                   </div>
                 )}
