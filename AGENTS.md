@@ -15,6 +15,12 @@ EGM artifact directory: docs/egm
 - **AI Boundary:** External AI clients read bounded summaries (`<= 4,000` tokens, PII redacted by default for cloud profiles) and submit Zod-validated proposals to `mutation_proposals` (`src/services/proposal-service.ts` / `src/mcp/server.ts`). Never mutate balances directly without human approval.
 - **Frontend (`src/web/`):** React + Vite + Tailwind CSS v4 + Aceternity UI CLI (`components.json`, `@/*` -> `./src/web/*`). Respect `prefers-reduced-motion` and keep financial tables dense with `tabular-nums`.
 
+## UI Components (Aceternity via shadcn MCP)
+- The `shadcn` MCP server (`.mcp.json`) browses the `@aceternity` registry declared in `components.json`. Docs: https://ui.aceternity.com/docs/cli
+- Before building or changing any UI piece, search the registry first: shadcn MCP tools (`search_items_in_registries`, `view_items_in_registries`, `get_item_examples_from_registries`) or `bunx shadcn@4.24.1 search @aceternity -q "<term>"` / `bunx shadcn@4.24.1 view @aceternity/<name>`.
+- Install with `bunx shadcn@4.24.1 add @aceternity/<name>`; components land in `src/web/components/ui/`.
+- Adopt a registry component only when it meets the UI rules (semantic color tokens, light and dark, `prefers-reduced-motion`, no decorative-only motion, labelled controls). Otherwise build it natively and state why in the commit.
+
 ## Git & Directory Rules
 - Always keep `odd/`, `docs/design/`, `docs/designs/`, and `docs/egm/` gitignored.
 - Use Conventional Commits without AI attribution or `Co-Authored-By`.

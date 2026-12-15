@@ -2,7 +2,7 @@
   "mcpServers": {
     "shadcn": {
       "command": "bunx",
-      "args": ["shadcn@2.5.0", "mcp"]
+      "args": ["shadcn@4.24.1", "mcp"]
     }
   }
 }
