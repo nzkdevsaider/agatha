@@ -41,6 +41,12 @@ describe("enforcePayloadBudget", () => {
     });
   });
 
+  test("trims arrays that hold undefined entries", () => {
+    const payload = { items: [...bigPayload().items, undefined] };
+    const result = enforcePayloadBudget(payload);
+    expect(JSON.stringify(result.data).length).toBeLessThanOrEqual(AI_PAYLOAD_MAX_CHARS);
+  });
+
   test("does not mutate the caller's payload", () => {
     const payload = bigPayload();
     enforcePayloadBudget(payload);

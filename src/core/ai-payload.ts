@@ -58,7 +58,8 @@ export function enforcePayloadBudget<T>(
     const runnerUpChars = arrays[1]?.chars ?? 0;
     while (length > maxChars && largest.items.length > 0 && largest.chars >= runnerUpChars) {
       const removed = largest.items.pop();
-      const removedChars = JSON.stringify(removed).length + (largest.items.length > 0 ? 1 : 0);
+      const removedChars =
+        (JSON.stringify(removed) ?? "null").length + (largest.items.length > 0 ? 1 : 0);
       length -= removedChars;
       largest.chars -= removedChars;
       omitted[largest.path] = (omitted[largest.path] ?? 0) + 1;

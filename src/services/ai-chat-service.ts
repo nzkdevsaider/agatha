@@ -444,7 +444,9 @@ export class AiChatService {
           }));
       }
 
-      return JSON.stringify(potentialDuplicates.length > 0 ? { ...res, potentialDuplicates } : res);
+      return JSON.stringify(
+        this.forAi(potentialDuplicates.length > 0 ? { ...res, potentialDuplicates } : res),
+      );
     }
     return JSON.stringify({ error: `Unknown tool: ${name}` });
   }
