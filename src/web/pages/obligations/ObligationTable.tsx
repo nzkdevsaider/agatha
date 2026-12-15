@@ -1,7 +1,14 @@
-import { X } from "lucide-react";
-import { useI18n } from "../../i18n";
-import type { ObligationView } from "../../lib/api";
-import { localizeTypeName, primaryButtonClass } from "./form";
+import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { useI18n } from "@/i18n";
+import type { ObligationView } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Paperclip, X } from "lucide-react";
+import { useMemo, useRef } from "react";
+import { localizeTypeName } from "./form";
 
 export interface AttachedReceipt {
   id: string;
@@ -10,14 +17,17 @@ export interface AttachedReceipt {
 
 const PAID_STATUSES: ObligationView["status"][] = ["PaidUnverified", "PaidWithProof", "Reconciled"];
 
-const STATUS_TONE: Record<ObligationView["status"], string> = {
-  Upcoming: "text-muted-foreground",
-  Due: "text-warning",
-  GracePeriod: "text-warning",
-  Overdue: "text-danger",
-  PaidUnverified: "text-positive",
-  PaidWithProof: "text-positive",
-  Reconciled: "text-positive",
+const STATUS_BADGE: Record<
+  ObligationView["status"],
+  "default" | "secondary" | "destructive" | "outline"
+> = {
+  Upcoming: "outline",
+  Due: "default",
+  GracePeriod: "default",
+  Overdue: "destructive",
+  PaidUnverified: "secondary",
+  PaidWithProof: "secondary",
+  Reconciled: "secondary",
 };
 
 interface ObligationTableProps {
@@ -27,6 +37,50 @@ interface ObligationTableProps {
   onAttach: (obligation: ObligationView, file: File) => void;
   onDetach: (obligation: ObligationView) => void;
   onPay: (obligation: ObligationView) => void;
+}
+
+function ReceiptPicker({
+  obligation,
+  uploading,
+  onAttach,
+}: {
+  obligation: ObligationView;
+  uploading: boolean;
+  onAttach: (obligation: ObligationView, file: File) => void;
+}) {
+  const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={uploading}
+        onClick={() => inputRef.current?.click()}
+      >
+        {uploading ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <Paperclip data-icon="inline-start" aria-hidden="true" />
+        )}
+        {uploading ? t("obligations.uploading") : t("obligations.attachReceipt")}
+        <span className="sr-only"> {obligation.name}</span>
+      </Button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,application/pdf"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) onAttach(obligation, file);
+        }}
+      />
+    </>
+  );
 }
 
 export function ObligationTable({
@@ -39,148 +93,122 @@ export function ObligationTable({
 }: ObligationTableProps) {
   const { t, tc, money, date } = useI18n();
 
-  function statusLabel(ob: ObligationView): string {
-    switch (ob.status) {
-      case "GracePeriod":
-        return ob.graceDaysRemaining
-          ? tc("obligations.status.GracePeriod", ob.graceDaysRemaining)
-          : t("obligations.status.GracePeriodToday");
-      case "PaidUnverified":
-      case "PaidWithProof":
-        return t("obligations.status.Paid");
-      default:
-        return t(`obligations.status.${ob.status}`);
-    }
-  }
-
-  return (
-    <div className="relative overflow-x-auto">
-      <table className="w-full text-left text-sm max-sm:block">
-        <thead className="text-muted-foreground max-sm:hidden">
-          <tr className="border-b border-line">
-            <th scope="col" className="px-3 py-2 font-medium">
-              {t("obligations.col.obligation")}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {t("obligations.col.due")}
-            </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
-              {t("obligations.col.expected")}
-            </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
-              {t("obligations.col.paid")}
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              {t("obligations.col.status")}
-            </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
-              {t("obligations.col.action")}
-            </th>
-          </tr>
-        </thead>
-        <tbody className="tabular-nums max-sm:block">
-          {items.map((ob) => {
-            const isPaid = PAID_STATUSES.includes(ob.status);
-            const attached = receipts[ob.id];
-            const isUploading = uploadingId === ob.id;
-            return (
-              <tr
-                key={ob.id}
-                className="border-b border-line last:border-b-0 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-3"
+  const columns = useMemo<ColumnDef<DataTableFeatures, ObligationView>[]>(() => {
+    const statusLabel = (ob: ObligationView) => {
+      switch (ob.status) {
+        case "GracePeriod":
+          return ob.graceDaysRemaining
+            ? tc("obligations.status.GracePeriod", ob.graceDaysRemaining)
+            : t("obligations.status.GracePeriodToday");
+        case "PaidUnverified":
+        case "PaidWithProof":
+          return t("obligations.status.Paid");
+        default:
+          return t(`obligations.status.${ob.status}`);
+      }
+    };
+    const renderActions = (ob: ObligationView, align: string) => {
+      if (PAID_STATUSES.includes(ob.status)) {
+        return (
+          <div className={cn("flex", align)}>
+            {ob.receiptId ? (
+              <Button
+                variant="link"
+                size="sm"
+                nativeButton={false}
+                render={(props) => (
+                  <a
+                    {...props}
+                    href={`/api/receipts/${ob.receiptId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                )}
               >
-                <td className="max-w-64 px-3 py-2.5 max-sm:max-w-none max-sm:p-0">
-                  <div className="break-words font-medium">{ob.name}</div>
-                  <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                    <span>{localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName)}</span>
-                    {ob.maxGraceDays > 0 && (
-                      <span>{tc("obligations.graceDays", ob.maxGraceDays)}</span>
-                    )}
-                  </div>
-                </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground max-sm:order-4 max-sm:p-0 max-sm:text-right">
-                  {date(ob.dueDate)}
-                </td>
-                <td className="px-3 py-2.5 text-right max-sm:order-2 max-sm:p-0 max-sm:font-medium">
-                  {money(ob.expectedCents)}
-                </td>
-                <td className="px-3 py-2.5 text-right max-sm:hidden">
-                  {isPaid ? (
-                    money(ob.actualCents ?? ob.expectedCents)
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </td>
-                <td className={`px-3 py-2.5 max-sm:order-3 max-sm:p-0 ${STATUS_TONE[ob.status]}`}>
-                  {statusLabel(ob)}
-                </td>
-                <td className="px-3 py-2.5 max-sm:order-5 max-sm:col-span-2 max-sm:p-0 max-sm:pt-2">
-                  <div className="flex flex-wrap items-center justify-end gap-2 max-sm:justify-start">
-                    {isPaid ? (
-                      ob.receiptId ? (
-                        <a
-                          href={`/api/receipts/${ob.receiptId}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-primary underline underline-offset-2"
-                        >
-                          {t("obligations.viewReceipt")}
-                        </a>
-                      ) : (
-                        <span className="text-muted-foreground">{t("obligations.noReceipt")}</span>
-                      )
-                    ) : (
-                      <>
-                        {attached ? (
-                          <span className="inline-flex min-w-0 max-w-48 items-center gap-1">
-                            <span className="truncate" title={attached.name}>
-                              {attached.name}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onDetach(ob)}
-                              aria-label={t("obligations.removeReceipt", { name: attached.name })}
-                              className="shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-elevated hover:text-fg"
-                            >
-                              <X className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          </span>
-                        ) : (
-                          <label className="cursor-pointer rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm hover:bg-elevated has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
-                            {isUploading
-                              ? t("obligations.uploading")
-                              : t("obligations.attachReceipt")}
-                            <span className="sr-only"> {ob.name}</span>
-                            <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp,application/pdf"
-                              className="sr-only"
-                              disabled={isUploading}
-                              onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                event.target.value = "";
-                                if (file) onAttach(ob, file);
-                              }}
-                            />
-                          </label>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onPay(ob)}
-                          disabled={isUploading}
-                          className={primaryButtonClass}
-                        >
-                          {t("obligations.markPaid")}
-                          <span className="sr-only"> {ob.name}</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+                {t("obligations.viewReceipt")}
+                <span className="sr-only"> {ob.name}</span>
+              </Button>
+            ) : (
+              <span className="text-muted-foreground text-sm">{t("obligations.noReceipt")}</span>
+            )}
+          </div>
+        );
+      }
+      const attached = receipts[ob.id];
+      const uploading = uploadingId === ob.id;
+      return (
+        <div className={cn("flex flex-wrap items-center gap-2", align)}>
+          {attached ? (
+            <span className="inline-flex min-w-0 max-w-40 items-center gap-1 text-sm">
+              <span className="truncate" title={attached.name}>
+                {attached.name}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => onDetach(ob)}
+                aria-label={t("obligations.removeReceipt", { name: attached.name })}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </span>
+          ) : (
+            <ReceiptPicker obligation={ob} uploading={uploading} onAttach={onAttach} />
+          )}
+          <Button size="sm" onClick={() => onPay(ob)} disabled={uploading}>
+            {t("obligations.markPaid")}
+            <span className="sr-only"> {ob.name}</span>
+          </Button>
+        </div>
+      );
+    };
+    return [
+      {
+        id: "obligation",
+        header: t("obligations.col.obligation"),
+        cell: ({ row }) => {
+          const ob = row.original;
+          return (
+            <div className="flex min-w-0 flex-col gap-1 whitespace-normal">
+              <span className="font-medium [overflow-wrap:anywhere]">{ob.name}</span>
+              <span className="text-muted-foreground text-xs tabular-nums">
+                {[
+                  localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName),
+                  date(ob.dueDate),
+                  ob.maxGraceDays > 0 ? tc("obligations.graceDays", ob.maxGraceDays) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <Badge variant={STATUS_BADGE[ob.status]} className="self-start">
+                {statusLabel(ob)}
+              </Badge>
+              <div className="pt-1 sm:hidden">{renderActions(ob, "justify-start")}</div>
+            </div>
+          );
+        },
+      },
+      {
+        id: "amount",
+        header: () => <div className="text-right">{t("obligations.col.expected")}</div>,
+        cell: ({ row }) => {
+          const ob = row.original;
+          const paid = PAID_STATUSES.includes(ob.status);
+          return (
+            <div className="text-right font-medium tabular-nums">
+              {money(paid ? (ob.actualCents ?? ob.expectedCents) : ob.expectedCents)}
+            </div>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("obligations.col.action")}</span>,
+        meta: { className: "hidden sm:table-cell" },
+        cell: ({ row }) => renderActions(row.original, "justify-end"),
+      },
+    ];
+  }, [date, money, onAttach, onDetach, onPay, receipts, t, tc, uploadingId]);
+
+  return <DataTable columns={columns} data={items} getRowId={(row) => row.id} empty={null} />;
 }

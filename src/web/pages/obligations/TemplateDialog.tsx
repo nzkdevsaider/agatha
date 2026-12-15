@@ -1,20 +1,43 @@
-import { Dialog } from "@/components/legacy-dialog";
-import { type FormEvent, useState } from "react";
-import { useI18n } from "../../i18n";
-import { type AccountView, type ObligationTypeView, type TemplateView, api } from "../../lib/api";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
-  ErrorAlert,
-  Field,
-  autofocus,
-  controlClass,
-  dollarsToCents,
-  localizeTypeName,
-  primaryButtonClass,
-  secondaryButtonClass,
-} from "./form";
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useI18n } from "@/i18n";
+import {
+  type AccountView,
+  type CardView,
+  type ObligationTypeView,
+  type TemplateView,
+  api,
+} from "@/lib/api";
+import { dollarsToCents } from "@/lib/utils";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { localizeTypeName } from "./form";
 
-type Cycle = "Q15" | "Q30";
+type Cycle = TemplateView["assignedCycle"];
 type Cadence = "semi_monthly" | "monthly" | "annual";
+
+const CYCLES: Cycle[] = ["Q15", "Q30"];
+const CADENCES: Cadence[] = ["monthly", "semi_monthly", "annual"];
 
 export type TemplateTarget = "create" | TemplateView;
 
@@ -22,69 +45,174 @@ interface TemplateDialogProps {
   target: TemplateTarget | null;
   obligationTypes: ObligationTypeView[];
   accounts: AccountView[];
+  cards: CardView[];
   onClose: () => void;
   onSaved: () => Promise<void>;
 }
 
-export function TemplateDialog({ target, ...formProps }: TemplateDialogProps) {
-  const { t } = useI18n();
-  const title =
-    target === null
-      ? ""
-      : target === "create"
-        ? t("obligations.createTitle")
-        : t("obligations.editTitle", { name: target.name });
+interface Option {
+  value: string;
+  label: string;
+}
+
+function OptionSelect({
+  id,
+  value,
+  onChange,
+  groups,
+}: {
+  id: string;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  groups: { label?: string; items: Option[] }[];
+}) {
+  const items = groups.flatMap((group) => group.items);
   return (
-    <Dialog open={target !== null} onClose={formProps.onClose} title={title}>
-      {target && <TemplateForm target={target} {...formProps} />}
+    <Select items={items} value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {groups
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
+            <SelectGroup key={group.label ?? "items"}>
+              {group.label && <SelectLabel>{group.label}</SelectLabel>}
+              {group.items.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function ChoiceGroup<T extends string>({
+  labelId,
+  value,
+  options,
+  onChange,
+  render,
+}: {
+  labelId: string;
+  value: T;
+  options: readonly T[];
+  onChange: (value: T) => void;
+  render: (value: T) => ReactNode;
+}) {
+  return (
+    <ToggleGroup
+      aria-labelledby={labelId}
+      variant="outline"
+      value={[value]}
+      onValueChange={(values) => {
+        const next = options.find((option) => values.includes(option) && option !== value);
+        if (next) onChange(next);
+      }}
+    >
+      {options.map((option) => (
+        <ToggleGroupItem key={option} value={option}>
+          {render(option)}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+export function TemplateDialog({ target, onClose, ...formProps }: TemplateDialogProps) {
+  const { t } = useI18n();
+  const editing = target !== null && target !== "create" ? target : null;
+  return (
+    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        closeLabel={t("common.close")}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {editing
+              ? t("obligations.editTitle", { name: editing.name })
+              : t("obligations.createTitle")}
+          </DialogTitle>
+        </DialogHeader>
+        {target !== null && (
+          <TemplateForm key={editing?.id ?? "create"} editing={editing} {...formProps} />
+        )}
+      </DialogContent>
     </Dialog>
   );
 }
 
 function TemplateForm({
-  target,
+  editing,
   obligationTypes,
   accounts,
-  onClose,
+  cards,
   onSaved,
-}: Omit<TemplateDialogProps, "target"> & { target: TemplateTarget }) {
-  const { t } = useI18n();
-  const editing = target === "create" ? null : target;
-  const checkingAccounts = accounts.filter((account) => account.type === "Checking");
-  const cardAccounts = accounts.filter(
-    (account) => account.type === "CreditCard" || account.type === "Checking",
-  );
+}: Omit<TemplateDialogProps, "target" | "onClose"> & { editing: TemplateView | null }) {
+  const { t, locale } = useI18n();
+  const id = useId();
+  const cashAccounts = accounts.filter((account) => account.type !== "CreditCard");
+  const activeCards = cards.filter((card) => card.isActive);
 
   const [name, setName] = useState(editing?.name ?? "");
-  const [obligationTypeId, setObligationTypeId] = useState(
+  const [obligationTypeId, setObligationTypeId] = useState<string | null>(
     editing?.obligationTypeId ??
       obligationTypes.find((type) => type.slug === "services")?.id ??
       obligationTypes[0]?.id ??
-      "",
+      null,
   );
   const [assignedCycle, setAssignedCycle] = useState<Cycle>(editing?.assignedCycle ?? "Q15");
   const [expected, setExpected] = useState(editing ? (editing.expectedCents / 100).toFixed(2) : "");
   const [dueDay, setDueDay] = useState(String(editing?.dueDay ?? 15));
   const [maxGraceDays, setMaxGraceDays] = useState(String(editing?.maxGraceDays ?? 0));
   const [cadence, setCadence] = useState<Cadence>("monthly");
-  const [dueMonth, setDueMonth] = useState("10");
+  const [dueMonth, setDueMonth] = useState<string | null>("1");
   const [category, setCategory] = useState("Utilities");
-  const [payFromId, setPayFromId] = useState(checkingAccounts[0]?.id ?? accounts[0]?.id ?? "");
-  const [cardMode, setCardMode] = useState<"existing" | "new">("existing");
-  const [linkedAccountId, setLinkedAccountId] = useState(
-    cardAccounts.find((account) => account.type === "CreditCard")?.id ?? cardAccounts[0]?.id ?? "",
+  const [paysWith, setPaysWith] = useState<string | null>(
+    cashAccounts[0] ? `account:${cashAccounts[0].id}` : null,
   );
-  const [cardBank, setCardBank] = useState("");
-  const [cardProvider, setCardProvider] = useState("VISA");
-  const [cardLast4, setCardLast4] = useState("");
-  const [cardClosingDay, setCardClosingDay] = useState("17");
-  const [cardInterestPct, setCardInterestPct] = useState("2");
-  const [cardOpening, setCardOpening] = useState("0");
+  const [cardId, setCardId] = useState<string | null>(activeCards[0]?.id ?? null);
+  const [payFromId, setPayFromId] = useState<string | null>(cashAccounts[0]?.id ?? null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isCardType =
     obligationTypes.find((type) => type.id === obligationTypeId)?.handlerKind === "card";
+  const selectedCard = activeCards.find((card) => card.id === cardId);
+  const typeItems = obligationTypes
+    .filter((type) => type.slug !== "subscriptions")
+    .map((type) => ({ value: type.id, label: localizeTypeName(t, type.slug, type.name) }));
+  const cardItems = activeCards.map((card) => ({
+    value: card.id,
+    label: card.last4 ? `${card.name} •••• ${card.last4}` : card.name,
+  }));
+  const accountItems = cashAccounts.map((account) => ({ value: account.id, label: account.name }));
+  const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  const monthItems = Array.from({ length: 12 }, (_, index) => ({
+    value: String(index + 1),
+    label: monthName.format(Date.UTC(2000, index, 1)),
+  }));
+
+  function paymentFields() {
+    if (isCardType) {
+      return {
+        type: "Transfer" as const,
+        category: "Debt",
+        cardId: cardId ?? undefined,
+        accountId: payFromId ?? undefined,
+      };
+    }
+    const [kind, targetId = ""] = (paysWith ?? "").split(":");
+    return {
+      type: "RealExpense" as const,
+      category: category.trim() || "Utilities",
+      ...(kind === "card" ? { cardId: targetId } : { accountId: targetId }),
+    };
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -93,49 +221,26 @@ function TemplateForm({
       setError(t("obligations.invalidExpected"));
       return;
     }
-    setPending(true);
-    setError(null);
     const common = {
       name: name.trim(),
       expectedCents,
       assignedCycle,
       dueDay: Number(dueDay) || 15,
       maxGraceDays: Math.min(30, Math.max(0, Number(maxGraceDays) || 0)),
-      obligationTypeId,
     };
+    setPending(true);
+    setError(null);
     try {
       if (editing) {
         await api.updateTemplate(editing.id, common);
       } else {
-        const base = {
+        await api.createTemplate({
           ...common,
-          type: (isCardType ? "Transfer" : "RealExpense") as "RealExpense" | "Transfer",
-          category: isCardType ? "Debt" : category.trim() || "Utilities",
+          obligationTypeId: obligationTypeId ?? undefined,
           cadence,
-          dueMonth: cadence === "annual" ? Number(dueMonth) || 1 : null,
-          accountId: payFromId,
-        };
-        if (!isCardType) {
-          await api.createTemplate(base);
-        } else if (cardMode === "existing") {
-          await api.createTemplate({ ...base, linkedAccountId });
-        } else {
-          const openingCents = dollarsToCents(cardOpening) ?? 0;
-          await api.createTemplate({
-            ...base,
-            cardAccount: {
-              name: name.trim(),
-              type: "CreditCard",
-              openingBalanceCents: openingCents > 0 ? -openingCents : openingCents,
-              bank: cardBank.trim() || null,
-              provider: cardProvider.trim() || null,
-              last4: cardLast4.trim().length === 4 ? cardLast4.trim() : null,
-              dueDay: Number(dueDay) || 15,
-              closingDay: Number(cardClosingDay) || 17,
-              monthlyInterestBps: Math.round(Number(cardInterestPct || "0") * 100),
-            },
-          });
-        }
+          dueMonth: cadence === "annual" ? Number(dueMonth) : null,
+          ...paymentFields(),
+        });
       }
       await onSaved();
     } catch (err) {
@@ -144,285 +249,197 @@ function TemplateForm({
     }
   }
 
+  const missingCard = !editing && isCardType && !cardId;
+
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 p-5">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <Field label={t("obligations.field.name")}>
-            {(id) => (
-              <input
-                id={id}
-                type="text"
-                required
-                {...autofocus}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                className={controlClass}
-              />
-            )}
-          </Field>
-        </div>
-        <Field label={t("obligations.field.type")}>
-          {(id) => (
-            <select
-              id={id}
-              value={obligationTypeId}
-              onChange={(event) => setObligationTypeId(event.target.value)}
-              className={controlClass}
-            >
-              {obligationTypes.map((type) => (
-                <option key={type.id} value={type.id}>
-                  {localizeTypeName(t, type.slug, type.name)}
-                </option>
-              ))}
-            </select>
-          )}
+    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor={`${id}-name`}>{t("obligations.field.name")}</FieldLabel>
+          <Input
+            id={`${id}-name`}
+            required
+            maxLength={100}
+            autoComplete="off"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
         </Field>
-        <Field label={t("obligations.field.expected")}>
-          {(id) => (
-            <input
-              id={id}
+        {!editing && (
+          <Field>
+            <FieldLabel htmlFor={`${id}-type`}>{t("obligations.field.type")}</FieldLabel>
+            <OptionSelect
+              id={`${id}-type`}
+              value={obligationTypeId}
+              onChange={setObligationTypeId}
+              groups={[{ items: typeItems }]}
+            />
+          </Field>
+        )}
+        <div className="grid grid-cols-2 gap-4">
+          <Field>
+            <FieldLabel htmlFor={`${id}-expected`}>{t("obligations.field.expected")}</FieldLabel>
+            <Input
+              id={`${id}-expected`}
               type="number"
               step="0.01"
               min="0"
               inputMode="decimal"
               required
+              className="tabular-nums"
               value={expected}
               onChange={(event) => setExpected(event.target.value)}
-              className={`${controlClass} tabular-nums`}
             />
-          )}
-        </Field>
-        <Field label={t("obligations.field.cycle")}>
-          {(id) => (
-            <select
-              id={id}
-              value={assignedCycle}
-              onChange={(event) => setAssignedCycle(event.target.value as Cycle)}
-              className={controlClass}
-            >
-              <option value="Q15">Q15</option>
-              <option value="Q30">Q30</option>
-            </select>
-          )}
-        </Field>
-        <Field label={t("obligations.field.dueDay")}>
-          {(id) => (
-            <input
-              id={id}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-day`}>{t("obligations.field.dueDay")}</FieldLabel>
+            <Input
+              id={`${id}-day`}
               type="number"
+              inputMode="numeric"
               min="1"
               max="31"
+              required
+              className="tabular-nums"
               value={dueDay}
               onChange={(event) => setDueDay(event.target.value)}
-              className={`${controlClass} tabular-nums`}
             />
-          )}
-        </Field>
-        <Field label={t("obligations.field.grace")}>
-          {(id) => (
-            <input
-              id={id}
+          </Field>
+          <Field>
+            <FieldLabel id={`${id}-cycle`}>{t("obligations.field.cycle")}</FieldLabel>
+            <ChoiceGroup
+              labelId={`${id}-cycle`}
+              value={assignedCycle}
+              options={CYCLES}
+              onChange={setAssignedCycle}
+              render={(value) => value}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-grace`}>{t("obligations.field.grace")}</FieldLabel>
+            <Input
+              id={`${id}-grace`}
               type="number"
+              inputMode="numeric"
               min="0"
               max="30"
+              className="tabular-nums"
               value={maxGraceDays}
               onChange={(event) => setMaxGraceDays(event.target.value)}
-              className={`${controlClass} tabular-nums`}
             />
-          )}
-        </Field>
+          </Field>
+        </div>
         {!editing && (
           <>
-            <Field label={t("obligations.field.cadence")}>
-              {(id) => (
-                <select
-                  id={id}
-                  value={cadence}
-                  onChange={(event) => setCadence(event.target.value as Cadence)}
-                  className={controlClass}
-                >
-                  <option value="monthly">{t("obligations.cadence.monthly")}</option>
-                  <option value="semi_monthly">{t("obligations.cadence.semi_monthly")}</option>
-                  <option value="annual">{t("obligations.cadence.annual")}</option>
-                </select>
-              )}
+            <Field>
+              <FieldLabel id={`${id}-cadence`}>{t("obligations.field.cadence")}</FieldLabel>
+              <ChoiceGroup
+                labelId={`${id}-cadence`}
+                value={cadence}
+                options={CADENCES}
+                onChange={setCadence}
+                render={(value) => t(`obligations.cadence.${value}`)}
+              />
             </Field>
-            {cadence === "annual" ? (
-              <Field label={t("obligations.field.dueMonth")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="number"
-                    min="1"
-                    max="12"
-                    value={dueMonth}
-                    onChange={(event) => setDueMonth(event.target.value)}
-                    className={`${controlClass} tabular-nums`}
-                  />
-                )}
-              </Field>
-            ) : (
-              <Field label={t("obligations.field.category")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="text"
-                    value={category}
-                    onChange={(event) => setCategory(event.target.value)}
-                    className={controlClass}
-                  />
-                )}
+            {cadence === "annual" && (
+              <Field>
+                <FieldLabel htmlFor={`${id}-month`}>{t("obligations.field.dueMonth")}</FieldLabel>
+                <OptionSelect
+                  id={`${id}-month`}
+                  value={dueMonth}
+                  onChange={setDueMonth}
+                  groups={[{ items: monthItems }]}
+                />
               </Field>
             )}
-            <Field label={t("obligations.field.payFrom")}>
-              {(id) => (
-                <select
-                  id={id}
-                  value={payFromId}
-                  onChange={(event) => setPayFromId(event.target.value)}
-                  className={controlClass}
-                >
-                  {accounts.map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
+            {isCardType ? (
+              <>
+                <Field>
+                  <FieldLabel htmlFor={`${id}-card`}>{t("obligations.field.card")}</FieldLabel>
+                  {cardItems.length > 0 ? (
+                    <OptionSelect
+                      id={`${id}-card`}
+                      value={cardId}
+                      onChange={setCardId}
+                      groups={[{ items: cardItems }]}
+                    />
+                  ) : (
+                    <FieldDescription>
+                      {t("obligations.noCards")} <a href="#/cards">{t("nav.cards")}</a>
+                    </FieldDescription>
+                  )}
+                </Field>
+                {selectedCard?.kind === "credit" && (
+                  <Field>
+                    <FieldLabel htmlFor={`${id}-from`}>{t("obligations.field.payFrom")}</FieldLabel>
+                    <OptionSelect
+                      id={`${id}-from`}
+                      value={payFromId}
+                      onChange={setPayFromId}
+                      groups={[{ items: accountItems }]}
+                    />
+                  </Field>
+                )}
+              </>
+            ) : (
+              <>
+                <Field>
+                  <FieldLabel htmlFor={`${id}-pays`}>{t("obligations.field.paysWith")}</FieldLabel>
+                  <OptionSelect
+                    id={`${id}-pays`}
+                    value={paysWith}
+                    onChange={setPaysWith}
+                    groups={[
+                      {
+                        label: t("obligations.group.cards"),
+                        items: cardItems.map((item) => ({ ...item, value: `card:${item.value}` })),
+                      },
+                      {
+                        label: t("obligations.group.accounts"),
+                        items: accountItems.map((item) => ({
+                          ...item,
+                          value: `account:${item.value}`,
+                        })),
+                      },
+                    ]}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${id}-category`}>
+                    {t("obligations.field.category")}
+                  </FieldLabel>
+                  <Input
+                    id={`${id}-category`}
+                    maxLength={64}
+                    value={category}
+                    onChange={(event) => setCategory(event.target.value)}
+                  />
+                </Field>
+              </>
+            )}
           </>
         )}
-      </div>
+      </FieldGroup>
 
-      {!editing && isCardType && (
-        <div className="grid gap-4 rounded-lg border border-line bg-elevated p-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <Field label={t("obligations.card.mode")}>
-              {(id) => (
-                <select
-                  id={id}
-                  value={cardMode}
-                  onChange={(event) => setCardMode(event.target.value as "existing" | "new")}
-                  className={controlClass}
-                >
-                  <option value="existing">{t("obligations.card.existing")}</option>
-                  <option value="new">{t("obligations.card.new")}</option>
-                </select>
-              )}
-            </Field>
-          </div>
-          {cardMode === "existing" ? (
-            <div className="sm:col-span-2">
-              <Field label={t("obligations.card.account")}>
-                {(id) => (
-                  <select
-                    id={id}
-                    value={linkedAccountId}
-                    onChange={(event) => setLinkedAccountId(event.target.value)}
-                    className={controlClass}
-                  >
-                    {cardAccounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            </div>
-          ) : (
-            <>
-              <Field label={t("obligations.card.bank")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="text"
-                    value={cardBank}
-                    onChange={(event) => setCardBank(event.target.value)}
-                    className={controlClass}
-                  />
-                )}
-              </Field>
-              <Field label={t("obligations.card.provider")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="text"
-                    value={cardProvider}
-                    onChange={(event) => setCardProvider(event.target.value)}
-                    className={controlClass}
-                  />
-                )}
-              </Field>
-              <Field label={t("obligations.card.last4")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={cardLast4}
-                    onChange={(event) => setCardLast4(event.target.value)}
-                    className={`${controlClass} tabular-nums`}
-                  />
-                )}
-              </Field>
-              <Field label={t("obligations.card.closingDay")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="number"
-                    min="1"
-                    max="31"
-                    value={cardClosingDay}
-                    onChange={(event) => setCardClosingDay(event.target.value)}
-                    className={`${controlClass} tabular-nums`}
-                  />
-                )}
-              </Field>
-              <Field label={t("obligations.card.interest")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="number"
-                    step="0.1"
-                    value={cardInterestPct}
-                    onChange={(event) => setCardInterestPct(event.target.value)}
-                    className={`${controlClass} tabular-nums`}
-                  />
-                )}
-              </Field>
-              <Field label={t("obligations.card.opening")}>
-                {(id) => (
-                  <input
-                    id={id}
-                    type="number"
-                    step="0.01"
-                    value={cardOpening}
-                    onChange={(event) => setCardOpening(event.target.value)}
-                    className={`${controlClass} tabular-nums`}
-                  />
-                )}
-              </Field>
-            </>
-          )}
-        </div>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
-      <ErrorAlert message={error} />
-      <div className="flex justify-end gap-2 border-t border-line pt-4">
-        <button type="button" onClick={onClose} disabled={pending} className={secondaryButtonClass}>
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("obligations.cancel")}
-        </button>
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
+        </DialogClose>
+        <Button type="submit" disabled={pending || missingCard}>
+          {pending && <Spinner data-icon="inline-start" />}
           {pending
             ? t("obligations.saving")
             : editing
               ? t("obligations.save")
               : t("obligations.create")}
-        </button>
-      </div>
+        </Button>
+      </DialogFooter>
     </form>
   );
 }

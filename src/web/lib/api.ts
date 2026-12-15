@@ -501,22 +501,11 @@ export const api = {
     dueDay: number;
     cadence: "semi_monthly" | "monthly" | "annual";
     dueMonth?: number | null;
-    accountId: string;
+    accountId?: string;
     counterpartyAccountId?: string | null;
     obligationTypeId?: string;
     maxGraceDays?: number;
-    linkedAccountId?: string | null;
-    cardAccount?: {
-      name: string;
-      type: "CreditCard" | "Checking";
-      openingBalanceCents: number;
-      provider?: string | null;
-      bank?: string | null;
-      last4?: string | null;
-      dueDay?: number | null;
-      closingDay?: number | null;
-      monthlyInterestBps?: number | null;
-    };
+    cardId?: string | null;
   }) =>
     requestJson<TemplateView>("/api/templates", {
       method: "POST",

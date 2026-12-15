@@ -1,11 +1,18 @@
-import { Card } from "@/components/legacy-card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { useI18n } from "@/i18n";
+import { type DashboardView, type ObligationView, api } from "@/lib/api";
 import { useState } from "react";
-import { useI18n } from "../i18n";
-import { type DashboardView, type ObligationView, api } from "../lib/api";
 import { type AttachedReceipt, ObligationTable } from "./obligations/ObligationTable";
 import { PayDialog } from "./obligations/PayDialog";
 import { TemplatesSection } from "./obligations/TemplatesSection";
-import { ErrorAlert } from "./obligations/form";
 
 export function CycleObligations({
   dashboard,
@@ -56,53 +63,54 @@ export function CycleObligations({
     onDetach: detachReceipt,
     onPay: setPaying,
   };
+  const priorCount = dashboard.pendingPreviousObligations.length;
 
   return (
-    <div className="space-y-6">
-      <ErrorAlert message={error} />
+    <div className="flex flex-col gap-6">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
-      <Card>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-base font-semibold">{t("obligations.priorTitle")}</h2>
-          {dashboard.pendingPreviousObligations.length > 0 && (
-            <span className="text-sm tabular-nums text-warning">
+      {priorCount > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>{t("obligations.priorTitle")}</h2>
+            </CardTitle>
+            <CardDescription>{t("obligations.priorNote")}</CardDescription>
+            <CardAction className="font-medium text-sm tabular-nums">
               {t("obligations.priorTotal", {
                 amount: money(dashboard.summary.priorCycleUnpaidCents),
               })}
-            </span>
-          )}
-        </div>
-        {dashboard.pendingPreviousObligations.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">{t("obligations.priorEmpty")}</p>
-        ) : (
-          <>
-            <p className="mt-1 text-sm text-muted-foreground">{t("obligations.priorNote")}</p>
-            <div className="mt-3">
-              <ObligationTable items={dashboard.pendingPreviousObligations} {...tableProps} />
-            </div>
-          </>
-        )}
-      </Card>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <ObligationTable items={dashboard.pendingPreviousObligations} {...tableProps} />
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <div className="flex flex-wrap items-baseline gap-x-3">
-            <h2 className="text-base font-semibold">{t("obligations.cycleTitle")}</h2>
-            <span className="text-sm text-muted-foreground">
-              {range(dashboard.window.startDate, dashboard.window.endDate)}
-            </span>
-          </div>
-          <span className="text-sm tabular-nums text-muted-foreground">
+        <CardHeader>
+          <CardTitle>
+            <h2>{t("obligations.cycleTitle")}</h2>
+          </CardTitle>
+          <CardDescription className="tabular-nums">
+            {range(dashboard.window.startDate, dashboard.window.endDate)}
+          </CardDescription>
+          <CardAction className="text-muted-foreground text-sm tabular-nums">
             {t("obligations.committed", { amount: money(dashboard.summary.totalCommittedCents) })}
-          </span>
-        </div>
-        {dashboard.obligations.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">{t("obligations.empty")}</p>
-        ) : (
-          <div className="mt-3">
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          {dashboard.obligations.length === 0 ? (
+            <p className="text-muted-foreground text-sm">{t("obligations.empty")}</p>
+          ) : (
             <ObligationTable items={dashboard.obligations} {...tableProps} />
-          </div>
-        )}
+          )}
+        </CardContent>
       </Card>
 
       <TemplatesSection accounts={dashboard.accounts} onMutated={onMutated} />

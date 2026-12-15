@@ -17,6 +17,7 @@ import {
   columnVisibilityFeature,
   createPaginatedRowModel,
   createSortedRowModel,
+  metaHelper,
   rowPaginationFeature,
   rowSortingFeature,
   sortFn_alphanumeric,
@@ -30,6 +31,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 export const dataTableFeatures = tableFeatures({
+  columnMeta: metaHelper<{ className?: string }>(),
   columnVisibilityFeature,
   rowPaginationFeature,
   rowSortingFeature,
@@ -120,7 +122,11 @@ export function DataTable<TData extends RowData>({
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id} aria-sort={ariaSort(header.column.getIsSorted())}>
+                  <TableHead
+                    key={header.id}
+                    className={header.column.columnDef.meta?.className}
+                    aria-sort={ariaSort(header.column.getIsSorted())}
+                  >
                     {header.isPlaceholder ? null : <table.FlexRender header={header} />}
                   </TableHead>
                 ))}
@@ -132,7 +138,7 @@ export function DataTable<TData extends RowData>({
               rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
                       <table.FlexRender cell={cell} />
                     </TableCell>
                   ))}
