@@ -15,11 +15,15 @@ EGM artifact directory: docs/egm
 - **AI Boundary:** External AI clients read bounded summaries (`<= 4,000` tokens, PII redacted by default for cloud profiles) and submit Zod-validated proposals to `mutation_proposals` (`src/services/proposal-service.ts` / `src/mcp/server.ts`). Never mutate balances directly without human approval.
 - **Frontend (`src/web/`):** React + Vite + Tailwind CSS v4 + Aceternity UI CLI (`components.json`, `@/*` -> `./src/web/*`). Respect `prefers-reduced-motion` and keep financial tables dense with `tabular-nums`.
 
-## UI Components (Aceternity via shadcn MCP)
-- The `shadcn` MCP server (`.mcp.json`) browses the `@aceternity` registry declared in `components.json`. Docs: https://ui.aceternity.com/docs/cli
-- Before building or changing any UI piece, search the registry first: shadcn MCP tools (`search_items_in_registries`, `view_items_in_registries`, `get_item_examples_from_registries`) or `bunx shadcn@4.24.1 search @aceternity -q "<term>"` / `bunx shadcn@4.24.1 view @aceternity/<name>`.
-- Install with `bunx shadcn@4.24.1 add @aceternity/<name>`; components land in `src/web/components/ui/`.
-- Adopt a registry component only when it meets the UI rules (semantic color tokens, light and dark, `prefers-reduced-motion`, no decorative-only motion, labelled controls). Otherwise build it natively and state why in the commit.
+## UI Components (shadcn, Base UI)
+- UI is built with shadcn/ui on Base UI (`components.json`: style `base-nova`, preset `b1e5wCMQ6M`, icons `lucide`). Aceternity UI is no longer used.
+- The `shadcn` MCP server (`.mcp.json`) browses the `@shadcn` registry and the registries declared in `components.json` (`@kibo-ui`). Docs: https://ui.shadcn.com/docs/mcp
+- Before building or changing any UI piece, search the registry first: shadcn MCP tools, or `bunx --bun shadcn@latest search @shadcn -q "<term>"`, `bunx --bun shadcn@latest docs <component>` and `bunx --bun shadcn@latest view @shadcn/<name>`.
+- Install with `bunx --bun shadcn@latest add <name>`; components land in `src/web/components/ui/`. Base UI triggers use `render`, not `asChild`.
+- Tabular data uses the Data Table pattern (TanStack Table on top of `table`), never a bare `Table`: https://ui.shadcn.com/docs/components/base/data-table
+- Navigation uses the shadcn Sidebar: https://ui.shadcn.com/docs/components/base/sidebar
+- Create and edit flows open in a `Dialog`; destructive confirmations use `AlertDialog`.
+- Use semantic tokens (`bg-background`, `text-muted-foreground`, `bg-primary`); dark mode is the `.dark` class, kept in sync with the OS by the inline script in `index.html`.
 
 ## Git & Directory Rules
 - Always keep `odd/`, `docs/design/`, `docs/designs/`, and `docs/egm/` gitignored.

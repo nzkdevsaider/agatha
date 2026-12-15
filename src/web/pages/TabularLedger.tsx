@@ -18,9 +18,9 @@ const RECORDABLE_TYPES = ["RealExpense", "Income", "Transfer"] as const;
 type RecordableType = (typeof RECORDABLE_TYPES)[number];
 
 const controlClass = "w-full min-w-0 rounded-lg border border-line bg-elevated px-3 py-2 text-sm";
-const labelClass = "flex min-w-0 flex-col gap-1 text-sm text-muted";
+const labelClass = "flex min-w-0 flex-col gap-1 text-sm text-muted-foreground";
 const primaryButtonClass =
-  "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-50";
+  "rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50";
 const secondaryButtonClass =
   "rounded-lg border border-line px-3 py-2 text-sm hover:bg-elevated disabled:opacity-50";
 const headCellClass = "px-3 py-2 font-medium";
@@ -322,7 +322,7 @@ export function TabularLedger({
           <h2 className="text-base font-semibold">{t("ledger.reconcileTitle")}</h2>
           {activeCard ? (
             <>
-              <p className="mt-1 text-sm text-muted tabular-nums">
+              <p className="mt-1 text-sm text-muted-foreground tabular-nums">
                 {t("ledger.projectedDebt", { amount: money(activeCard.debtCents) })}
               </p>
               <form onSubmit={handleReconcileSubmit} className="mt-4 space-y-3">
@@ -361,7 +361,7 @@ export function TabularLedger({
               </form>
             </>
           ) : (
-            <p className="mt-2 text-sm text-muted">{t("ledger.noCreditCard")}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{t("ledger.noCreditCard")}</p>
           )}
         </Card>
       </div>
@@ -450,19 +450,19 @@ export function TabularLedger({
           </label>
         </div>
 
-        <output className="mt-3 block text-sm text-muted tabular-nums">
+        <output className="mt-3 block text-sm text-muted-foreground tabular-nums">
           {loadingRows && rows.length === 0 ? t("ledger.loading") : tc("ledger.matches", total)}
         </output>
         <ErrorAlert message={rowsError} />
 
         {rows.length === 0 && !loadingRows && !rowsError ? (
-          <p className="py-6 text-center text-sm text-muted">{t("ledger.empty")}</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">{t("ledger.empty")}</p>
         ) : (
           rows.length > 0 && (
             <section aria-labelledby={tableHeadingId} className="mt-3 relative overflow-x-auto">
               <table className="w-full text-left text-sm max-sm:block">
                 <thead className="max-sm:hidden">
-                  <tr className="border-b border-line text-muted">
+                  <tr className="border-b border-line text-muted-foreground">
                     <th scope="col" className={headCellClass}>
                       {t("ledger.col.date")}
                     </th>
@@ -490,12 +490,12 @@ export function TabularLedger({
                       className="border-b border-line/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:py-2.5"
                     >
                       <td
-                        className={`${cellClass} whitespace-nowrap tabular-nums max-sm:order-4 max-sm:p-0 max-sm:text-right max-sm:text-xs max-sm:text-muted`}
+                        className={`${cellClass} whitespace-nowrap tabular-nums max-sm:order-4 max-sm:p-0 max-sm:text-right max-sm:text-xs max-sm:text-muted-foreground`}
                       >
                         {date(tx.occurredOn)}
                       </td>
                       <td
-                        className={`${cellClass} max-w-48 truncate max-sm:order-3 max-sm:max-w-none max-sm:p-0 max-sm:text-xs max-sm:text-muted`}
+                        className={`${cellClass} max-w-48 truncate max-sm:order-3 max-sm:max-w-none max-sm:p-0 max-sm:text-xs max-sm:text-muted-foreground`}
                         title={accountName(tx.accountId)}
                       >
                         {accountName(tx.accountId)}
@@ -578,13 +578,13 @@ export function TabularLedger({
         <ErrorAlert message={auditError} />
 
         {auditEvents.length === 0 && !auditError ? (
-          <p className="py-6 text-center text-sm text-muted">{t("audit.empty")}</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">{t("audit.empty")}</p>
         ) : (
           auditEvents.length > 0 && (
             <section aria-labelledby={auditHeadingId} className="mt-3 relative overflow-x-auto">
               <table className="w-full text-left text-sm max-sm:block">
                 <thead className="max-sm:hidden">
-                  <tr className="border-b border-line text-muted">
+                  <tr className="border-b border-line text-muted-foreground">
                     <th scope="col" className={headCellClass}>
                       {t("audit.col.time")}
                     </th>
@@ -611,7 +611,7 @@ export function TabularLedger({
                         className="border-b border-line/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-0.5 max-sm:py-2.5"
                       >
                         <td
-                          className={`${cellClass} whitespace-nowrap text-muted tabular-nums max-sm:order-3 max-sm:p-0 max-sm:text-xs`}
+                          className={`${cellClass} whitespace-nowrap text-muted-foreground tabular-nums max-sm:order-3 max-sm:p-0 max-sm:text-xs`}
                         >
                           {timestamp(ev.createdAt)}
                         </td>
@@ -639,7 +639,7 @@ export function TabularLedger({
                           </span>
                         </td>
                         <td
-                          className={`${cellClass} max-w-xs truncate text-muted max-sm:order-5 max-sm:col-span-2 max-sm:max-w-none max-sm:p-0 max-sm:text-xs`}
+                          className={`${cellClass} max-w-xs truncate text-muted-foreground max-sm:order-5 max-sm:col-span-2 max-sm:max-w-none max-sm:p-0 max-sm:text-xs`}
                           title={details}
                         >
                           {details}

@@ -2,16 +2,16 @@ import { type ReactNode, useId } from "react";
 import type { TranslationKey } from "../../i18n/en";
 
 export const controlClass =
-  "w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg placeholder:text-muted disabled:opacity-50";
+  "w-full min-w-0 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg placeholder:text-muted-foreground disabled:opacity-50";
 
 export const primaryButtonClass =
-  "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-50";
+  "rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50";
 
 export const secondaryButtonClass =
   "rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm hover:bg-elevated disabled:opacity-50";
 
 export const dangerButtonClass =
-  "rounded-lg bg-danger px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-50";
+  "rounded-lg bg-danger px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50";
 
 const SYSTEM_TYPE_KEYS: Record<string, TranslationKey> = {
   services: "obligations.typeSystem.services",
@@ -46,7 +46,7 @@ export function Field({
   const id = useId();
   return (
     <div className="flex min-w-0 flex-col gap-1.5 text-sm">
-      <label htmlFor={id} className="text-muted">
+      <label htmlFor={id} className="text-muted-foreground">
         {label}
       </label>
       {children(id)}

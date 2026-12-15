@@ -53,7 +53,7 @@ function LanguageSwitch() {
           onClick={() => setLocale(code)}
           className={cn(
             "flex-1 rounded-md px-2 py-1 font-medium uppercase",
-            locale === code ? "bg-elevated text-fg" : "text-muted hover:text-fg",
+            locale === code ? "bg-elevated text-fg" : "text-muted-foreground hover:text-fg",
           )}
         >
           {code}
@@ -72,10 +72,6 @@ export function App() {
   const mainRef = useRef<HTMLElement>(null);
   const currentRoute = ROUTES.find((routeDef) => routeDef.id === route) ?? ROUTES[0];
   const routeTitle = t(currentRoute.label);
-
-  useEffect(() => {
-    document.title = `${routeTitle} · ${t("app.documentTitle")}`;
-  }, [routeTitle, t]);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -102,7 +98,7 @@ export function App() {
           variant === "side"
             ? "flex items-center gap-3 rounded-lg px-3 py-2 text-sm"
             : "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs",
-          current ? "bg-elevated font-medium text-fg" : "text-muted hover:text-fg",
+          current ? "bg-elevated font-medium text-fg" : "text-muted-foreground hover:text-fg",
         )}
       >
         <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -134,7 +130,7 @@ export function App() {
 
       <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-canvas/85 px-4 py-3 backdrop-blur md:px-6">
-          <p className="min-w-0 truncate text-sm text-muted">
+          <p className="min-w-0 truncate text-sm text-muted-foreground">
             {dashboard ? (
               <>
                 <span className="font-medium text-fg">
@@ -153,7 +149,7 @@ export function App() {
               type="button"
               onClick={() => setAssistantOpen(true)}
               aria-haspopup="dialog"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-elevated hover:text-fg"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-elevated hover:text-fg"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t("ai.fabLabel")}</span>

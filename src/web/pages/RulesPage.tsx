@@ -6,9 +6,9 @@ import { useI18n } from "../i18n";
 import { type CarryoverRuleView, api } from "../lib/api";
 
 const controlClass = "w-full min-w-0 rounded-lg border border-line bg-elevated px-3 py-2 text-sm";
-const labelClass = "flex min-w-0 flex-col gap-1 text-sm text-muted";
+const labelClass = "flex min-w-0 flex-col gap-1 text-sm text-muted-foreground";
 const primaryButtonClass =
-  "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-50";
+  "rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50";
 const secondaryButtonClass =
   "rounded-lg border border-line px-3 py-2 text-sm hover:bg-elevated disabled:opacity-50";
 const headCellClass = "px-3 py-2 font-medium";
@@ -213,12 +213,12 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
       </form>
 
       {rules.length === 0 ? (
-        <p className="mt-6 py-4 text-center text-sm text-muted">{t("rules.empty")}</p>
+        <p className="mt-6 py-4 text-center text-sm text-muted-foreground">{t("rules.empty")}</p>
       ) : (
         <section aria-labelledby={tableHeadingId} className="mt-6 relative overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-line text-muted">
+              <tr className="border-b border-line text-muted-foreground">
                 <th scope="col" className={headCellClass}>
                   {t("rules.col.name")}
                 </th>
@@ -261,7 +261,9 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
                   <td className={cellClass}>
                     <span
                       className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                        rule.isActive ? "bg-positive/10 text-positive" : "bg-elevated text-muted"
+                        rule.isActive
+                          ? "bg-positive/10 text-positive"
+                          : "bg-elevated text-muted-foreground"
                       }`}
                     >
                       {rule.isActive ? t("rules.activeBadge") : t("rules.inactiveBadge")}
@@ -320,7 +322,7 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
             <button
               type="button"
               onClick={() => void confirmDelete()}
-              className="rounded-lg bg-danger px-4 py-2 text-sm font-medium text-accent-fg"
+              className="rounded-lg bg-danger px-4 py-2 text-sm font-medium text-primary-foreground"
             >
               {t("rules.deleteBtn")}
             </button>

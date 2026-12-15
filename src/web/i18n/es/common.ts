@@ -2,6 +2,7 @@ import type { common as source } from "../en/common";
 
 export const common: Record<keyof typeof source, string> = {
   "app.documentTitle": "Agatha",
+  "app.description": "Gestión financiera personal sencilla",
   "header.title": "Agatha",
   "header.loading": "Cargando…",
   "nav.ariaLabel": "Secciones principales",

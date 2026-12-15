@@ -27,6 +27,13 @@ describe("i18n dictionaries and helpers (EN / ES)", () => {
     }
   });
 
+  test("page metadata is Agatha with a localized description", () => {
+    expect(translate("es", "app.documentTitle")).toBe("Agatha");
+    expect(translate("en", "app.documentTitle")).toBe("Agatha");
+    expect(translate("es", "app.description")).toBe("Gestión financiera personal sencilla");
+    expect(translate("en", "app.description")).toBe("Simple personal finance management");
+  });
+
   test("interpolates variables cleanly in both locales", () => {
     expect(translatePlural("en", "mission.dailyRunway", 15, { amount: "$6.91" })).toBe(
       "$6.91 / day across 15 remaining days",

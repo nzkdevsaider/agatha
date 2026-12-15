@@ -53,7 +53,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[3fr_2fr]">
         <Card className="py-8">
-          <h2 className="text-sm text-muted">{t("mission.freeCash")}</h2>
+          <h2 className="text-sm text-muted-foreground">{t("mission.freeCash")}</h2>
           <p
             className={`mt-2 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl ${
               summary.freeCashCents < 0 ? "text-danger" : "text-fg"
@@ -61,7 +61,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
           >
             {money(summary.freeCashCents)}
           </p>
-          <p className="mt-3 text-sm text-muted tabular-nums">
+          <p className="mt-3 text-sm text-muted-foreground tabular-nums">
             {tc("mission.dailyRunway", summary.remainingDays, {
               amount: money(summary.dailyAllowanceCents),
             })}
@@ -101,12 +101,12 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
         <Card>
           <h2 className="text-sm font-medium">{t("mission.leaksTitle")}</h2>
           {leaks.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">{t("mission.noLeaks")}</p>
+            <p className="mt-3 text-sm text-muted-foreground">{t("mission.noLeaks")}</p>
           ) : (
             <div className="mt-3 space-y-5">
               {groupLeaksByKind(leaks).map(([kind, items]) => (
                 <section key={kind}>
-                  <h3 className="text-sm text-muted">
+                  <h3 className="text-sm text-muted-foreground">
                     {LEAK_TITLE_KEYS[kind] ? t(LEAK_TITLE_KEYS[kind]) : kind}
                   </h3>
                   <ul className="mt-1 divide-y divide-line text-sm">
@@ -127,7 +127,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
                             {kind === "MISSING_RECEIPT" && (
                               <a
                                 href="#/obligations"
-                                className="text-accent underline-offset-2 hover:underline"
+                                className="text-primary underline-offset-2 hover:underline"
                               >
                                 {t("mission.attachReceipt")}
                               </a>
@@ -151,12 +151,12 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
             {t("mission.forecastTitle")}
           </h2>
           {forecast.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">{t("mission.noForecast")}</p>
+            <p className="mt-3 text-sm text-muted-foreground">{t("mission.noForecast")}</p>
           ) : (
             <section aria-labelledby="forecast-title" className="mt-3 relative overflow-x-auto">
               <table className="w-full text-sm tabular-nums">
                 <thead>
-                  <tr className="border-b border-line text-xs text-muted">
+                  <tr className="border-b border-line text-xs text-muted-foreground">
                     <th scope="col" className="py-2 pr-3 text-left font-normal">
                       {t("mission.col.cycle")}
                     </th>
@@ -185,7 +185,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
                         <td className="px-3 py-2 text-right max-sm:hidden">
                           {money(row.expectedIncomeCents)}
                         </td>
-                        <td className="px-3 py-2 text-right text-muted max-sm:hidden">
+                        <td className="px-3 py-2 text-right text-muted-foreground max-sm:hidden">
                           {money(row.expectedCommittedCents)}
                         </td>
                         <td
@@ -213,7 +213,7 @@ function BalanceRow({ label, value, note }: { label: string; value: string; note
     <div className="flex items-baseline justify-between gap-3 py-2">
       <dt className="min-w-0">
         <span className="break-words">{label}</span>
-        {note && <span className="block text-xs text-muted">{note}</span>}
+        {note && <span className="block text-xs text-muted-foreground">{note}</span>}
       </dt>
       <dd className="shrink-0 tabular-nums">{value}</dd>
     </div>

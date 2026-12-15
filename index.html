@@ -1,17 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1014" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1214" />
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230ea5e9'/%3E%3Ctext x='16' y='22' font-family='system-ui,sans-serif' font-size='18' font-weight='700' text-anchor='middle' fill='%23020617'%3EA%3C/text%3E%3C/svg%3E"
     />
     <title>Agatha</title>
+    <meta name="description" content="Gestión financiera personal sencilla" />
+    <script>
+      (() => {
+        const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+        const applyScheme = () => document.documentElement.classList.toggle("dark", darkQuery.matches);
+        applyScheme();
+        darkQuery.addEventListener("change", applyScheme);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

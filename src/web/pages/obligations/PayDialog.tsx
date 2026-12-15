@@ -148,7 +148,7 @@ function PayForm({
         )}
       </Field>
       <div className="flex min-w-0 flex-col gap-1.5 text-sm">
-        <span className="text-muted">{t("obligations.payReceipt")}</span>
+        <span className="text-muted-foreground">{t("obligations.payReceipt")}</span>
         <span className="truncate" title={receipt?.name}>
           {receipt ? receipt.name : t("obligations.noReceiptAttached")}
         </span>

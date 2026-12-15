@@ -35,7 +35,7 @@ type Busy = { id: string; kind: "approve" | "reject" } | null;
 const secondaryButtonClass =
   "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm hover:bg-elevated disabled:opacity-50";
 const primaryButtonClass =
-  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-fg disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50";
 
 const autofocusOnMount = (element: HTMLElement | null) => element?.setAttribute("autofocus", "");
 
@@ -84,7 +84,7 @@ function FieldList({ rows }: { rows: FieldRow[] }) {
   return (
     <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
       {rows.flatMap((row) => [
-        <dt key={`${row.label}-label`} className="text-muted">
+        <dt key={`${row.label}-label`} className="text-muted-foreground">
           {row.label}
         </dt>,
         <dd
@@ -298,7 +298,7 @@ export function NotificationBell({
         aria-label={tc("bell.trigger", totalPending)}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-elevated hover:text-fg"
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-elevated hover:text-fg"
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {totalPending > 0 && (
@@ -320,7 +320,7 @@ export function NotificationBell({
           <button
             type="button"
             onClick={() => setShowHistory((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-elevated hover:text-fg"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-elevated hover:text-fg"
           >
             <History className="h-4 w-4 shrink-0" aria-hidden="true" />
             {showHistory ? t("bell.pendingToggle") : t("bell.historyToggle")}
@@ -335,10 +335,12 @@ export function NotificationBell({
           )}
 
           {loading && virtualItems.length + proposals.length + historyItems.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted">{t("bell.loading")}</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">{t("bell.loading")}</p>
           ) : showHistory ? (
             historyItems.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted">{t("bell.historyEmpty")}</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {t("bell.historyEmpty")}
+              </p>
             ) : (
               <ul className="space-y-2">
                 {historyItems.map((p) => (
@@ -349,7 +351,7 @@ export function NotificationBell({
                         className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
                           p.status === "approved"
                             ? "bg-positive/10 text-positive"
-                            : "bg-surface text-muted"
+                            : "bg-surface text-muted-foreground"
                         }`}
                       >
                         {p.status === "approved"
@@ -357,13 +359,15 @@ export function NotificationBell({
                           : t("proposalStatus.rejected")}
                       </span>
                     </div>
-                    <p className="mt-1 text-muted tabular-nums">{timestamp(p.createdAt)}</p>
+                    <p className="mt-1 text-muted-foreground tabular-nums">
+                      {timestamp(p.createdAt)}
+                    </p>
                   </li>
                 ))}
               </ul>
             )
           ) : virtualItems.length === 0 && proposals.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted">{t("bell.empty")}</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">{t("bell.empty")}</p>
           ) : (
             <ul className="space-y-3">
               {virtualItems.map((item) => (
@@ -372,7 +376,7 @@ export function NotificationBell({
                   <FieldList
                     rows={describeMovement(movementOfVirtual(item), t("bell.sourceSystem"))}
                   />
-                  <ul className="mt-3 space-y-0.5 text-muted tabular-nums">
+                  <ul className="mt-3 space-y-0.5 text-muted-foreground tabular-nums">
                     <li>
                       {t("bell.balanceChange", {
                         name: accountName(item.preview.accountId),
@@ -436,7 +440,7 @@ export function NotificationBell({
                       )}
                     />
                     {deltas.length > 0 && (
-                      <ul className="mt-3 space-y-0.5 text-muted tabular-nums">
+                      <ul className="mt-3 space-y-0.5 text-muted-foreground tabular-nums">
                         {deltas.map((accId) => (
                           <li key={accId}>
                             {t("bell.balanceChange", {
@@ -503,7 +507,7 @@ export function NotificationBell({
               onClick={() => void confirmPendingAction()}
               className={
                 confirmCopy.destructive
-                  ? "rounded-lg bg-danger px-3 py-2 text-sm font-medium text-accent-fg"
+                  ? "rounded-lg bg-danger px-3 py-2 text-sm font-medium text-primary-foreground"
                   : primaryButtonClass
               }
             >

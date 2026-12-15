@@ -160,7 +160,9 @@ export function AiChatDrawer({
 
   const tabClass = (active: boolean) =>
     `rounded-lg px-2.5 py-1 text-xs font-medium ${
-      active ? "bg-accent text-accent-fg" : "text-muted hover:bg-elevated hover:text-fg"
+      active
+        ? "bg-primary text-primary-foreground"
+        : "text-muted-foreground hover:bg-elevated hover:text-fg"
     }`;
 
   return (
@@ -196,7 +198,7 @@ export function AiChatDrawer({
           <div role="log" aria-live="polite" className="flex-1 space-y-3 p-4 text-sm">
             {messages.length === 0 && (
               <div className="space-y-3">
-                <p className="text-muted">{t("ai.emptyPrompt")}</p>
+                <p className="text-muted-foreground">{t("ai.emptyPrompt")}</p>
                 <div className="flex flex-col gap-2">
                   {(["ai.starter1", "ai.starter2", "ai.starter3"] as const).map((key) => (
                     <button
@@ -217,12 +219,12 @@ export function AiChatDrawer({
               <div
                 key={m.id}
                 className={`rounded-xl px-3 py-2.5 leading-relaxed ${
-                  m.role === "user" ? "ml-8 bg-accent/10" : "mr-4 bg-elevated"
+                  m.role === "user" ? "ml-8 bg-primary/10" : "mr-4 bg-elevated"
                 }`}
               >
                 <p className="whitespace-pre-wrap break-words">{m.content}</p>
                 {m.toolsUsed && m.toolsUsed.length > 0 && (
-                  <p className="mt-2 break-words text-xs text-muted">
+                  <p className="mt-2 break-words text-xs text-muted-foreground">
                     {t("ai.toolsUsed", { tools: m.toolsUsed.join(", ") })}
                   </p>
                 )}
@@ -234,7 +236,9 @@ export function AiChatDrawer({
               </div>
             ))}
 
-            {sending && <output className="block text-xs text-muted">{t("ai.sending")}</output>}
+            {sending && (
+              <output className="block text-xs text-muted-foreground">{t("ai.sending")}</output>
+            )}
 
             {chatError && (
               <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
@@ -265,7 +269,7 @@ export function AiChatDrawer({
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="shrink-0 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-fg disabled:opacity-50"
+              className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
             >
               {sending ? t("ai.sending") : t("ai.sendBtn")}
             </button>
@@ -274,7 +278,7 @@ export function AiChatDrawer({
       ) : (
         <form onSubmit={handleSaveConfig} className="space-y-4 p-4 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted">{t("ai.presetsLabel")}</span>
+            <span className="text-xs text-muted-foreground">{t("ai.presetsLabel")}</span>
             <button
               type="button"
               onClick={() => applyPreset(OLLAMA_PRESET)}
@@ -292,7 +296,7 @@ export function AiChatDrawer({
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="ai-base-url" className="text-xs text-muted">
+            <label htmlFor="ai-base-url" className="text-xs text-muted-foreground">
               {t("ai.baseUrlLabel")}
             </label>
             <input
@@ -306,7 +310,7 @@ export function AiChatDrawer({
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="ai-model" className="text-xs text-muted">
+            <label htmlFor="ai-model" className="text-xs text-muted-foreground">
               {t("ai.modelLabel")}
             </label>
             <input
@@ -320,7 +324,7 @@ export function AiChatDrawer({
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="ai-api-key" className="text-xs text-muted">
+            <label htmlFor="ai-api-key" className="text-xs text-muted-foreground">
               {t("ai.apiKeyLabel")}
             </label>
             <input
@@ -332,7 +336,7 @@ export function AiChatDrawer({
               className={fieldClass}
             />
             {config && (
-              <p className="text-xs text-muted">
+              <p className="text-xs text-muted-foreground">
                 {config.hasApiKey ? t("ai.apiKeySaved") : t("ai.apiKeyNone")}
               </p>
             )}
@@ -351,7 +355,7 @@ export function AiChatDrawer({
             <button
               type="submit"
               disabled={saving || testing}
-              className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-fg disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
             >
               {saving ? t("ai.saving") : t("ai.saveConfigBtn")}
             </button>

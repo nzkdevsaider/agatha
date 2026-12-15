@@ -11,7 +11,7 @@ export interface AttachedReceipt {
 const PAID_STATUSES: ObligationView["status"][] = ["PaidUnverified", "PaidWithProof", "Reconciled"];
 
 const STATUS_TONE: Record<ObligationView["status"], string> = {
-  Upcoming: "text-muted",
+  Upcoming: "text-muted-foreground",
   Due: "text-warning",
   GracePeriod: "text-warning",
   Overdue: "text-danger",
@@ -56,7 +56,7 @@ export function ObligationTable({
   return (
     <div className="relative overflow-x-auto">
       <table className="w-full text-left text-sm max-sm:block">
-        <thead className="text-muted max-sm:hidden">
+        <thead className="text-muted-foreground max-sm:hidden">
           <tr className="border-b border-line">
             <th scope="col" className="px-3 py-2 font-medium">
               {t("obligations.col.obligation")}
@@ -90,14 +90,14 @@ export function ObligationTable({
               >
                 <td className="max-w-64 px-3 py-2.5 max-sm:max-w-none max-sm:p-0">
                   <div className="break-words font-medium">{ob.name}</div>
-                  <div className="flex flex-wrap gap-x-2 text-xs text-muted">
+                  <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                     <span>{localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName)}</span>
                     {ob.maxGraceDays > 0 && (
                       <span>{tc("obligations.graceDays", ob.maxGraceDays)}</span>
                     )}
                   </div>
                 </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-muted max-sm:order-4 max-sm:p-0 max-sm:text-right">
+                <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground max-sm:order-4 max-sm:p-0 max-sm:text-right">
                   {date(ob.dueDate)}
                 </td>
                 <td className="px-3 py-2.5 text-right max-sm:order-2 max-sm:p-0 max-sm:font-medium">
@@ -107,7 +107,7 @@ export function ObligationTable({
                   {isPaid ? (
                     money(ob.actualCents ?? ob.expectedCents)
                   ) : (
-                    <span className="text-muted">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </td>
                 <td className={`px-3 py-2.5 max-sm:order-3 max-sm:p-0 ${STATUS_TONE[ob.status]}`}>
@@ -121,12 +121,12 @@ export function ObligationTable({
                           href={`/api/receipts/${ob.receiptId}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-accent underline underline-offset-2"
+                          className="text-primary underline underline-offset-2"
                         >
                           {t("obligations.viewReceipt")}
                         </a>
                       ) : (
-                        <span className="text-muted">{t("obligations.noReceipt")}</span>
+                        <span className="text-muted-foreground">{t("obligations.noReceipt")}</span>
                       )
                     ) : (
                       <>
@@ -139,13 +139,13 @@ export function ObligationTable({
                               type="button"
                               onClick={() => onDetach(ob)}
                               aria-label={t("obligations.removeReceipt", { name: attached.name })}
-                              className="shrink-0 rounded-lg p-1 text-muted hover:bg-elevated hover:text-fg"
+                              className="shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-elevated hover:text-fg"
                             >
                               <X className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </span>
                         ) : (
-                          <label className="cursor-pointer rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm hover:bg-elevated has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+                          <label className="cursor-pointer rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm hover:bg-elevated has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
                             {isUploading
                               ? t("obligations.uploading")
                               : t("obligations.attachReceipt")}

@@ -109,7 +109,7 @@ export function OfxImportModal({
 
   const statusClass: Record<OfxPreviewItemView["duplicateStatus"], string> = {
     new: "bg-positive/10 text-positive",
-    exact_fitid: "bg-elevated text-muted",
+    exact_fitid: "bg-elevated text-muted-foreground",
     potential_duplicate: "bg-warning/10 text-warning",
   };
 
@@ -126,7 +126,7 @@ export function OfxImportModal({
       <div className="space-y-4 p-5 text-sm">
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex min-w-0 max-w-full flex-col gap-1">
-            <label htmlFor="ofx-account" className="text-xs text-muted">
+            <label htmlFor="ofx-account" className="text-xs text-muted-foreground">
               {t("ofx.accountLabel")}
             </label>
             <select
@@ -148,7 +148,7 @@ export function OfxImportModal({
           </div>
 
           <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="ofx-file" className="text-xs text-muted">
+            <label htmlFor="ofx-file" className="text-xs text-muted-foreground">
               {t("ofx.fileLabel")}
             </label>
             <input
@@ -160,12 +160,14 @@ export function OfxImportModal({
                 const file = e.target.files?.[0];
                 if (file) void previewStatement(file, accountId);
               }}
-              className={`${controlClass} max-w-full file:mr-3 file:border-0 file:bg-transparent file:text-xs file:font-medium file:text-accent`}
+              className={`${controlClass} max-w-full file:mr-3 file:border-0 file:bg-transparent file:text-xs file:font-medium file:text-primary`}
             />
           </div>
         </div>
 
-        {reading && <output className="block text-xs text-muted">{t("ofx.reading")}</output>}
+        {reading && (
+          <output className="block text-xs text-muted-foreground">{t("ofx.reading")}</output>
+        )}
 
         {error && (
           <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
@@ -175,7 +177,7 @@ export function OfxImportModal({
 
         {preview && (
           <>
-            <p className="text-xs text-muted tabular-nums">
+            <p className="text-xs text-muted-foreground tabular-nums">
               {t("ofx.bankMeta", {
                 bank: preview.bankId ?? "-",
                 account: preview.bankAccountId ?? "-",
@@ -185,14 +187,14 @@ export function OfxImportModal({
             </p>
 
             {preview.items.length === 0 ? (
-              <p className="rounded-lg bg-elevated px-3 py-6 text-center text-xs text-muted">
+              <p className="rounded-lg bg-elevated px-3 py-6 text-center text-xs text-muted-foreground">
                 {t("ofx.empty")}
               </p>
             ) : (
               <div className="relative overflow-x-auto">
                 <table className="w-full text-left text-xs tabular-nums max-sm:block sm:min-w-[44rem]">
                   <thead className="max-sm:hidden">
-                    <tr className="border-b border-line text-muted">
+                    <tr className="border-b border-line text-muted-foreground">
                       <th scope="col" className="px-2 py-2 font-medium">
                         {t("ofx.col.date")}
                       </th>
@@ -219,7 +221,7 @@ export function OfxImportModal({
                         key={item.fitId}
                         className="border-b border-line align-top max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:py-3"
                       >
-                        <td className="whitespace-nowrap px-2 py-2 text-muted max-sm:order-3 max-sm:p-0">
+                        <td className="whitespace-nowrap px-2 py-2 text-muted-foreground max-sm:order-3 max-sm:p-0">
                           {date(item.postedOn)}
                         </td>
                         <td className="min-w-0 px-2 py-2 max-sm:order-1 max-sm:p-0">
@@ -354,7 +356,7 @@ export function OfxImportModal({
             type="button"
             disabled={busy || importCount === 0}
             onClick={() => void handleCommit()}
-            className="rounded-lg bg-accent px-4 py-1.5 text-xs font-semibold text-accent-fg disabled:opacity-50"
+            className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
           >
             {committing ? t("ofx.committing") : tc("ofx.commitBtn", importCount)}
           </button>

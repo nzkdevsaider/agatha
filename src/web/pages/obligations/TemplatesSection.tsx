@@ -99,11 +99,11 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
       </div>
 
       {templates.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">{t("obligations.templatesEmpty")}</p>
+        <p className="mt-4 text-sm text-muted-foreground">{t("obligations.templatesEmpty")}</p>
       ) : (
         <div className="mt-4 relative overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="text-muted">
+            <thead className="text-muted-foreground">
               <tr className="border-b border-line">
                 <th scope="col" className="px-3 py-2 font-medium">
                   {t("obligations.col.obligation")}
@@ -134,7 +134,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
                 return (
                   <tr
                     key={template.id}
-                    className={`border-b border-line last:border-b-0 ${template.isActive ? "" : "text-muted"}`}
+                    className={`border-b border-line last:border-b-0 ${template.isActive ? "" : "text-muted-foreground"}`}
                   >
                     <td className="max-w-64 px-3 py-2.5">
                       <div className="break-words font-medium">{template.name}</div>

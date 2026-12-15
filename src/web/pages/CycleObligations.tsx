@@ -73,10 +73,10 @@ export function CycleObligations({
           )}
         </div>
         {dashboard.pendingPreviousObligations.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">{t("obligations.priorEmpty")}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{t("obligations.priorEmpty")}</p>
         ) : (
           <>
-            <p className="mt-1 text-sm text-muted">{t("obligations.priorNote")}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t("obligations.priorNote")}</p>
             <div className="mt-3">
               <ObligationTable items={dashboard.pendingPreviousObligations} {...tableProps} />
             </div>
@@ -88,16 +88,16 @@ export function CycleObligations({
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <div className="flex flex-wrap items-baseline gap-x-3">
             <h2 className="text-base font-semibold">{t("obligations.cycleTitle")}</h2>
-            <span className="text-sm text-muted">
+            <span className="text-sm text-muted-foreground">
               {range(dashboard.window.startDate, dashboard.window.endDate)}
             </span>
           </div>
-          <span className="text-sm tabular-nums text-muted">
+          <span className="text-sm tabular-nums text-muted-foreground">
             {t("obligations.committed", { amount: money(dashboard.summary.totalCommittedCents) })}
           </span>
         </div>
         {dashboard.obligations.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">{t("obligations.empty")}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{t("obligations.empty")}</p>
         ) : (
           <div className="mt-3">
             <ObligationTable items={dashboard.obligations} {...tableProps} />
