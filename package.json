@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun run dev:server & bun run dev:web",
+    "dev": "bun run --parallel dev:server dev:web",
     "dev:server": "bun --watch src/server/index.ts",
     "dev:web": "vite",
     "build": "vite build && bunx tsc --noEmit",
