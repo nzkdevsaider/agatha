@@ -149,7 +149,7 @@ export interface CycleSummary {
   dailyAllowanceCents: Cents;
 }
 
-function resolveDueDateInCycle(payCycleId: PayCycleId, dueDay: number): CivilDate {
+export function resolveDueDateInCycle(payCycleId: PayCycleId, dueDay: number): CivilDate {
   const { year, month, half } = parsePayCycleId(payCycleId);
   if (half === "Q30" && dueDay < 15) {
     const nextYear = month === 12 ? year + 1 : year;

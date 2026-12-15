@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
-import { eq } from "drizzle-orm";
-import { formatCivilDate } from "../core/calendar";
+import { and, eq, gte, isNull } from "drizzle-orm";
+import { type PayCycleId, formatCivilDate, getPayCycleForDate } from "../core/calendar";
+import { isObligationPaid, resolveDueDateInCycle } from "../core/cycles";
 import { DomainError, conflict, invalid, notFound } from "../core/errors";
 import type {
   CreateAccountInput,
@@ -325,6 +326,32 @@ export class CatalogService {
       .run();
   }
 
+  private syncUnpaidObligations(templateId: string, expectedCents: number, dueDay: number) {
+    const currentCycleId = getPayCycleForDate(formatCivilDate(this.now()));
+    const editable = this.db
+      .select()
+      .from(cycleObligations)
+      .where(
+        and(
+          eq(cycleObligations.recurringTemplateId, templateId),
+          gte(cycleObligations.payCycleId, currentCycleId),
+          isNull(cycleObligations.transactionId),
+        ),
+      )
+      .all()
+      .filter((row) => !isObligationPaid(row));
+    for (const row of editable) {
+      this.db
+        .update(cycleObligations)
+        .set({
+          expectedCents,
+          dueDate: resolveDueDateInCycle(row.payCycleId as PayCycleId, dueDay),
+        })
+        .where(eq(cycleObligations.id, row.id))
+        .run();
+    }
+  }
+
   updateTemplate(id: string, input: UpdateTemplateInput, actor = "user:ui") {
     const existing = this.db
       .select()
@@ -382,6 +409,12 @@ export class CatalogService {
         })
         .where(eq(recurringTemplates.id, id))
         .run();
+
+      this.syncUnpaidObligations(
+        id,
+        input.expectedCents ?? existing.expectedCents,
+        input.dueDay ?? existing.dueDay,
+      );
 
       return this.db.select().from(recurringTemplates).where(eq(recurringTemplates.id, id)).get();
     });
