@@ -134,6 +134,21 @@ export interface ForecastRowView {
   obligationCount: number;
 }
 
+export interface CreditCardStatusView {
+  accountId: string;
+  name: string;
+  debtCents: number;
+  estimatedMonthlyInterestCents: number;
+  cycle: {
+    currentStatementStart: string;
+    currentStatementClose: string;
+    nextPaymentDueDate: string;
+    sameDayPaydayCollision: boolean;
+    settlementWarningActive: boolean;
+    daysUntilDue: number;
+  };
+}
+
 export interface DashboardView {
   today: string;
   payCycleId: string;
@@ -169,19 +184,8 @@ export interface DashboardView {
   obligations: ObligationView[];
   pendingPreviousObligations: ObligationView[];
   priorCycleUnpaidCount: number;
-  creditCard: {
-    accountId: string;
-    debtCents: number;
-    estimatedMonthlyInterestCents: number;
-    cycle: {
-      currentStatementStart: string;
-      currentStatementClose: string;
-      nextPaymentDueDate: string;
-      sameDayPaydayCollision: boolean;
-      settlementWarningActive: boolean;
-      daysUntilDue: number;
-    };
-  } | null;
+  creditCard: CreditCardStatusView | null;
+  creditCards: CreditCardStatusView[];
   leaks: LeakView[];
   pendingProposals: number;
   pendingTentativeCount: number;
