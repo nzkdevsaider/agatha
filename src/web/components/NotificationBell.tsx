@@ -1,8 +1,102 @@
 import { Bell, Check, History, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { type ProposalView, type VirtualTentativeMovementView, api } from "../lib/api";
-import { formatMoney } from "../lib/utils";
+import {
+  ApiError,
+  type ProposalPayload,
+  type ProposalView,
+  type VirtualTentativeMovementView,
+  api,
+} from "../lib/api";
+import { Dialog } from "./ui/dialog";
+
+interface Movement {
+  date?: string;
+  accountId?: string;
+  counterpartyId?: string | null;
+  category?: string;
+  amountCents?: number;
+  description?: string;
+}
+
+interface FieldRow {
+  label: string;
+  value: string;
+  numeric?: boolean;
+}
+
+type PendingAction =
+  | { kind: "reject-proposal"; proposal: ProposalView }
+  | { kind: "reject-virtual"; item: VirtualTentativeMovementView }
+  | { kind: "reapprove"; proposal: ProposalView; revision: number };
+
+type Busy = { id: string; kind: "approve" | "reject" } | null;
+
+const secondaryButtonClass =
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm hover:bg-elevated disabled:opacity-50";
+const primaryButtonClass =
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-accent-fg disabled:opacity-50";
+
+const autofocusOnMount = (element: HTMLElement | null) => element?.setAttribute("autofocus", "");
+
+function movementOfPayload(payload: ProposalPayload | undefined): Movement {
+  if (!payload) return {};
+  switch (payload.action) {
+    case "create_transaction":
+      return {
+        date: payload.data.occurredOn,
+        accountId: payload.data.accountId,
+        counterpartyId: payload.data.counterpartyAccountId,
+        category: payload.data.category,
+        amountCents: payload.data.amountCents,
+        description: payload.data.description,
+      };
+    case "pay_obligation":
+      return {
+        date: payload.data.paidOn,
+        accountId: payload.data.accountId,
+        counterpartyId: payload.data.counterpartyAccountId,
+        amountCents: payload.data.actualCents,
+        description: payload.data.notes,
+      };
+    case "reconcile_credit_card":
+      return {
+        date: payload.data.statementClosingDate,
+        accountId: payload.data.accountId,
+        amountCents: payload.data.actualStatementDebtCents,
+        description: payload.data.notes,
+      };
+  }
+}
+
+function movementOfVirtual(item: VirtualTentativeMovementView): Movement {
+  return {
+    date: item.dueDate,
+    accountId: item.accountId,
+    counterpartyId: item.counterpartyAccountId,
+    category: item.category,
+    amountCents: item.expectedCents,
+    description: item.name,
+  };
+}
+
+function FieldList({ rows }: { rows: FieldRow[] }) {
+  return (
+    <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+      {rows.flatMap((row) => [
+        <dt key={`${row.label}-label`} className="text-muted">
+          {row.label}
+        </dt>,
+        <dd
+          key={`${row.label}-value`}
+          className={`break-words ${row.numeric ? "tabular-nums" : ""}`}
+        >
+          {row.value}
+        </dd>,
+      ])}
+    </dl>
+  );
+}
 
 export function NotificationBell({
   badgeCount,
@@ -13,29 +107,40 @@ export function NotificationBell({
   today: string;
   onMutated: () => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const { t, tc, money, date, timestamp } = useI18n();
   const [open, setOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [virtualItems, setVirtualItems] = useState<VirtualTentativeMovementView[]>([]);
   const [proposals, setProposals] = useState<ProposalView[]>([]);
   const [historyItems, setHistoryItems] = useState<ProposalView[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [accountNames, setAccountNames] = useState<Map<string, string>>(new Map());
+  const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+
+  const accountName = (id: string) => accountNames.get(id) ?? t("bell.unknownAccount");
 
   const loadItems = useCallback(async () => {
+    setLoading(true);
     try {
       setError(null);
       if (showHistory) {
         const res = await api.getProposals({ limit: 20 });
         setHistoryItems(res.items.filter((p) => p.status !== "pending"));
       } else {
-        const res = await api.getTentativeMovements(today);
-        setVirtualItems(res.virtualObligations);
-        setProposals(res.proposals);
+        const [movements, accounts] = await Promise.all([
+          api.getTentativeMovements(today),
+          api.getAccounts(),
+        ]);
+        setVirtualItems(movements.virtualObligations);
+        setProposals(movements.proposals);
+        setAccountNames(new Map(accounts.items.map((a) => [a.id, a.name])));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("inbox.approveFailed"));
+      setError(err instanceof Error ? err.message : t("records.requestFailed"));
+    } finally {
+      setLoading(false);
     }
   }, [showHistory, today, t]);
 
@@ -45,259 +150,364 @@ export function NotificationBell({
     }
   }, [open, loadItems]);
 
-  useEffect(() => {
-    function handleOutside(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
+  async function perform(
+    id: string,
+    kind: "approve" | "reject",
+    work: () => Promise<unknown>,
+    fallback: string,
+  ) {
+    setBusy({ id, kind });
+    setError(null);
+    try {
+      await work();
+      await onMutated();
+      await loadItems();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : fallback);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function acceptVirtual(item: VirtualTentativeMovementView) {
+    return perform(
+      item.id,
+      "approve",
+      () =>
+        api.payObligation(item.obligationId, {
+          actualCents: item.expectedCents,
+          paidOn: today,
+          accountId: item.accountId,
+          counterpartyAccountId: item.counterpartyAccountId ?? undefined,
+        }),
+      t("obligations.payFailed"),
+    );
+  }
+
+  async function approveProposal(p: ProposalView, expectedRevision?: number) {
+    const acceptedRevision = expectedRevision ?? p.baseLedgerRevision;
+    setBusy({ id: p.id, kind: "approve" });
+    setError(null);
+    try {
+      await api.approveProposal(p.id, expectedRevision);
+      await onMutated();
+      await loadItems();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t("inbox.approveFailed");
+      if (!(err instanceof ApiError && err.code === "STALE_REVISION")) {
+        setError(message);
+        return;
       }
+      const fresh = await api.getTentativeMovements(today).catch(() => null);
+      const current = fresh?.proposals.find((candidate) => candidate.id === p.id);
+      const currentRevision = current?.preview?.currentLedgerRevision;
+      if (fresh) {
+        setVirtualItems(fresh.virtualObligations);
+        setProposals(fresh.proposals);
+      }
+      if (current && currentRevision !== undefined && currentRevision !== acceptedRevision) {
+        setPendingAction({ kind: "reapprove", proposal: current, revision: currentRevision });
+      } else {
+        setError(message);
+      }
+    } finally {
+      setBusy(null);
     }
-    if (open) {
-      document.addEventListener("mousedown", handleOutside);
-    }
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [open]);
+  }
 
-  async function handleAcceptVirtual(item: VirtualTentativeMovementView) {
-    setBusyId(item.id);
-    setError(null);
-    try {
-      await api.payObligation(item.obligationId, {
-        actualCents: item.expectedCents,
-        paidOn: today,
-        accountId: item.accountId,
-        counterpartyAccountId: item.counterpartyAccountId ?? undefined,
+  async function confirmPendingAction() {
+    if (!pendingAction) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    if (action.kind === "reject-proposal") {
+      await perform(
+        action.proposal.id,
+        "reject",
+        () => api.rejectProposal(action.proposal.id),
+        t("inbox.rejectFailed"),
+      );
+    } else if (action.kind === "reject-virtual") {
+      await perform(
+        action.item.id,
+        "reject",
+        () => api.dismissTentativeObligation(action.item.obligationId),
+        t("inbox.rejectFailed"),
+      );
+    } else {
+      await approveProposal(action.proposal, action.revision);
+    }
+  }
+
+  function describeMovement(movement: Movement, sourceLabel: string): FieldRow[] {
+    const rows: FieldRow[] = [];
+    if (movement.date) {
+      rows.push({ label: t("bell.field.date"), value: date(movement.date), numeric: true });
+    }
+    if (movement.accountId) {
+      rows.push({ label: t("bell.field.account"), value: accountName(movement.accountId) });
+    }
+    if (movement.counterpartyId) {
+      rows.push({ label: t("bell.field.toAccount"), value: accountName(movement.counterpartyId) });
+    }
+    if (movement.category) {
+      rows.push({ label: t("bell.field.category"), value: movement.category });
+    }
+    if (movement.amountCents !== undefined) {
+      rows.push({
+        label: t("bell.field.amount"),
+        value: money(movement.amountCents),
+        numeric: true,
       });
-      await onMutated();
-      await loadItems();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("obligations.payFailed"));
-    } finally {
-      setBusyId(null);
     }
-  }
-
-  async function handleRejectVirtual(item: VirtualTentativeMovementView) {
-    setBusyId(item.id);
-    setError(null);
-    try {
-      await api.dismissTentativeObligation(item.obligationId);
-      await onMutated();
-      await loadItems();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("inbox.rejectFailed"));
-    } finally {
-      setBusyId(null);
+    if (movement.description) {
+      rows.push({ label: t("bell.field.description"), value: movement.description });
     }
-  }
-
-  async function handleApproveProposal(p: ProposalView) {
-    setBusyId(p.id);
-    setError(null);
-    try {
-      await api.approveProposal(p.id, p.preview?.currentLedgerRevision);
-      await onMutated();
-      await loadItems();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("inbox.approveFailed"));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function handleRejectProposal(p: ProposalView) {
-    setBusyId(p.id);
-    setError(null);
-    try {
-      await api.rejectProposal(p.id);
-      await onMutated();
-      await loadItems();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("inbox.rejectFailed"));
-    } finally {
-      setBusyId(null);
-    }
+    rows.push({ label: t("bell.field.source"), value: sourceLabel });
+    return rows;
   }
 
   const totalPending = open && !showHistory ? virtualItems.length + proposals.length : badgeCount;
 
+  const confirmCopy =
+    pendingAction?.kind === "reapprove"
+      ? {
+          title: t("inbox.staleTitle"),
+          body: t("inbox.staleBody", {
+            from: pendingAction.proposal.baseLedgerRevision,
+            to: pendingAction.revision,
+          }),
+          confirmLabel: t("inbox.staleConfirm"),
+          destructive: false,
+        }
+      : {
+          title: t("bell.rejectTitle"),
+          body: t("bell.rejectBody", {
+            summary:
+              pendingAction?.kind === "reject-virtual"
+                ? pendingAction.item.summary
+                : (pendingAction?.proposal.summary ?? ""),
+          }),
+          confirmLabel: t("bell.reject"),
+          destructive: true,
+        };
+
   return (
-    <div ref={containerRef} className="relative">
+    <>
       <button
         type="button"
-        aria-label={t("bell.ariaLabel")}
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] transition-colors hover:border-sky-400/50 hover:text-sky-300"
+        aria-label={tc("bell.trigger", totalPending)}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-elevated hover:text-fg"
       >
-        <Bell className="h-4 w-4" />
+        <Bell className="h-4 w-4" aria-hidden="true" />
         {totalPending > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-slate-950 tabular-nums">
+          <span
+            aria-hidden="true"
+            className="absolute -right-1 -top-1 inline-flex min-w-5 items-center justify-center rounded-full bg-warning px-1 text-xs font-medium text-canvas tabular-nums"
+          >
             {totalPending}
           </span>
         )}
       </button>
 
-      {open && (
-        <div className="absolute right-0 top-11 z-50 w-96 max-w-[92vw] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-2xl">
-          <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
-            <div>
-              <h3 className="text-sm font-semibold">{t("bell.title", { count: totalPending })}</h3>
-              <p className="text-[11px] text-[var(--text-muted)]">{t("bell.subtitle")}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowHistory((prev) => !prev)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            >
-              <History className="h-3 w-3" />
-              {showHistory ? t("bell.pendingToggle") : t("bell.historyToggle")}
-            </button>
-          </div>
-
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={t("bell.title")}
+        className="w-[min(40rem,calc(100vw-2rem))]"
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowHistory((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-muted hover:bg-elevated hover:text-fg"
+          >
+            <History className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {showHistory ? t("bell.pendingToggle") : t("bell.historyToggle")}
+          </button>
+        }
+      >
+        <div className="space-y-3 p-5">
           {error && (
-            <p
-              role="alert"
-              className="mt-2 rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-xs text-rose-300"
-            >
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
               {error}
             </p>
           )}
 
-          <div className="mt-3 max-h-96 space-y-2.5 overflow-y-auto pr-1">
-            {showHistory ? (
-              historyItems.length === 0 ? (
-                <p className="py-4 text-center text-xs text-[var(--text-muted)]">
-                  {t("bell.historyEmpty")}
-                </p>
-              ) : (
-                historyItems.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 p-2.5 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{p.summary}</span>
-                      <span className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] uppercase text-[var(--text-muted)]">
+          {loading && virtualItems.length + proposals.length + historyItems.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">{t("bell.loading")}</p>
+          ) : showHistory ? (
+            historyItems.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted">{t("bell.historyEmpty")}</p>
+            ) : (
+              <ul className="space-y-2">
+                {historyItems.map((p) => (
+                  <li key={p.id} className="rounded-lg border border-line bg-elevated p-3 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 break-words font-medium">{p.summary}</span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                          p.status === "approved"
+                            ? "bg-positive/10 text-positive"
+                            : "bg-surface text-muted"
+                        }`}
+                      >
                         {p.status === "approved"
                           ? t("proposalStatus.approved")
                           : t("proposalStatus.rejected")}
                       </span>
                     </div>
-                  </div>
-                ))
-              )
-            ) : virtualItems.length === 0 && proposals.length === 0 ? (
-              <p className="py-6 text-center text-xs text-[var(--text-muted)]">{t("bell.empty")}</p>
-            ) : (
-              <>
-                {virtualItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-lg border border-amber-500/30 bg-[var(--bg-elevated)] p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
-                        {t("bell.sourceSystem")}
-                      </span>
-                      <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {item.dueDate}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 font-semibold text-[var(--text-primary)]">
-                      {item.summary}
-                    </p>
-                    <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
-                      {t("bell.balanceImpact", {
-                        before: formatMoney(item.preview.beforeBalanceCents),
-                        after: formatMoney(item.preview.afterBalanceCents),
+                    <p className="mt-1 text-muted tabular-nums">{timestamp(p.createdAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : virtualItems.length === 0 && proposals.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">{t("bell.empty")}</p>
+          ) : (
+            <ul className="space-y-3">
+              {virtualItems.map((item) => (
+                <li key={item.id} className="rounded-lg border border-line bg-elevated p-4 text-sm">
+                  <p className="break-words font-medium">{item.summary}</p>
+                  <FieldList
+                    rows={describeMovement(movementOfVirtual(item), t("bell.sourceSystem"))}
+                  />
+                  <ul className="mt-3 space-y-0.5 text-muted tabular-nums">
+                    <li>
+                      {t("bell.balanceChange", {
+                        name: accountName(item.preview.accountId),
+                        before: money(item.preview.beforeBalanceCents),
+                        after: money(item.preview.afterBalanceCents),
                       })}
-                    </p>
-                    <div className="mt-2.5 flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => void handleRejectVirtual(item)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] hover:border-rose-400/50 hover:text-rose-300 disabled:opacity-50"
-                      >
-                        <X className="h-3 w-3" />
-                        {t("bell.reject")}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => void handleAcceptVirtual(item)}
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-                      >
-                        <Check className="h-3 w-3" />
-                        {t("bell.accept")}
-                      </button>
-                    </div>
+                    </li>
+                  </ul>
+                  <div className="mt-4 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={busy?.id === item.id}
+                      onClick={() => setPendingAction({ kind: "reject-virtual", item })}
+                      className={secondaryButtonClass}
+                    >
+                      <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {busy?.id === item.id && busy.kind === "reject"
+                        ? t("bell.rejecting")
+                        : t("bell.reject")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy?.id === item.id}
+                      onClick={() => void acceptVirtual(item)}
+                      className={primaryButtonClass}
+                    >
+                      <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {busy?.id === item.id && busy.kind === "approve"
+                        ? t("bell.approving")
+                        : t("bell.accept")}
+                    </button>
                   </div>
-                ))}
+                </li>
+              ))}
 
-                {proposals.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-lg border border-sky-500/30 bg-[var(--bg-elevated)] p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
-                        {p.source === "ai"
-                          ? t("proposalSource.ai")
-                          : t("proposalSource.mobile_capture")}
-                      </span>
-                      {p.preview?.isStale && (
-                        <span className="text-[10px] text-amber-300">
-                          {t("inbox.staleLabel", {
-                            from: p.preview.baseLedgerRevision,
-                            to: p.preview.currentLedgerRevision,
-                          })}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1.5 font-semibold text-[var(--text-primary)]">{p.summary}</p>
-                    {p.preview && (
-                      <div className="mt-1 space-y-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {Object.entries(p.preview.deltaBalances)
-                          .filter(([, delta]) => delta !== 0)
-                          .map(([accId]) => (
-                            <p key={accId}>
-                              {accId}:{" "}
-                              {t("bell.balanceImpact", {
-                                before: formatMoney(p.preview?.beforeBalances[accId] ?? 0),
-                                after: formatMoney(p.preview?.afterBalances[accId] ?? 0),
-                              })}
-                            </p>
-                          ))}
-                      </div>
+              {proposals.map((p) => {
+                const deltas = p.preview
+                  ? Object.keys(p.preview.deltaBalances).filter(
+                      (accId) => p.preview?.deltaBalances[accId] !== 0,
+                    )
+                  : [];
+                return (
+                  <li key={p.id} className="rounded-lg border border-line bg-elevated p-4 text-sm">
+                    <p className="break-words font-medium">{p.summary}</p>
+                    {p.preview?.isStale && (
+                      <p className="mt-1 text-warning">
+                        {t("inbox.staleLabel", {
+                          from: p.preview.baseLedgerRevision,
+                          to: p.preview.currentLedgerRevision,
+                        })}
+                      </p>
                     )}
-                    <div className="mt-2.5 flex items-center justify-end gap-2">
+                    <FieldList
+                      rows={describeMovement(
+                        movementOfPayload(p.payload),
+                        p.source === "ai"
+                          ? t("proposalSource.ai")
+                          : t("proposalSource.mobile_capture"),
+                      )}
+                    />
+                    {deltas.length > 0 && (
+                      <ul className="mt-3 space-y-0.5 text-muted tabular-nums">
+                        {deltas.map((accId) => (
+                          <li key={accId}>
+                            {t("bell.balanceChange", {
+                              name: accountName(accId),
+                              before: money(p.preview?.beforeBalances[accId] ?? 0),
+                              after: money(p.preview?.afterBalances[accId] ?? 0),
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-4 flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        disabled={busyId === p.id}
-                        onClick={() => void handleRejectProposal(p)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] hover:border-rose-400/50 hover:text-rose-300 disabled:opacity-50"
+                        disabled={busy?.id === p.id}
+                        onClick={() => setPendingAction({ kind: "reject-proposal", proposal: p })}
+                        className={secondaryButtonClass}
                       >
-                        <X className="h-3 w-3" />
-                        {t("bell.reject")}
+                        <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {busy?.id === p.id && busy.kind === "reject"
+                          ? t("bell.rejecting")
+                          : t("bell.reject")}
                       </button>
                       <button
                         type="button"
-                        disabled={busyId === p.id}
-                        onClick={() => void handleApproveProposal(p)}
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                        disabled={busy?.id === p.id}
+                        onClick={() => void approveProposal(p)}
+                        className={primaryButtonClass}
                       >
-                        <Check className="h-3 w-3" />
-                        {t("bell.accept")}
+                        <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {busy?.id === p.id && busy.kind === "approve"
+                          ? t("bell.approving")
+                          : t("bell.accept")}
                       </button>
                     </div>
-                  </div>
-                ))}
-              </>
-            )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={pendingAction !== null}
+        onClose={() => setPendingAction(null)}
+        title={confirmCopy.title}
+      >
+        <div className="space-y-4 p-5">
+          <p className="break-words text-sm">{confirmCopy.body}</p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              ref={autofocusOnMount}
+              onClick={() => setPendingAction(null)}
+              className={secondaryButtonClass}
+            >
+              {t("records.cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void confirmPendingAction()}
+              className={
+                confirmCopy.destructive
+                  ? "rounded-lg bg-danger px-3 py-2 text-sm font-medium text-accent-fg"
+                  : primaryButtonClass
+              }
+            >
+              {confirmCopy.confirmLabel}
+            </button>
           </div>
         </div>
-      )}
-    </div>
+      </Dialog>
+    </>
   );
 }

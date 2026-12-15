@@ -208,7 +208,41 @@ export interface TransactionRowView {
   createdAt: string;
 }
 
+export type ProposalPayload =
+  | {
+      action: "create_transaction";
+      data: {
+        accountId: string;
+        counterpartyAccountId?: string;
+        amountCents: number;
+        category: string;
+        description: string;
+        occurredOn: string;
+      };
+    }
+  | {
+      action: "pay_obligation";
+      obligationId: string;
+      data: {
+        actualCents: number;
+        paidOn: string;
+        accountId: string;
+        counterpartyAccountId?: string;
+        notes?: string;
+      };
+    }
+  | {
+      action: "reconcile_credit_card";
+      data: {
+        accountId: string;
+        statementClosingDate: string;
+        actualStatementDebtCents: number;
+        notes?: string;
+      };
+    };
+
 export interface ProposalView {
+  payload?: ProposalPayload;
   id: string;
   idempotencyKey: string;
   source: "ai" | "mobile_capture";
@@ -281,11 +315,26 @@ export interface AiPublicConfigView {
   redactPii: boolean;
 }
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | undefined,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     const errBody = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
-    throw new Error(errBody.message ?? errBody.error ?? `Request failed (${res.status})`);
+    throw new ApiError(
+      errBody.message ?? errBody.error ?? `Request failed (${res.status})`,
+      res.status,
+      errBody.error,
+    );
   }
   return (await res.json()) as T;
 }

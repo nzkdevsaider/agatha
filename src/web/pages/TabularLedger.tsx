@@ -1,11 +1,11 @@
 import { FileUp } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { OfxImportModal } from "../components/OfxImportModal";
 import { Card } from "../components/ui/card";
+import { Dialog } from "../components/ui/dialog";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import { type AuditEventView, type DashboardView, type TransactionRowView, api } from "../lib/api";
-import { formatMoney } from "../lib/utils";
 
 const TX_TYPE_KEY: Record<TransactionRowView["type"], TranslationKey> = {
   Income: "txType.Income",
@@ -14,6 +14,33 @@ const TX_TYPE_KEY: Record<TransactionRowView["type"], TranslationKey> = {
   ReconciliationAdjustment: "txType.ReconciliationAdjustment",
 };
 
+const RECORDABLE_TYPES = ["RealExpense", "Income", "Transfer"] as const;
+type RecordableType = (typeof RECORDABLE_TYPES)[number];
+
+const controlClass = "w-full min-w-0 rounded-lg border border-line bg-elevated px-3 py-2 text-sm";
+const labelClass = "flex min-w-0 flex-col gap-1 text-sm text-muted";
+const primaryButtonClass =
+  "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-fg disabled:opacity-50";
+const secondaryButtonClass =
+  "rounded-lg border border-line px-3 py-2 text-sm hover:bg-elevated disabled:opacity-50";
+const headCellClass = "px-3 py-2 font-medium";
+const cellClass = "px-3 py-2";
+
+const autofocusOnMount = (element: HTMLElement | null) => element?.setAttribute("autofocus", "");
+
+function describeError(err: unknown, fallback: string) {
+  return err instanceof Error ? err.message : fallback;
+}
+
+function ErrorAlert({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+      {message}
+    </p>
+  );
+}
+
 export function TabularLedger({
   dashboard,
   onMutated,
@@ -21,355 +48,629 @@ export function TabularLedger({
   dashboard: DashboardView;
   onMutated: () => Promise<void>;
 }) {
-  const { t } = useI18n();
+  const { t, tc, money, date, timestamp } = useI18n();
+  const tableHeadingId = useId();
+  const auditHeadingId = useId();
+
   const [rows, setRows] = useState<TransactionRowView[]>([]);
-  const [filterType, setFilterType] = useState<string>("");
+  const [total, setTotal] = useState(0);
+  const [loadingRows, setLoadingRows] = useState(false);
+  const [rowsError, setRowsError] = useState<string | null>(null);
+  const [filterType, setFilterType] = useState("");
+  const [filterAccount, setFilterAccount] = useState("");
+  const [filterFrom, setFilterFrom] = useState("");
+  const [filterTo, setFilterTo] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const latestRowsRequest = useRef(0);
+
   const [auditEvents, setAuditEvents] = useState<AuditEventView[]>([]);
-  const [auditActor, setAuditActor] = useState<string>("");
+  const [auditActor, setAuditActor] = useState("");
   const [auditOutcome, setAuditOutcome] = useState<"" | "ok" | "error">("");
-  const [txType, setTxType] = useState<"Income" | "RealExpense" | "Transfer">("RealExpense");
-  const [accountId, setAccountId] = useState("acc-checking");
-  const [counterpartyId, setCounterpartyId] = useState("acc-savings");
+  const [auditError, setAuditError] = useState<string | null>(null);
+
+  const [txType, setTxType] = useState<RecordableType>("RealExpense");
+  const [accountId, setAccountId] = useState("");
+  const [counterpartyId, setCounterpartyId] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Discretionary");
   const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const [cardId, setCardId] = useState("");
   const [statementDebt, setStatementDebt] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [reconcileDraftCents, setReconcileDraftCents] = useState<number | null>(null);
+  const [reconciling, setReconciling] = useState(false);
+
+  const [formError, setFormError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [showOfxModal, setShowOfxModal] = useState(false);
 
-  const loadRows = useCallback(async () => {
-    const res = await api.getTransactions({ type: filterType || undefined });
-    setRows(res.items);
-  }, [filterType]);
+  const accountNames = new Map(dashboard.accounts.map((a) => [a.id, a.name]));
+  const accountName = (id: string) => accountNames.get(id) ?? t("ledger.unknownAccount");
 
-  const loadAudit = useCallback(async () => {
-    const res = await api.getAuditEvents({
-      actor: auditActor || undefined,
-      outcome: auditOutcome || undefined,
-      limit: 30,
-    });
-    setAuditEvents(res.items);
-  }, [auditActor, auditOutcome]);
+  const activeAccountId = accountId || dashboard.accounts[0]?.id || "";
+  const counterpartyOptions = dashboard.accounts.filter((a) => a.id !== activeAccountId);
+  const activeCounterpartyId = counterpartyOptions.some((a) => a.id === counterpartyId)
+    ? counterpartyId
+    : (counterpartyOptions[0]?.id ?? "");
+
+  const creditCards = dashboard.creditCards;
+  const activeCard = creditCards.find((c) => c.accountId === cardId) ?? creditCards[0] ?? null;
 
   useEffect(() => {
-    void loadRows();
-  }, [loadRows]);
+    const handle = window.setTimeout(() => setSearchQuery(searchInput.trim()), 250);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  const fetchRows = useCallback(
+    async (offset: number) => {
+      latestRowsRequest.current += 1;
+      const requestId = latestRowsRequest.current;
+      setLoadingRows(true);
+      setRowsError(null);
+      try {
+        const res = await api.getTransactions({
+          type: filterType,
+          accountId: filterAccount,
+          from: filterFrom,
+          to: filterTo,
+          q: searchQuery,
+          offset,
+        });
+        if (requestId !== latestRowsRequest.current) return;
+        setRows((previous) => (offset === 0 ? res.items : [...previous, ...res.items]));
+        setTotal(res.total);
+      } catch (err) {
+        if (requestId !== latestRowsRequest.current) return;
+        setRowsError(describeError(err, t("records.requestFailed")));
+      } finally {
+        if (requestId === latestRowsRequest.current) setLoadingRows(false);
+      }
+    },
+    [filterType, filterAccount, filterFrom, filterTo, searchQuery, t],
+  );
+
+  const loadAudit = useCallback(async () => {
+    setAuditError(null);
+    try {
+      const res = await api.getAuditEvents({
+        actor: auditActor || undefined,
+        outcome: auditOutcome || undefined,
+        limit: 30,
+      });
+      setAuditEvents(res.items);
+    } catch (err) {
+      setAuditError(describeError(err, t("records.requestFailed")));
+    }
+  }, [auditActor, auditOutcome, t]);
+
+  useEffect(() => {
+    void fetchRows(0);
+  }, [fetchRows]);
 
   useEffect(() => {
     void loadAudit();
   }, [loadAudit]);
 
+  async function refreshAfterMutation() {
+    await Promise.all([fetchRows(0), loadAudit(), onMutated()]);
+  }
+
   async function handleAddTransaction(e: React.FormEvent) {
     e.preventDefault();
-    setMessage(null);
+    setFormError(null);
+    setNotice(null);
     const amountCents = Math.round(Number(amount) * 100);
     if (!Number.isFinite(amountCents) || amountCents <= 0) {
-      setMessage(t("ledger.invalidAmount"));
+      setFormError(t("ledger.invalidAmount"));
       return;
     }
-    await api.createTransaction({
-      accountId,
-      counterpartyAccountId: txType === "Transfer" ? counterpartyId : undefined,
-      type: txType,
-      amountCents,
-      category,
-      description,
-      occurredOn: dashboard.today,
-    });
-    setAmount("");
-    setDescription("");
-    await Promise.all([loadRows(), loadAudit(), onMutated()]);
+    setSaving(true);
+    try {
+      await api.createTransaction({
+        accountId: activeAccountId,
+        counterpartyAccountId: txType === "Transfer" ? activeCounterpartyId : undefined,
+        type: txType,
+        amountCents,
+        category,
+        description,
+        occurredOn: dashboard.today,
+      });
+      setAmount("");
+      setDescription("");
+      await refreshAfterMutation();
+    } catch (err) {
+      setFormError(describeError(err, t("records.requestFailed")));
+    } finally {
+      setSaving(false);
+    }
   }
 
-  async function handleReconcile(e: React.FormEvent) {
+  function handleReconcileSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setMessage(null);
+    setFormError(null);
+    setNotice(null);
     const actualCents = Math.round(Number(statementDebt) * 100);
     if (!Number.isFinite(actualCents) || actualCents < 0) {
-      setMessage(t("ledger.invalidStatementDebt"));
+      setFormError(t("ledger.invalidStatementDebt"));
       return;
     }
-    await api.reconcileCreditCard({
-      accountId: "acc-credit",
-      statementClosingDate: dashboard.creditCard?.cycle.currentStatementClose ?? dashboard.today,
-      actualStatementDebtCents: actualCents,
-      notes: t("ledger.reconcileNote"),
-    });
-    setStatementDebt("");
-    await Promise.all([loadRows(), loadAudit(), onMutated()]);
-    setMessage(t("ledger.reconciledNotice"));
+    setReconcileDraftCents(actualCents);
   }
 
-  const accountNames = new Map(dashboard.accounts.map((a) => [a.id, a.name]));
+  async function confirmReconcile() {
+    if (reconcileDraftCents === null || !activeCard) return;
+    const actualCents = reconcileDraftCents;
+    setReconcileDraftCents(null);
+    setReconciling(true);
+    try {
+      await api.reconcileCreditCard({
+        accountId: activeCard.accountId,
+        statementClosingDate: activeCard.cycle.currentStatementClose,
+        actualStatementDebtCents: actualCents,
+        notes: t("ledger.reconcileNote"),
+      });
+      setStatementDebt("");
+      await refreshAfterMutation();
+      setNotice(t("ledger.reconciledNotice"));
+    } catch (err) {
+      setFormError(describeError(err, t("records.requestFailed")));
+    } finally {
+      setReconciling(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <h2 className="text-sm font-semibold">{t("ledger.recordTitle")}</h2>
+          <h2 className="text-base font-semibold">{t("ledger.recordTitle")}</h2>
           <form
             onSubmit={handleAddTransaction}
-            className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3"
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
           >
-            <select
-              aria-label={t("ledger.typeAria")}
-              value={txType}
-              onChange={(e) => setTxType(e.target.value as "Income" | "RealExpense" | "Transfer")}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
-            >
-              <option value="RealExpense">{t("txType.RealExpense")}</option>
-              <option value="Income">{t("txType.Income")}</option>
-              <option value="Transfer">{t("txType.Transfer")}</option>
-            </select>
+            <label className={labelClass}>
+              <span>{t("ledger.typeLabel")}</span>
+              <select
+                value={txType}
+                onChange={(e) => setTxType(e.target.value as RecordableType)}
+                className={controlClass}
+              >
+                {RECORDABLE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {t(TX_TYPE_KEY[type])}
+                  </option>
+                ))}
+              </select>
+            </label>
 
+            <label className={labelClass}>
+              <span>{t("ledger.accountLabel")}</span>
+              <select
+                value={activeAccountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className={controlClass}
+              >
+                {dashboard.accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {txType === "Transfer" && (
+              <label className={labelClass}>
+                <span>{t("ledger.counterpartyLabel")}</span>
+                <select
+                  value={activeCounterpartyId}
+                  onChange={(e) => setCounterpartyId(e.target.value)}
+                  className={controlClass}
+                >
+                  {counterpartyOptions.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className={labelClass}>
+              <span>{t("ledger.amountLabel")}</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                required
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className={`${controlClass} tabular-nums`}
+              />
+            </label>
+            <label className={labelClass}>
+              <span>{t("ledger.categoryLabel")}</span>
+              <input
+                type="text"
+                required
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className={controlClass}
+              />
+            </label>
+            <label className={labelClass}>
+              <span>{t("ledger.descriptionLabel")}</span>
+              <input
+                type="text"
+                required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className={controlClass}
+              />
+            </label>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <button type="submit" disabled={saving} className={primaryButtonClass}>
+                {saving ? t("ledger.saving") : t("ledger.commitBtn")}
+              </button>
+            </div>
+          </form>
+        </Card>
+
+        <Card>
+          <h2 className="text-base font-semibold">{t("ledger.reconcileTitle")}</h2>
+          {activeCard ? (
+            <>
+              <p className="mt-1 text-sm text-muted tabular-nums">
+                {t("ledger.projectedDebt", { amount: money(activeCard.debtCents) })}
+              </p>
+              <form onSubmit={handleReconcileSubmit} className="mt-4 space-y-3">
+                {creditCards.length > 1 && (
+                  <label className={labelClass}>
+                    <span>{t("ledger.cardLabel")}</span>
+                    <select
+                      value={activeCard.accountId}
+                      onChange={(e) => setCardId(e.target.value)}
+                      className={controlClass}
+                    >
+                      {creditCards.map((card) => (
+                        <option key={card.accountId} value={card.accountId}>
+                          {card.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className={labelClass}>
+                  <span>{t("ledger.statementDebtLabel")}</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    min="0"
+                    required
+                    value={statementDebt}
+                    onChange={(e) => setStatementDebt(e.target.value)}
+                    className={`${controlClass} tabular-nums`}
+                  />
+                </label>
+                <button type="submit" disabled={reconciling} className={secondaryButtonClass}>
+                  {reconciling ? t("ledger.reconciling") : t("ledger.reconcileBtn")}
+                </button>
+              </form>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-muted">{t("ledger.noCreditCard")}</p>
+          )}
+        </Card>
+      </div>
+
+      <ErrorAlert message={formError} />
+      {notice && (
+        <output className="block rounded-lg bg-positive/10 px-3 py-2 text-sm text-positive">
+          {notice}
+        </output>
+      )}
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id={tableHeadingId} className="text-base font-semibold">
+            {t("ledger.tableTitle")}
+          </h2>
+          <button
+            type="button"
+            onClick={() => setShowOfxModal(true)}
+            className={`${secondaryButtonClass} inline-flex items-center gap-2`}
+          >
+            <FileUp className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {t("ofx.openBtn")}
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <label className={labelClass}>
+            <span>{t("ledger.filterFrom")}</span>
+            <input
+              type="date"
+              value={filterFrom}
+              max={filterTo || undefined}
+              onChange={(e) => setFilterFrom(e.target.value)}
+              className={`${controlClass} tabular-nums`}
+            />
+          </label>
+          <label className={labelClass}>
+            <span>{t("ledger.filterTo")}</span>
+            <input
+              type="date"
+              value={filterTo}
+              min={filterFrom || undefined}
+              onChange={(e) => setFilterTo(e.target.value)}
+              className={`${controlClass} tabular-nums`}
+            />
+          </label>
+          <label className={labelClass}>
+            <span>{t("ledger.filterSearch")}</span>
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className={controlClass}
+            />
+          </label>
+          <label className={labelClass}>
+            <span>{t("ledger.filterAccount")}</span>
             <select
-              aria-label={t("ledger.accountAria")}
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
+              value={filterAccount}
+              onChange={(e) => setFilterAccount(e.target.value)}
+              className={controlClass}
             >
+              <option value="">{t("ledger.filterAllAccounts")}</option>
               {dashboard.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
             </select>
-
-            {txType === "Transfer" && (
-              <select
-                aria-label={t("ledger.counterpartyAria")}
-                value={counterpartyId}
-                onChange={(e) => setCounterpartyId(e.target.value)}
-                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
-              >
-                {dashboard.accounts
-                  .filter((a) => a.id !== accountId)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {t("ledger.toAccount", { name: a.name })}
-                    </option>
-                  ))}
-              </select>
-            )}
-
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              required
-              placeholder={t("ledger.amountPlaceholder")}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs tabular-nums"
-            />
-            <input
-              type="text"
-              required
-              placeholder={t("ledger.categoryPlaceholder")}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
-            />
-            <input
-              type="text"
-              required
-              placeholder={t("ledger.descriptionPlaceholder")}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs"
-            />
-            <button
-              type="submit"
-              className="rounded-md bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-            >
-              {t("ledger.commitBtn")}
-            </button>
-          </form>
-        </Card>
-
-        <Card>
-          <h2 className="text-sm font-semibold">{t("ledger.reconcileTitle")}</h2>
-          <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
-            {t("ledger.projectedDebt", {
-              amount: formatMoney(dashboard.creditCard?.debtCents ?? 0),
-            })}
-          </p>
-          <form onSubmit={handleReconcile} className="mt-3 space-y-2">
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              required
-              placeholder={t("ledger.statementDebtPlaceholder")}
-              value={statementDebt}
-              onChange={(e) => setStatementDebt(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs tabular-nums"
-            />
-            <button
-              type="submit"
-              className="w-full rounded-md border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
-            >
-              {t("ledger.reconcileBtn")}
-            </button>
-          </form>
-        </Card>
-      </div>
-
-      {message && (
-        <p className="rounded-lg bg-sky-500/15 px-3 py-2 text-xs text-sky-200">{message}</p>
-      )}
-
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">
-            {t("ledger.tableTitle", { count: rows.length })}
-          </h2>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowOfxModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-300 hover:bg-sky-500/25"
-            >
-              <FileUp className="h-3.5 w-3.5" />
-              {t("ofx.openBtn")}
-            </button>
+          </label>
+          <label className={labelClass}>
+            <span>{t("ledger.filterType")}</span>
             <select
-              aria-label={t("ledger.filterAria")}
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
+              className={controlClass}
             >
               <option value="">{t("ledger.filterAll")}</option>
-              <option value="Income">{t("txType.Income")}</option>
-              <option value="RealExpense">{t("txType.RealExpense")}</option>
-              <option value="Transfer">{t("txType.Transfer")}</option>
-              <option value="ReconciliationAdjustment">
-                {t("txType.ReconciliationAdjustment")}
-              </option>
+              {(Object.keys(TX_TYPE_KEY) as TransactionRowView["type"][]).map((type) => (
+                <option key={type} value={type}>
+                  {t(TX_TYPE_KEY[type])}
+                </option>
+              ))}
             </select>
-          </div>
+          </label>
         </div>
 
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-xs tabular-nums">
-            <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                <th className="px-2 py-2">{t("ledger.col.date")}</th>
-                <th className="px-2 py-2">{t("ledger.col.cycle")}</th>
-                <th className="px-2 py-2">{t("ledger.col.account")}</th>
-                <th className="px-2 py-2">{t("ledger.col.type")}</th>
-                <th className="px-2 py-2">{t("ledger.col.category")}</th>
-                <th className="px-2 py-2">{t("ledger.col.description")}</th>
-                <th className="px-2 py-2 text-right">{t("ledger.col.amount")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((tx) => (
-                <tr key={tx.id} className="border-b border-[var(--border-subtle)]/40">
-                  <td className="px-2 py-2">{tx.occurredOn}</td>
-                  <td className="px-2 py-2 text-[var(--text-muted)]">{tx.payCycleId}</td>
-                  <td className="px-2 py-2">{accountNames.get(tx.accountId) ?? tx.accountId}</td>
-                  <td className="px-2 py-2">{t(TX_TYPE_KEY[tx.type])}</td>
-                  <td className="px-2 py-2">{tx.category}</td>
-                  <td className="px-2 py-2">{tx.description}</td>
-                  <td
-                    className={`px-2 py-2 text-right font-semibold ${
-                      tx.amountCents >= 0 ? "text-emerald-400" : "text-rose-300"
-                    }`}
-                  >
-                    {formatMoney(tx.amountCents)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <output className="mt-3 block text-sm text-muted tabular-nums">
+          {loadingRows && rows.length === 0 ? t("ledger.loading") : tc("ledger.matches", total)}
+        </output>
+        <ErrorAlert message={rowsError} />
+
+        {rows.length === 0 && !loadingRows && !rowsError ? (
+          <p className="py-6 text-center text-sm text-muted">{t("ledger.empty")}</p>
+        ) : (
+          rows.length > 0 && (
+            <section aria-labelledby={tableHeadingId} className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line text-muted">
+                    <th scope="col" className={headCellClass}>
+                      {t("ledger.col.date")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("ledger.col.account")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("ledger.col.type")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("ledger.col.category")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("ledger.col.description")}
+                    </th>
+                    <th scope="col" className={`${headCellClass} text-right`}>
+                      {t("ledger.col.amount")}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((tx) => (
+                    <tr key={tx.id} className="border-b border-line/60">
+                      <td className={`${cellClass} whitespace-nowrap tabular-nums`}>
+                        {date(tx.occurredOn)}
+                      </td>
+                      <td
+                        className={`${cellClass} max-w-48 truncate`}
+                        title={accountName(tx.accountId)}
+                      >
+                        {accountName(tx.accountId)}
+                      </td>
+                      <td className={`${cellClass} whitespace-nowrap`}>
+                        {t(TX_TYPE_KEY[tx.type])}
+                      </td>
+                      <td className={`${cellClass} max-w-40 truncate`} title={tx.category}>
+                        {tx.category}
+                      </td>
+                      <td className={`${cellClass} max-w-64 truncate`} title={tx.description}>
+                        {tx.description}
+                      </td>
+                      <td
+                        className={`${cellClass} whitespace-nowrap text-right font-medium tabular-nums ${
+                          tx.amountCents >= 0 ? "text-positive" : "text-danger"
+                        }`}
+                      >
+                        {money(tx.amountCents)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )
+        )}
+
+        {rows.length > 0 && rows.length < total && (
+          <div className="mt-3 flex justify-center">
+            <button
+              type="button"
+              disabled={loadingRows}
+              onClick={() => void fetchRows(rows.length)}
+              className={secondaryButtonClass}
+            >
+              {loadingRows ? t("ledger.loading") : t("ledger.loadMore")}
+            </button>
+          </div>
+        )}
       </Card>
 
       <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold">
-              {t("audit.title", { count: auditEvents.length })}
-            </h2>
-            <p className="text-[11px] text-[var(--text-muted)]">{t("audit.subtitle")}</p>
-          </div>
-          <div className="flex items-center gap-2">
+        <h2 id={auditHeadingId} className="text-base font-semibold">
+          {t("audit.title")}
+        </h2>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:max-w-xl">
+          <label className={labelClass}>
+            <span>{t("audit.col.actor")}</span>
             <select
-              aria-label={t("audit.col.actor")}
               value={auditActor}
               onChange={(e) => setAuditActor(e.target.value)}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
+              className={controlClass}
             >
               <option value="">{t("audit.filterActorAll")}</option>
               <option value="user">{t("audit.filterActorUser")}</option>
               <option value="ai">{t("audit.filterActorAi")}</option>
               <option value="system">{t("audit.filterActorSystem")}</option>
             </select>
+          </label>
+          <label className={labelClass}>
+            <span>{t("audit.col.outcome")}</span>
             <select
-              aria-label={t("audit.col.outcome")}
               value={auditOutcome}
               onChange={(e) => setAuditOutcome(e.target.value as "" | "ok" | "error")}
-              className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 py-1 text-xs"
+              className={controlClass}
             >
               <option value="">{t("audit.filterOutcomeAll")}</option>
               <option value="ok">{t("audit.outcomeOk")}</option>
               <option value="error">{t("audit.outcomeError")}</option>
             </select>
+          </label>
+        </div>
+        <ErrorAlert message={auditError} />
+
+        {auditEvents.length === 0 && !auditError ? (
+          <p className="py-6 text-center text-sm text-muted">{t("audit.empty")}</p>
+        ) : (
+          auditEvents.length > 0 && (
+            <section aria-labelledby={auditHeadingId} className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-line text-muted">
+                    <th scope="col" className={headCellClass}>
+                      {t("audit.col.time")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("audit.col.actor")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("audit.col.action")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("audit.col.outcome")}
+                    </th>
+                    <th scope="col" className={headCellClass}>
+                      {t("audit.col.details")}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditEvents.map((ev) => {
+                    const details = ev.errorMessage ?? ev.detailsJson ?? ev.entityId ?? "—";
+                    return (
+                      <tr key={ev.id} className="border-b border-line/60">
+                        <td className={`${cellClass} whitespace-nowrap text-muted tabular-nums`}>
+                          {timestamp(ev.createdAt)}
+                        </td>
+                        <td className={`${cellClass} whitespace-nowrap font-mono text-xs`}>
+                          {ev.actor}
+                        </td>
+                        <td className={`${cellClass} font-medium`}>{ev.action}</td>
+                        <td className={cellClass}>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                              ev.outcome === "error"
+                                ? "bg-danger/10 text-danger"
+                                : "bg-positive/10 text-positive"
+                            }`}
+                          >
+                            {ev.outcome === "error"
+                              ? t("audit.outcomeError")
+                              : t("audit.outcomeOk")}
+                          </span>
+                        </td>
+                        <td className={`${cellClass} max-w-xs truncate text-muted`} title={details}>
+                          {details}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          )
+        )}
+      </Card>
+
+      <Dialog
+        open={reconcileDraftCents !== null}
+        onClose={() => setReconcileDraftCents(null)}
+        title={t("ledger.reconcileDialogTitle")}
+      >
+        <div className="space-y-4 p-5">
+          {activeCard && reconcileDraftCents !== null && (
+            <p className="text-sm break-words">
+              {t("ledger.reconcileBody", {
+                card: activeCard.name,
+                amount: money(reconcileDraftCents),
+                date: date(activeCard.cycle.currentStatementClose),
+              })}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              ref={autofocusOnMount}
+              onClick={() => setReconcileDraftCents(null)}
+              className={secondaryButtonClass}
+            >
+              {t("records.cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void confirmReconcile()}
+              className={primaryButtonClass}
+            >
+              {t("ledger.reconcileConfirm")}
+            </button>
           </div>
         </div>
-
-        <div className="mt-3 overflow-x-auto">
-          {auditEvents.length === 0 ? (
-            <p className="py-4 text-center text-xs text-[var(--text-muted)]">{t("audit.empty")}</p>
-          ) : (
-            <table className="w-full text-left text-xs tabular-nums">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
-                  <th className="px-2 py-2">{t("audit.col.time")}</th>
-                  <th className="px-2 py-2">{t("audit.col.actor")}</th>
-                  <th className="px-2 py-2">{t("audit.col.action")}</th>
-                  <th className="px-2 py-2">{t("audit.col.outcome")}</th>
-                  <th className="px-2 py-2">{t("audit.col.details")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {auditEvents.map((ev) => (
-                  <tr key={ev.id} className="border-b border-[var(--border-subtle)]/40">
-                    <td className="px-2 py-2 text-[var(--text-muted)]">
-                      {ev.createdAt.slice(0, 19).replace("T", " ")}
-                    </td>
-                    <td className="px-2 py-2 font-mono text-[11px]">{ev.actor}</td>
-                    <td className="px-2 py-2 font-medium">{ev.action}</td>
-                    <td className="px-2 py-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                          ev.outcome === "error"
-                            ? "bg-rose-500/20 text-rose-300"
-                            : "bg-emerald-500/20 text-emerald-300"
-                        }`}
-                      >
-                        {ev.outcome === "error" ? t("audit.outcomeError") : t("audit.outcomeOk")}
-                      </span>
-                    </td>
-                    <td className="max-w-xs truncate px-2 py-2 text-[var(--text-muted)]">
-                      {ev.errorMessage ?? ev.detailsJson ?? ev.entityId ?? "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </Card>
+      </Dialog>
 
       {showOfxModal && (
         <OfxImportModal
           accounts={dashboard.accounts}
           onClose={() => setShowOfxModal(false)}
-          onImported={async (notice) => {
-            setMessage(notice);
-            await Promise.all([loadRows(), loadAudit(), onMutated()]);
+          onImported={async (importNotice) => {
+            setNotice(importNotice);
+            await refreshAfterMutation();
           }}
         />
       )}
