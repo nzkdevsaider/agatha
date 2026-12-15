@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
 import { desc, eq } from "drizzle-orm";
+import type { CivilDate } from "../core/calendar";
 import { DomainError } from "../core/errors";
-import { type Cents, cents } from "../core/money";
+import { type Cents, cents, formatUsd } from "../core/money";
 import {
   type CreateProposalInput,
+  type MobileCaptureInput,
   type ProposalPayload,
   ProposalPayloadSchema,
 } from "../core/schemas";
@@ -52,6 +54,27 @@ export class ProposalService {
       payload: JSON.parse(row.payloadJson) as ProposalPayload,
       preview: row.status === "pending" ? this.computePreviewForRow(row) : null,
     }));
+  }
+
+  createCaptureProposal(input: MobileCaptureInput, today: CivilDate) {
+    return this.createProposal({
+      idempotencyKey: input.idempotencyKey ?? `cap-${crypto.randomUUID()}`,
+      source: "mobile_capture",
+      modelId: "ios-shortcut",
+      summary: `${input.description} (${formatUsd(cents(input.amountCents))})`,
+      payload: {
+        action: "create_transaction",
+        data: {
+          accountId: input.accountId,
+          type: "RealExpense",
+          amountCents: input.amountCents,
+          category: input.category,
+          description: input.description,
+          occurredOn: input.occurredOn ?? today,
+          receiptId: input.receiptId,
+        },
+      },
+    });
   }
 
   createProposal(input: CreateProposalInput): {

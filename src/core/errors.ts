@@ -2,6 +2,7 @@ export type DomainErrorKind =
   | "NOT_FOUND"
   | "VALIDATION"
   | "CONFLICT"
+  | "FORBIDDEN"
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE";
 
