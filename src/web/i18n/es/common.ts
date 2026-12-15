@@ -22,4 +22,8 @@ export const common: Record<keyof typeof source, string> = {
   "manage.cancelBtn": "Cancelar",
   "manage.savedNotice": "Cambios guardados.",
   "common.close": "Cerrar",
+  "nav.toggleSidebar": "Mostrar u ocultar menú",
+  "table.page": "Página {page} de {total}",
+  "table.previous": "Anterior",
+  "table.next": "Siguiente",
 };

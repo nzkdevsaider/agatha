@@ -20,4 +20,8 @@ export const common = {
   "manage.cancelBtn": "Cancel",
   "manage.savedNotice": "Changes saved.",
   "common.close": "Close",
+  "nav.toggleSidebar": "Toggle sidebar",
+  "table.page": "Page {page} of {total}",
+  "table.previous": "Previous",
+  "table.next": "Next",
 } as const;
