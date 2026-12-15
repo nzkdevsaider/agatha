@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { type CivilDate, type PayCycleId, getPayCycleForDate } from "../core/calendar";
 import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
 import { isObligationPaid } from "../core/cycles";
@@ -21,10 +21,12 @@ import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
   auditEvents,
+  cards,
   cycleObligations,
   ledgerMeta,
   recurringTemplates,
   statementSnapshots,
+  subscriptions,
   transactions,
 } from "../db/schema";
 
@@ -86,6 +88,7 @@ export class LedgerService {
 
     const legs = computeTransactionLegs(input);
     const transferGroupId = legs.length > 1 ? `tgrp-${crypto.randomUUID()}` : null;
+    const links = this.resolveTransactionLinks(input);
     this.handle.db
       .insert(transactions)
       .values(
@@ -102,6 +105,7 @@ export class LedgerService {
           transferGroupId,
           receiptId: input.receiptId ?? null,
           externalFitId: index === 0 ? (input.externalFitId ?? null) : null,
+          ...links,
           createdAt: now,
         })),
       )
@@ -137,6 +141,39 @@ export class LedgerService {
       ledgerRevision: nextRevision,
       beforeBalances,
       afterBalances,
+    };
+  }
+
+  private resolveTransactionLinks(input: CreateTransactionInput) {
+    const template = input.obligationId
+      ? this.handle.db
+          .select({
+            obligationTypeId: recurringTemplates.obligationTypeId,
+            cardId: recurringTemplates.cardId,
+            subscriptionId: subscriptions.id,
+          })
+          .from(cycleObligations)
+          .innerJoin(
+            recurringTemplates,
+            eq(recurringTemplates.id, cycleObligations.recurringTemplateId),
+          )
+          .leftJoin(subscriptions, eq(subscriptions.recurringTemplateId, recurringTemplates.id))
+          .where(eq(cycleObligations.id, input.obligationId))
+          .get()
+      : undefined;
+    const accountIds = [input.accountId, input.counterpartyAccountId].filter((id): id is string =>
+      Boolean(id),
+    );
+    const creditCard = this.handle.db
+      .select({ id: cards.id })
+      .from(cards)
+      .where(and(eq(cards.kind, "credit"), inArray(cards.accountId, accountIds)))
+      .get();
+    const cardId = template?.cardId ?? creditCard?.id ?? null;
+    return {
+      obligationTypeId: template?.obligationTypeId ?? (cardId ? "type-cards" : null),
+      cardId,
+      subscriptionId: template?.subscriptionId ?? null,
     };
   }
 

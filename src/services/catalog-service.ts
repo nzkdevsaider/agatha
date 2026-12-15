@@ -5,27 +5,37 @@ import { isObligationPaid, resolveDueDateInCycle } from "../core/cycles";
 import { DomainError, conflict, invalid, notFound } from "../core/errors";
 import type {
   CreateAccountInput,
+  CreateCardInput,
   CreateRuleCarryoverInput,
+  CreateSubscriptionInput,
   CreateTemplateInput,
   UpdateAccountInput,
+  UpdateCardInput,
   UpdateRuleCarryoverInput,
+  UpdateSubscriptionInput,
   UpdateTemplateInput,
 } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
+  cards,
   carryoverRules,
   cycleObligations,
   obligationTypes,
   recurringTemplates,
+  subscriptions,
 } from "../db/schema";
 import type { AuditService } from "./audit-service";
 import type { LedgerService } from "./ledger-service";
 
 type AccountRow = typeof accounts.$inferSelect;
+type CardRow = typeof cards.$inferSelect;
+type TemplateRow = typeof recurringTemplates.$inferSelect;
 type CardAccountPatch = NonNullable<UpdateTemplateInput["cardAccount"]>;
 
 const DEFAULT_OBLIGATION_TYPE_ID = "type-services";
+const SUBSCRIPTION_TYPE_ID = "type-subscriptions";
+const DEBIT_CARD_ACCOUNT_TYPES = new Set(["Checking", "Savings"]);
 
 const pick = <T>(next: T | undefined, current: T): T => (next !== undefined ? next : current);
 
@@ -72,7 +82,10 @@ export class CatalogService {
       monthlyInterestBps: input.monthlyInterestBps ?? null,
       createdAt: this.now().toISOString(),
     };
-    this.db.insert(accounts).values(record).run();
+    this.handle.sqlite.transaction(() => {
+      this.db.insert(accounts).values(record).run();
+      if (record.type === "CreditCard") this.insertCreditCardFor(record);
+    })();
     this.audit?.record({
       actor,
       action: "account:create",
@@ -133,6 +146,258 @@ export class CatalogService {
     return { id: obligationId, tentativeDismissed: true };
   }
 
+  private insertCreditCardFor(
+    account: AccountRow,
+    details: Partial<Pick<CardRow, "holderName" | "expiryMonth" | "expiryYear">> = {},
+  ) {
+    const record: CardRow = {
+      id: `card-${account.id}`,
+      kind: "credit",
+      name: account.name,
+      bank: account.bank,
+      network: account.provider,
+      last4: account.last4,
+      holderName: details.holderName ?? null,
+      expiryMonth: details.expiryMonth ?? null,
+      expiryYear: details.expiryYear ?? null,
+      accountId: account.id,
+      isActive: true,
+      createdAt: account.createdAt,
+    };
+    this.db.insert(cards).values(record).run();
+    return record;
+  }
+
+  private requireCard(id: string) {
+    const card = this.db.select().from(cards).where(eq(cards.id, id)).get();
+    if (!card) throw notFound("NOT_FOUND", `Card ${id} not found`);
+    return card;
+  }
+
+  private creditCardForAccount(accountId: string) {
+    return this.db
+      .select()
+      .from(cards)
+      .where(and(eq(cards.kind, "credit"), eq(cards.accountId, accountId)))
+      .get();
+  }
+
+  private toCardView(card: CardRow, balances: Record<string, number>) {
+    const account = this.findAccount(card.accountId);
+    const balanceCents = balances[card.accountId] ?? account?.openingBalanceCents ?? 0;
+    return {
+      ...card,
+      accountName: account?.name ?? card.accountId,
+      balanceCents,
+      credit:
+        card.kind === "credit"
+          ? {
+              closingDay: account?.closingDay ?? null,
+              dueDay: account?.dueDay ?? null,
+              monthlyInterestBps: account?.monthlyInterestBps ?? null,
+              debtCents: -balanceCents,
+            }
+          : null,
+    };
+  }
+
+  listCards() {
+    const balances = this.ledgerService.getAccountBalances();
+    return this.db
+      .select()
+      .from(cards)
+      .all()
+      .map((card) => this.toCardView(card, balances));
+  }
+
+  private getCard(id: string) {
+    return this.toCardView(this.requireCard(id), this.ledgerService.getAccountBalances());
+  }
+
+  createCard(input: CreateCardInput, actor = "user:ui") {
+    const card = this.handle.sqlite.transaction(() => {
+      if (input.kind === "credit") {
+        const account: AccountRow = {
+          id: `acc-${crypto.randomUUID().slice(0, 8)}`,
+          name: input.name,
+          type: "CreditCard",
+          openingBalanceCents: -input.openingDebtCents,
+          provider: input.network ?? null,
+          bank: input.bank ?? null,
+          last4: input.last4,
+          dueDay: input.dueDay ?? null,
+          closingDay: input.closingDay ?? null,
+          monthlyInterestBps: input.monthlyInterestBps ?? null,
+          createdAt: this.now().toISOString(),
+        };
+        this.db.insert(accounts).values(account).run();
+        return this.insertCreditCardFor(account, input);
+      }
+      const account = this.findAccount(input.accountId);
+      if (!account) throw notFound("NOT_FOUND", `Account ${input.accountId} not found`);
+      if (!DEBIT_CARD_ACCOUNT_TYPES.has(account.type)) {
+        throw invalid(
+          "DEBIT_CARD_ACCOUNT_INVALID",
+          "A debit card must draw from a checking or savings account",
+        );
+      }
+      const record: CardRow = {
+        id: `card-${crypto.randomUUID().slice(0, 8)}`,
+        kind: "debit",
+        name: input.name,
+        bank: input.bank ?? null,
+        network: input.network ?? null,
+        last4: input.last4,
+        holderName: input.holderName ?? null,
+        expiryMonth: input.expiryMonth ?? null,
+        expiryYear: input.expiryYear ?? null,
+        accountId: account.id,
+        isActive: true,
+        createdAt: this.now().toISOString(),
+      };
+      this.db.insert(cards).values(record).run();
+      return record;
+    })();
+    this.audit?.record({
+      actor,
+      action: "card:create",
+      outcome: "ok",
+      entityType: "card",
+      entityId: card.id,
+      details: { kind: card.kind, accountId: card.accountId },
+    });
+    return this.getCard(card.id);
+  }
+
+  updateCard(id: string, input: UpdateCardInput, actor = "user:ui") {
+    const existing = this.requireCard(id);
+    this.handle.sqlite.transaction(() => {
+      this.db
+        .update(cards)
+        .set({
+          name: input.name ?? existing.name,
+          bank: pick(input.bank, existing.bank),
+          network: pick(input.network, existing.network),
+          last4: pick(input.last4, existing.last4),
+          holderName: pick(input.holderName, existing.holderName),
+          expiryMonth: pick(input.expiryMonth, existing.expiryMonth),
+          expiryYear: pick(input.expiryYear, existing.expiryYear),
+          isActive: input.isActive ?? existing.isActive,
+        })
+        .where(eq(cards.id, id))
+        .run();
+      if (existing.kind === "credit") {
+        this.patchCardAccount(existing.accountId, {
+          name: input.name,
+          provider: input.network,
+          bank: input.bank,
+          last4: input.last4,
+          dueDay: input.dueDay,
+          closingDay: input.closingDay,
+          monthlyInterestBps: input.monthlyInterestBps,
+        });
+      }
+    })();
+    this.audit?.record({
+      actor,
+      action: "card:update",
+      outcome: "ok",
+      entityType: "card",
+      entityId: id,
+      details: { fields: Object.keys(input) },
+    });
+    return this.getCard(id);
+  }
+
+  private toSubscriptionView(subscriptionId: string, template: TemplateRow) {
+    return {
+      id: subscriptionId,
+      templateId: template.id,
+      name: template.name,
+      category: template.category,
+      expectedCents: template.expectedCents,
+      cadence: template.cadence,
+      dueMonth: template.dueMonth,
+      assignedCycle: template.assignedCycle,
+      dueDay: template.dueDay,
+      cardId: template.cardId,
+      accountId: template.accountId,
+      maxGraceDays: template.maxGraceDays,
+      isActive: template.isActive,
+    };
+  }
+
+  listSubscriptions() {
+    return this.db
+      .select()
+      .from(subscriptions)
+      .innerJoin(recurringTemplates, eq(recurringTemplates.id, subscriptions.recurringTemplateId))
+      .all()
+      .map((row) => this.toSubscriptionView(row.subscriptions.id, row.recurring_templates));
+  }
+
+  private requireSubscription(id: string) {
+    const row = this.db
+      .select()
+      .from(subscriptions)
+      .innerJoin(recurringTemplates, eq(recurringTemplates.id, subscriptions.recurringTemplateId))
+      .where(eq(subscriptions.id, id))
+      .get();
+    if (!row) throw notFound("NOT_FOUND", `Subscription ${id} not found`);
+    return row;
+  }
+
+  createSubscription(input: CreateSubscriptionInput, actor = "user:ui") {
+    const subscription = this.handle.sqlite.transaction(() => {
+      const template = this.createTemplate(
+        {
+          name: input.name,
+          type: "RealExpense",
+          category: input.category,
+          expectedCents: input.expectedCents,
+          assignedCycle: input.assignedCycle,
+          dueDay: input.dueDay,
+          cadence: input.cadence,
+          dueMonth: input.dueMonth,
+          accountId: input.accountId,
+          obligationTypeId: SUBSCRIPTION_TYPE_ID,
+          cardId: input.cardId ?? null,
+          maxGraceDays: input.maxGraceDays,
+          validFrom: input.validFrom,
+          isActive: true,
+        },
+        actor,
+      );
+      const record = {
+        id: `sub-${crypto.randomUUID().slice(0, 8)}`,
+        recurringTemplateId: template.id,
+        createdAt: this.now().toISOString(),
+      };
+      this.db.insert(subscriptions).values(record).run();
+      return record;
+    })();
+    return this.toSubscriptionView(
+      subscription.id,
+      this.requireSubscription(subscription.id).recurring_templates,
+    );
+  }
+
+  updateSubscription(id: string, input: UpdateSubscriptionInput, actor = "user:ui") {
+    const { recurring_templates: template } = this.requireSubscription(id);
+    const { cardId, accountId, ...rest } = input;
+    const leavesCard = cardId === null && template.cardId !== null;
+    this.updateTemplate(
+      template.id,
+      {
+        ...rest,
+        cardId,
+        accountId: accountId ?? (leavesCard ? "acc-checking" : undefined),
+      },
+      actor,
+    );
+    return this.toSubscriptionView(id, this.requireSubscription(id).recurring_templates);
+  }
+
   listObligationTypes() {
     return this.db.select().from(obligationTypes).all();
   }
@@ -163,8 +428,24 @@ export class CatalogService {
       let resolvedCounterpartyId =
         input.type === "Transfer" ? (input.counterpartyAccountId ?? null) : null;
       let createdAccount: AccountRow | null = null;
+      let resolvedCardId: string | null = null;
 
-      if (obType.handlerKind === "card") {
+      if (input.cardId) {
+        const card = this.requireCard(input.cardId);
+        resolvedCardId = card.id;
+        if (obType.handlerKind !== "card") {
+          resolvedAccountId = card.accountId;
+          resolvedCounterpartyId = resolvedType === "Transfer" ? resolvedCounterpartyId : null;
+        } else if (card.kind === "credit") {
+          resolvedType = "Transfer";
+          resolvedAccountId = input.accountId || "acc-checking";
+          resolvedCounterpartyId = card.accountId;
+        } else {
+          resolvedType = "RealExpense";
+          resolvedAccountId = card.accountId;
+          resolvedCounterpartyId = null;
+        }
+      } else if (obType.handlerKind === "card") {
         if (input.linkedAccountId) {
           const linked = this.requireLinkedAccount(input.linkedAccountId);
           if (linked.type === "CreditCard") {
@@ -193,6 +474,7 @@ export class CatalogService {
               createdAt: this.now().toISOString(),
             };
             this.db.insert(accounts).values(accRecord).run();
+            resolvedCardId = this.insertCreditCardFor(accRecord).id;
             createdAccount = accRecord;
             resolvedType = "Transfer";
             resolvedAccountId = input.accountId || "acc-checking";
@@ -218,6 +500,11 @@ export class CatalogService {
         accountId: resolvedAccountId,
         counterpartyAccountId: resolvedCounterpartyId,
         obligationTypeId,
+        cardId:
+          resolvedCardId ??
+          (obligationTypeId === DEFAULT_OBLIGATION_TYPE_ID
+            ? null
+            : (this.creditCardForAccount(resolvedCounterpartyId ?? resolvedAccountId)?.id ?? null)),
         maxGraceDays: input.maxGraceDays,
         validFrom: input.validFrom ?? this.today(),
         validTo: null,
@@ -308,13 +595,29 @@ export class CatalogService {
         existing.counterpartyAccountId,
       );
 
-      if (obType.handlerKind === "card") {
+      let resolvedCardId = pick(input.cardId, existing.cardId);
+      if (input.cardId) {
+        const card = this.requireCard(input.cardId);
+        if (obType.handlerKind !== "card") {
+          resolvedAccountId = card.accountId;
+        } else if (card.kind === "credit") {
+          resolvedType = "Transfer";
+          resolvedAccountId =
+            input.accountId ?? (existing.type === "Transfer" ? existing.accountId : "acc-checking");
+          resolvedCounterpartyId = card.accountId;
+        } else {
+          resolvedType = "RealExpense";
+          resolvedAccountId = card.accountId;
+          resolvedCounterpartyId = null;
+        }
+      } else if (obType.handlerKind === "card") {
         const targetAccId = input.linkedAccountId ?? resolvedCounterpartyId;
         if (input.linkedAccountId) {
           const linked = this.requireLinkedAccount(input.linkedAccountId);
           if (linked.type === "CreditCard") {
             resolvedType = "Transfer";
             resolvedCounterpartyId = linked.id;
+            resolvedCardId = this.creditCardForAccount(linked.id)?.id ?? resolvedCardId;
           } else {
             resolvedType = "RealExpense";
             resolvedAccountId = linked.id;
@@ -340,6 +643,7 @@ export class CatalogService {
           accountId: resolvedAccountId,
           counterpartyAccountId: resolvedCounterpartyId,
           obligationTypeId: nextTypeId,
+          cardId: resolvedCardId,
           maxGraceDays: input.maxGraceDays ?? existing.maxGraceDays,
           isActive: input.isActive ?? existing.isActive,
         })

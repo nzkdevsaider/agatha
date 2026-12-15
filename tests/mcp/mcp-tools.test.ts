@@ -91,9 +91,11 @@ describe("MCP tools", () => {
       "get_leak_report",
       "get_projection",
       "list_accounts",
+      "list_cards",
       "list_obligations",
       "list_proposals",
       "list_rules",
+      "list_subscriptions",
       "list_templates",
       "propose_mutation",
       "query_transactions",
@@ -112,6 +114,8 @@ describe("MCP tools", () => {
       "list_templates",
       "list_rules",
       "list_proposals",
+      "list_cards",
+      "list_subscriptions",
     ]) {
       const result = await client.callTool({ name, arguments: { today: "2026-12-16" } });
       expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });
@@ -126,6 +130,21 @@ describe("MCP tools", () => {
       (account: { id: string }) => account.id === "acc-checking",
     );
     expect(checking).toMatchObject({ bank: "[REDACTED]", last4: "****", name: expect.any(String) });
+  });
+
+  test("list_cards returns the seeded credit card with bank and last4 redacted", async () => {
+    const { client } = await connect();
+    const result = await client.callTool({ name: "list_cards", arguments: {} });
+    const card = JSON.parse(textOf(result)).data.cards.find(
+      (item: { id: string }) => item.id === "card-acc-credit",
+    );
+    expect(card).toMatchObject({
+      kind: "credit",
+      accountId: "acc-credit",
+      bank: "[REDACTED]",
+      last4: "****",
+      credit: { dueDay: 15, closingDay: 17 },
+    });
   });
 
   test("list_obligations returns the cycle obligations and the tentative movements", async () => {

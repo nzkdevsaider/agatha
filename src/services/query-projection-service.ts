@@ -515,6 +515,11 @@ export class QueryProjectionService {
       filter.type ? eq(transactions.type, filter.type) : undefined,
       filter.from ? gte(transactions.occurredOn, filter.from) : undefined,
       filter.to ? lte(transactions.occurredOn, filter.to) : undefined,
+      filter.obligationTypeId
+        ? eq(transactions.obligationTypeId, filter.obligationTypeId)
+        : undefined,
+      filter.cardId ? eq(transactions.cardId, filter.cardId) : undefined,
+      filter.subscriptionId ? eq(transactions.subscriptionId, filter.subscriptionId) : undefined,
       pattern
         ? sql`(${transactions.description} like ${pattern} escape '!' or ${transactions.category} like ${pattern} escape '!')`
         : undefined,

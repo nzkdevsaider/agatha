@@ -18,8 +18,10 @@ import {
   AuditQuerySchema,
   CivilDateSchema,
   CreateAccountInputSchema,
+  CreateCardInputSchema,
   CreateProposalRequestSchema,
   CreateRuleCarryoverInputSchema,
+  CreateSubscriptionInputSchema,
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
   MobileCaptureInputSchema,
@@ -31,7 +33,9 @@ import {
   QueryTransactionsFilterSchema,
   ReconcileCreditCardInputSchema,
   UpdateAccountInputSchema,
+  UpdateCardInputSchema,
   UpdateRuleCarryoverInputSchema,
+  UpdateSubscriptionInputSchema,
   UpdateTemplateInputSchema,
 } from "../core/schemas";
 import { type AgathaDbHandle, runIntegrityCheck } from "../db/client";
@@ -219,6 +223,30 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.get("/api/obligation-types", (c) => c.json({ items: catalog.listObligationTypes() }));
+
+  app.get("/api/cards", (c) => c.json({ items: catalog.listCards() }));
+
+  app.post("/api/cards", async (c) => {
+    const body = CreateCardInputSchema.parse(await c.req.json());
+    return c.json({ item: catalog.createCard(body) }, 201);
+  });
+
+  app.patch("/api/cards/:id", async (c) => {
+    const body = UpdateCardInputSchema.parse(await c.req.json());
+    return c.json({ item: catalog.updateCard(c.req.param("id"), body) });
+  });
+
+  app.get("/api/subscriptions", (c) => c.json({ items: catalog.listSubscriptions() }));
+
+  app.post("/api/subscriptions", async (c) => {
+    const body = CreateSubscriptionInputSchema.parse(await c.req.json());
+    return c.json({ item: catalog.createSubscription(body) }, 201);
+  });
+
+  app.patch("/api/subscriptions/:id", async (c) => {
+    const body = UpdateSubscriptionInputSchema.parse(await c.req.json());
+    return c.json({ item: catalog.updateSubscription(c.req.param("id"), body) });
+  });
 
   app.get("/api/templates", (c) => c.json({ items: catalog.listTemplates() }));
 

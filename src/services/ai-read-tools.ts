@@ -128,6 +128,32 @@ export function createAiReadTools(deps: {
     readTool("list_templates", "Returns the recurring obligation templates.", {}, () => ({
       templates: deps.catalogService.listTemplates(),
     })),
+    readTool(
+      "list_cards",
+      "Returns credit and debit cards with their id, kind, network, last4, linked account and balance. Credit cards include closing day, due day and current debt. Use the id to filter transactions by card.",
+      {},
+      () => ({
+        cards: deps.catalogService.listCards().map((card) => ({
+          id: card.id,
+          kind: card.kind,
+          name: card.name,
+          network: card.network,
+          bank: card.bank,
+          last4: card.last4,
+          accountId: card.accountId,
+          isActive: card.isActive,
+          balanceCents: card.balanceCents,
+          formattedBalanceUsd: usd(card.balanceCents),
+          credit: card.credit,
+        })),
+      }),
+    ),
+    readTool(
+      "list_subscriptions",
+      "Returns subscriptions with their amount, cadence, due day and the card or account they are charged to. Use the id to filter transactions by subscription.",
+      {},
+      () => ({ subscriptions: deps.catalogService.listSubscriptions() }),
+    ),
     readTool("list_rules", "Returns the carryover rules.", {}, () => ({
       rules: deps.catalogService.listCarryoverRules(),
     })),
