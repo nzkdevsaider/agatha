@@ -113,6 +113,7 @@ export class CatalogService {
       })
       .where(eq(accounts.id, id))
       .run();
+    this.syncCreditCardFromAccount(id);
     this.audit?.record({
       actor,
       action: "account:update",
@@ -385,16 +386,13 @@ export class CatalogService {
   updateSubscription(id: string, input: UpdateSubscriptionInput, actor = "user:ui") {
     const { recurring_templates: template } = this.requireSubscription(id);
     const { cardId, accountId, ...rest } = input;
-    const leavesCard = cardId === null && template.cardId !== null;
-    this.updateTemplate(
-      template.id,
-      {
-        ...rest,
-        cardId,
-        accountId: accountId ?? (leavesCard ? "acc-checking" : undefined),
-      },
-      actor,
-    );
+    if (cardId === null && template.cardId !== null && !accountId) {
+      throw invalid(
+        "SUBSCRIPTION_ACCOUNT_REQUIRED",
+        "Choose the account that pays the subscription when it leaves the card",
+      );
+    }
+    this.updateTemplate(template.id, { ...rest, cardId, accountId }, actor);
     return this.toSubscriptionView(id, this.requireSubscription(id).recurring_templates);
   }
 
@@ -546,6 +544,22 @@ export class CatalogService {
         monthlyInterestBps: pick(patch.monthlyInterestBps, existing.monthlyInterestBps),
       })
       .where(eq(accounts.id, accountId))
+      .run();
+    this.syncCreditCardFromAccount(accountId);
+  }
+
+  private syncCreditCardFromAccount(accountId: string) {
+    const account = this.findAccount(accountId);
+    if (!account) return;
+    this.db
+      .update(cards)
+      .set({
+        name: account.name,
+        bank: account.bank,
+        network: account.provider,
+        last4: account.last4 && /^\d{4}$/.test(account.last4) ? account.last4 : null,
+      })
+      .where(and(eq(cards.kind, "credit"), eq(cards.accountId, accountId)))
       .run();
   }
 
