@@ -21,9 +21,9 @@ import {
 } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Settings, Sparkles } from "lucide-react";
+import { Settings } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AiChatDrawer } from "./components/AiChatDrawer";
+import { AgathaChat } from "./components/AgathaChat";
 import { NotificationBell } from "./components/NotificationBell";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { useI18n } from "./i18n";
@@ -158,7 +158,6 @@ export function App() {
   const activeModule = useHashModule();
   const [dashboard, setDashboard] = useState<DashboardView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [assistantOpen, setAssistantOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   const routeTitle = t(activeModule.labelKey);
@@ -212,16 +211,6 @@ export function App() {
               )}
             </p>
             <div className="flex shrink-0 items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setAssistantOpen(true)}
-                aria-haspopup="dialog"
-              >
-                <Sparkles data-icon="inline-start" aria-hidden="true" />
-                <span className="hidden sm:inline">{t("ai.fabLabel")}</span>
-                <span className="sr-only sm:hidden">{t("ai.fabLabel")}</span>
-              </Button>
               {dashboard && (
                 <NotificationBell
                   badgeCount={dashboard.notificationCount}
@@ -253,11 +242,7 @@ export function App() {
           </div>
         </SidebarInset>
 
-        <AiChatDrawer
-          open={assistantOpen}
-          onClose={() => setAssistantOpen(false)}
-          onMutated={loadDashboard}
-        />
+        <AgathaChat onMutated={loadDashboard} />
         <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
         <Toaster closeLabel={t("common.close")} label={t("common.notifications")} />
       </SidebarProvider>
