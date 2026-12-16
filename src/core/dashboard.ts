@@ -421,7 +421,10 @@ const dollars = (valueCents: number) => valueCents / 100;
 const DATASETS: Record<DatasetId, DatasetDefinition> = {
   forecast: {
     description: "Rolling forecast of the next six pay cycles",
-    sources: ["recurring_templates.expected_cents", "settings (expected net income per cycle)"],
+    sources: [
+      "recurring_templates.expected_cents",
+      "data/seed.config.json expectedBiweeklyNetCents",
+    ],
     fields: [
       { name: "cycle", description: "Pay cycle id (YYYY-MM-Q15 or YYYY-MM-Q30)" },
       { name: "income", description: "Expected net income of the cycle (USD)" },
@@ -598,6 +601,28 @@ const WidgetIdSchema = z
 const SpanSchema = z.number().int().min(1).max(12).default(12);
 
 export const SECTION_IDS = ["balances", "leaks", "forecast"] as const;
+
+export const SECTION_CONTENT: Record<
+  (typeof SECTION_IDS)[number],
+  { description: string; metrics: MetricId[]; datasets: DatasetId[] }
+> = {
+  balances: {
+    description:
+      "Balances list: main checking, savings, the carryover reserve while a rule applies, and each credit card debt",
+    metrics: ["cash", "cardDebt"],
+    datasets: ["accounts", "cards"],
+  },
+  leaks: {
+    description: "Money leaks detected in this cycle, grouped by kind",
+    metrics: ["leaks"],
+    datasets: ["leaks"],
+  },
+  forecast: {
+    description: "Table of the rolling forecast for the next six pay cycles",
+    metrics: [],
+    datasets: ["forecast"],
+  },
+};
 
 export const DashboardWidgetSchema = z.discriminatedUnion("kind", [
   z.object({

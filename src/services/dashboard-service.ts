@@ -5,10 +5,10 @@ import {
   type DashboardLayout,
   DashboardLayoutSchema,
   type DashboardWidget,
-  type DatasetId,
   METRIC_IDS,
   type MetricEvaluation,
   type MetricId,
+  SECTION_CONTENT,
   evaluateDataset,
   evaluateMetric,
 } from "../core/dashboard";
@@ -19,28 +19,6 @@ import type { SettingsService } from "./settings-service";
 const LAYOUT_KEY = "dashboard.layout";
 const HISTORY_KEY = "dashboard.layoutHistory";
 const HISTORY_LIMIT = 10;
-
-const SECTION_CONTENT: Record<
-  "balances" | "leaks" | "forecast",
-  { description: string; metrics: MetricId[]; datasets: DatasetId[] }
-> = {
-  balances: {
-    description:
-      "Balances list: main checking, savings, the carryover reserve while a rule applies, and each credit card debt",
-    metrics: ["cash", "cardDebt"],
-    datasets: ["accounts", "cards"],
-  },
-  leaks: {
-    description: "Money leaks detected in this cycle, grouped by kind",
-    metrics: ["leaks"],
-    datasets: ["leaks"],
-  },
-  forecast: {
-    description: "Table of the rolling forecast for the next six pay cycles",
-    metrics: [],
-    datasets: ["forecast"],
-  },
-};
 
 export interface DescribedWidget {
   id: string;

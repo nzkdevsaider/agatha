@@ -1,3 +1,4 @@
+import type { DashboardLayout, MetricEvaluation, MetricId } from "../../core/dashboard";
 export interface AccountView {
   id: string;
   name: string;
@@ -283,6 +284,9 @@ export interface AppNotificationView {
 
 export interface DashboardView {
   today: string;
+  layout: DashboardLayout;
+  canUndoLayout: boolean;
+  metrics: Record<MetricId, MetricEvaluation>;
   payCycleId: string;
   window: {
     payCycleId: string;
@@ -561,6 +565,20 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  saveDashboardLayout: (layout: DashboardLayout) =>
+    requestJson<{ layout: DashboardLayout; canUndo: boolean }>("/api/dashboard/layout", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(layout),
+    }),
+  undoDashboardLayout: () =>
+    requestJson<{ layout: DashboardLayout; canUndo: boolean }>("/api/dashboard/layout/undo", {
+      method: "POST",
+    }),
+  resetDashboardLayout: () =>
+    requestJson<{ layout: DashboardLayout; canUndo: boolean }>("/api/dashboard/layout/reset", {
+      method: "POST",
+    }),
   getDashboard: (params?: { payCycleId?: string; today?: string }) => {
     const qs = new URLSearchParams();
     if (params?.payCycleId) qs.set("payCycleId", params.payCycleId);

@@ -63,6 +63,12 @@ function withProposalStatus(
   );
 }
 
+const DASHBOARD_LAYOUT_TOOLS = new Set([
+  "set_dashboard_layout",
+  "undo_dashboard_layout",
+  "reset_dashboard_layout",
+]);
+
 export function useChatSession(onMutated: () => Promise<void>) {
   const { locale, t } = useI18n();
   const [messages, setMessages] = useState<ChatMsg[]>(() => readStored(CURRENT_KEY, []));
@@ -117,7 +123,8 @@ export function useChatSession(onMutated: () => Promise<void>) {
           })),
         },
       ]);
-      if (res.stagedProposals.length > 0) {
+      const dashboardChanged = res.toolsUsed.some((tool) => DASHBOARD_LAYOUT_TOOLS.has(tool));
+      if (res.stagedProposals.length > 0 || dashboardChanged) {
         await onMutated();
       }
     } catch (err) {
