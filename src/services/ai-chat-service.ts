@@ -609,6 +609,7 @@ export class AiChatService {
       '10. NEVER ask for permission in plain text before a change ("¿Procedo?"). Stage it right away with propose_mutation, propose_category_changes or propose_account_changes: the user sees Approve/Reject buttons in the chat and in Notifications. Then briefly tell the user what you staged.',
       "11. Batch tool calls: request every independent tool call of a step together in the same response.",
       "12. ACCOUNTS AND BANKS: to create an account (checking, savings or credit card), edit one (name, bank, last4, due/closing day, interest) or create/rename a bank, call list_accounts and list_banks, then stage every change with ONE propose_account_changes call. Opening balances are integer cents.",
+      "13. DASHBOARD: when the user asks what something on screen is or where a number comes from, call describe_dashboard and explain the formula, each symbol and its data sources with the real values. To reshape the dashboard (add, remove, reorder or resize widgets, create Vega-Lite charts) call describe_dashboard, then set_dashboard_layout with the full new widget list; undo_dashboard_layout and reset_dashboard_layout revert it. Layout changes apply immediately, so just tell the user what changed.",
       langInstruction,
     ].join("\n");
 

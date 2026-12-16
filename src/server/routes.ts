@@ -56,6 +56,7 @@ import { AuditService } from "../services/audit-service";
 import { BankService } from "../services/bank-service";
 import { CatalogService } from "../services/catalog-service";
 import { CategoryService } from "../services/category-service";
+import { DashboardService } from "../services/dashboard-service";
 import { ImportService } from "../services/import-service";
 import type { LedgerService } from "../services/ledger-service";
 import type { NotificationService } from "../services/notification-service";
@@ -120,6 +121,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     deps.catalogService ?? new CatalogService(deps.handle, deps.ledgerService, auditService);
   const categoryService = deps.categoryService ?? new CategoryService(deps.handle, auditService);
   const bankService = deps.bankService ?? new BankService(deps.handle, auditService);
+  const dashboardService = new DashboardService(deps.queryService, settingsService);
   const notificationService =
     deps.notificationService ??
     createNotificationService(deps.handle, {
@@ -207,13 +209,25 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       cyclesCount: 6,
       today,
     });
+    const { layout, canUndo } = dashboardService.getLayout();
     return c.json({
       ...cycle,
       forecast: projection.rows,
+      layout,
+      canUndoLayout: canUndo,
+      metrics: dashboardService.metrics({ ...cycle, forecast: projection.rows }),
       notificationCount: notificationService.list(today).length,
       autoBackup: deps.autoBackup?.getStatus() ?? null,
     });
   });
+
+  app.put("/api/dashboard/layout", async (c) =>
+    c.json(dashboardService.setLayout(await c.req.json())),
+  );
+
+  app.post("/api/dashboard/layout/undo", (c) => c.json(dashboardService.undo()));
+
+  app.post("/api/dashboard/layout/reset", (c) => c.json(dashboardService.reset()));
 
   app.get("/api/cycles/:id", (c) => {
     const payCycleId = PayCycleIdSchema.parse(c.req.param("id")) as PayCycleId;

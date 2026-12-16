@@ -93,6 +93,7 @@ describe("MCP tools", () => {
     const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
       "create_category",
+      "describe_dashboard",
       "get_cycle_summary",
       "get_leak_report",
       "get_projection",
@@ -113,7 +114,10 @@ describe("MCP tools", () => {
       "propose_category_changes",
       "propose_mutation",
       "query_transactions",
+      "reset_dashboard_layout",
+      "set_dashboard_layout",
       "set_transaction_category",
+      "undo_dashboard_layout",
     ]);
   });
 

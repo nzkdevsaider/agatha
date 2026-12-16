@@ -526,6 +526,20 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
   },
 };
 
+export function describeDatasetCatalog(): string {
+  return DATASET_IDS.map((id) => {
+    const definition = DATASETS[id];
+    const fields = definition.fields
+      .map((field) => `${field.name}${field.formula ? ` (${field.formula})` : ""}`)
+      .join(", ");
+    return `${id}: ${definition.description}; fields: ${fields}`;
+  }).join("\n");
+}
+
+export function describeMetricCatalog(): string {
+  return METRIC_IDS.map((id) => `${id}: ${METRICS[id].description}`).join("\n");
+}
+
 export function evaluateDataset(id: DatasetId, facts: DashboardFacts): DatasetEvaluation {
   const definition = DATASETS[id];
   return {
