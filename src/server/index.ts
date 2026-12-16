@@ -34,14 +34,12 @@ export function startAgathaServer() {
   const receiptStore = new ReceiptStore(handle, dataDir);
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
-  const aiChatService = new AiChatService(
+  const aiChatService = new AiChatService({
     queryService,
     proposalService,
     catalogService,
-    undefined,
-    fetch,
     auditService,
-  );
+  });
   const autoBackup = new AutoBackupScheduler({
     handle,
     dataDir,

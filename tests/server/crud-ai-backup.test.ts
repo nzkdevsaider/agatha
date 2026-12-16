@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createAgathaApp } from "../../src/server/routes";
 import { AiChatService } from "../../src/services/ai-chat-service";
+import { AuditService } from "../../src/services/audit-service";
 import { AutoBackupScheduler } from "../../src/storage/backup";
 import { type TestEnv, createTestEnv } from "../helpers/test-env";
 
@@ -173,9 +174,7 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
     }) as typeof fetch;
 
     const aiService = new AiChatService(
-      env.queryService,
-      env.proposalService,
-      env.catalogService,
+      { ...env, auditService: new AuditService(env.handle, env.ledgerService) },
       { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
       mockFetch,
     );
@@ -265,9 +264,7 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
     }) as unknown as typeof fetch;
 
     const aiService = new AiChatService(
-      env.queryService,
-      env.proposalService,
-      env.catalogService,
+      { ...env, auditService: new AuditService(env.handle, env.ledgerService) },
       { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
       mockFetch,
     );

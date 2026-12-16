@@ -2,38 +2,27 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { ZodError, z } from "zod";
 import { toAiPayload } from "../core/ai-payload";
-import type { CivilDate, PayCycleId } from "../core/calendar";
 import { DomainError } from "../core/errors";
 import { cents } from "../core/money";
-import {
-  CivilDateSchema,
-  CreateProposalRequestSchema,
-  PayCycleIdSchema,
-  QueryTransactionsFilterSchema,
-} from "../core/schemas";
+import { CreateProposalRequestSchema } from "../core/schemas";
 import { openAgathaDb } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
-import { createAiReadTools } from "../services/ai-read-tools";
+import { createModuleTools } from "../modules/registry";
+import type { ModuleDeps } from "../modules/types";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
 
-export function createAgathaMcpServer(deps: {
-  queryService: QueryProjectionService;
-  proposalService: ProposalService;
-  catalogService: CatalogService;
-  auditService?: AuditService;
-  redactPii?: boolean;
-}): McpServer {
+export function createAgathaMcpServer(deps: ModuleDeps & { redactPii?: boolean }): McpServer {
   const redactPii = deps.redactPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
 
   const audited =
     <A>(name: string, handler: (args: A) => unknown) =>
     async (args: A) => {
       const record = (outcome: "ok" | "error", error?: { code: string; message: string }) =>
-        deps.auditService?.record({
+        deps.auditService.record({
           actor: "ai:mcp",
           action: `mcp_tool:${name}`,
           outcome,
@@ -76,7 +65,7 @@ export function createAgathaMcpServer(deps: {
     version: "0.1.0",
   });
 
-  for (const tool of createAiReadTools(deps)) {
+  for (const tool of createModuleTools(deps)) {
     server.registerTool(
       tool.name,
       { description: tool.description, inputSchema: tool.input },

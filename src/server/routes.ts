@@ -100,12 +100,13 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const aiChat =
     deps.aiChatService ??
     new AiChatService(
-      deps.queryService,
-      deps.proposalService,
-      catalog,
+      {
+        queryService: deps.queryService,
+        proposalService: deps.proposalService,
+        catalogService: catalog,
+        auditService,
+      },
       { redactPii },
-      fetch,
-      auditService,
     );
   const importer =
     deps.importService ?? new ImportService(deps.handle, deps.ledgerService, auditService);

@@ -1,0 +1,43 @@
+import { z } from "zod";
+import { cents, formatUsd } from "../core/money";
+import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
+import type { AuditService } from "../services/audit-service";
+import type { CatalogService } from "../services/catalog-service";
+import type { ProposalService } from "../services/proposal-service";
+import type { QueryProjectionService } from "../services/query-projection-service";
+
+export interface ModuleDeps {
+  queryService: QueryProjectionService;
+  proposalService: ProposalService;
+  catalogService: CatalogService;
+  auditService: AuditService;
+}
+
+export interface ModuleTool {
+  name: string;
+  description: string;
+  input: z.ZodRawShape;
+  execute: (args: unknown) => unknown;
+}
+
+export interface AgathaModule {
+  id: string;
+  tools: (deps: ModuleDeps) => ModuleTool[];
+}
+
+export function moduleTool<S extends z.ZodRawShape>(
+  name: string,
+  description: string,
+  input: S,
+  run: (args: z.output<z.ZodObject<S>>) => unknown,
+): ModuleTool {
+  const schema = z.object(input);
+  return { name, description, input, execute: (args) => run(schema.parse(args ?? {})) };
+}
+
+export const usd = (amount: number) => formatUsd(cents(amount));
+
+export const cycleInput = {
+  payCycleId: PayCycleIdSchema.optional(),
+  today: CivilDateSchema.optional(),
+};

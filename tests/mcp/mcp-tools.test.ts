@@ -91,6 +91,7 @@ describe("MCP tools", () => {
       "get_leak_report",
       "get_projection",
       "list_accounts",
+      "list_audit_events",
       "list_cards",
       "list_obligations",
       "list_proposals",
@@ -116,6 +117,7 @@ describe("MCP tools", () => {
       "list_proposals",
       "list_cards",
       "list_subscriptions",
+      "list_audit_events",
     ]) {
       const result = await client.callTool({ name, arguments: { today: "2026-12-16" } });
       expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });

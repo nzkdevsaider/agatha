@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createAgathaMcpServer } from "../../src/mcp/server";
 import { createAgathaApp } from "../../src/server/routes";
+import { AuditService } from "../../src/services/audit-service";
 import { type TestEnv, createTestEnv } from "../helpers/test-env";
 
 const TEST_TOKEN = "agatha-e2e-token-987654";
@@ -34,6 +35,7 @@ describe("E2E round-trip: HTTP capture + obligation pay + proposal approval + MC
       queryService: env.queryService,
       proposalService: env.proposalService,
       catalogService: env.catalogService,
+      auditService: new AuditService(env.handle, env.ledgerService),
       redactPii: true,
     });
     expect(mcp).toBeDefined();

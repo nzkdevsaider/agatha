@@ -10,9 +10,9 @@ import {
   CreateProposalInputSchema,
   QueryTransactionsFilterSchema,
 } from "../core/schemas";
-import { type AiReadTool, createAiReadTools } from "./ai-read-tools";
+import { createModuleTools } from "../modules/registry";
+import type { ModuleDeps, ModuleTool } from "../modules/types";
 import type { AuditService } from "./audit-service";
-import type { CatalogService } from "./catalog-service";
 import type { ProposalService } from "./proposal-service";
 import type { QueryProjectionService } from "./query-projection-service";
 
@@ -98,18 +98,21 @@ const PROPOSE_MUTATION_TOOL = {
 
 export class AiChatService {
   private config: AiRuntimeConfig;
-  private readonly readTools: AiReadTool[];
+  private readonly readTools: ModuleTool[];
   private readonly toolDefinitions: unknown[];
+  private readonly queryService: QueryProjectionService;
+  private readonly proposalService: ProposalService;
+  private readonly auditService: AuditService;
 
   constructor(
-    private readonly queryService: QueryProjectionService,
-    private readonly proposalService: ProposalService,
-    catalogService: CatalogService,
+    deps: ModuleDeps,
     initialConfig?: Partial<AiRuntimeConfig>,
     private readonly fetchImpl: typeof fetch = fetch,
-    private readonly auditService?: AuditService,
   ) {
-    this.readTools = createAiReadTools({ queryService, proposalService, catalogService });
+    this.queryService = deps.queryService;
+    this.proposalService = deps.proposalService;
+    this.auditService = deps.auditService;
+    this.readTools = createModuleTools(deps);
     this.toolDefinitions = [
       ...this.readTools.map((tool) => ({
         type: "function",
@@ -543,7 +546,7 @@ export class AiChatService {
               today,
               liveCycle.accounts,
             );
-            this.auditService?.record({
+            this.auditService.record({
               actor: `ai:${this.config.model}`,
               action: `ai_tool:${call.function.name}`,
               outcome: "ok",
@@ -554,7 +557,7 @@ export class AiChatService {
           } catch (err) {
             const errMsg = err instanceof Error ? err.message : "Tool execution failed";
             toolResult = JSON.stringify({ error: errMsg });
-            this.auditService?.record({
+            this.auditService.record({
               actor: `ai:${this.config.model}`,
               action: `ai_tool:${call.function.name}`,
               outcome: "error",

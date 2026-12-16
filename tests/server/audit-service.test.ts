@@ -74,12 +74,9 @@ describe("AuditService & /api/audit traceability for human, AI, and system actio
       }) as unknown as typeof fetch;
 
       const aiChatService = new AiChatService(
-        env.queryService,
-        env.proposalService,
-        env.catalogService,
+        { ...env, auditService },
         { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
         mockFetch,
-        auditService,
       );
 
       await aiChatService.chat({
