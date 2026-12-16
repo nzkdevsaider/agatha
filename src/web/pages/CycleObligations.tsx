@@ -7,12 +7,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { toast } from "@/components/ui/toast";
 import { useI18n } from "@/i18n";
 import { type DashboardView, type ObligationView, api } from "@/lib/api";
 import { useState } from "react";
+import { ObligationHistory } from "./obligations/ObligationHistory";
 import { type AttachedReceipt, ObligationTable } from "./obligations/ObligationTable";
 import { PayDialog } from "./obligations/PayDialog";
 import { TemplatesSection } from "./obligations/TemplatesSection";
+import { UndoPaymentDialog } from "./obligations/UndoPaymentDialog";
 
 export function CycleObligations({
   dashboard,
@@ -25,7 +28,41 @@ export function CycleObligations({
   const [receipts, setReceipts] = useState<Record<string, AttachedReceipt>>({});
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [paying, setPaying] = useState<ObligationView | null>(null);
+  const [undoing, setUndoing] = useState<ObligationView | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  async function refreshAfterChange() {
+    await onMutated();
+    setHistoryVersion((version) => version + 1);
+  }
+
+  async function attachReceiptToPaid(obligation: ObligationView, file: File) {
+    setUploadingId(obligation.id);
+    setError(null);
+    try {
+      const uploaded = await api.uploadReceipt(file);
+      await api.attachObligationReceipt(obligation.id, uploaded.id);
+      await refreshAfterChange();
+      toast.add({ title: t("obligations.receiptAttached"), type: "success" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("obligations.attachFailed"));
+    } finally {
+      setUploadingId(null);
+    }
+  }
+
+  async function undoPayment(obligation: ObligationView) {
+    setUndoing(null);
+    setError(null);
+    try {
+      await api.unpayObligation(obligation.id);
+      await refreshAfterChange();
+      toast.add({ title: t("obligations.undoDone"), type: "success" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("obligations.undoFailed"));
+    }
+  }
 
   async function attachReceipt(obligation: ObligationView, file: File) {
     setUploadingId(obligation.id);
@@ -51,7 +88,7 @@ export function CycleObligations({
   }
 
   async function finishPayment(obligation: ObligationView) {
-    await onMutated();
+    await refreshAfterChange();
     detachReceipt(obligation);
     setPaying(null);
   }
@@ -62,6 +99,9 @@ export function CycleObligations({
     onAttach: (obligation: ObligationView, file: File) => void attachReceipt(obligation, file),
     onDetach: detachReceipt,
     onPay: setPaying,
+    onAttachPaid: (obligation: ObligationView, file: File) =>
+      void attachReceiptToPaid(obligation, file),
+    onUndo: setUndoing,
   };
   const priorCount = dashboard.pendingPreviousObligations.length;
 
@@ -113,7 +153,16 @@ export function CycleObligations({
         </CardContent>
       </Card>
 
+      <ObligationHistory reloadKey={historyVersion} {...tableProps} />
+
       <TemplatesSection accounts={dashboard.accounts} onMutated={onMutated} />
+
+      <UndoPaymentDialog
+        obligation={undoing}
+        accounts={dashboard.accounts}
+        onClose={() => setUndoing(null)}
+        onConfirm={(obligation) => void undoPayment(obligation)}
+      />
 
       <PayDialog
         obligation={paying}

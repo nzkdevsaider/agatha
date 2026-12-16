@@ -133,6 +133,10 @@ describe("OFX Importer API: preview duplicate detection & commit resolution", ()
 
       // Net checking balance must be exactly 137717 - 1396 = 136321 (manual -1396 reversed!)
       expect(env.ledgerService.getAccountBalances()["acc-checking"]).toBe(cents(136321));
+      const reversal = env.handle.sqlite
+        .query("SELECT category FROM transactions WHERE description LIKE 'OFX replace reversal:%'")
+        .get() as { category: string } | null;
+      expect(reversal?.category).toBe("Reconciliation");
 
       // Re-uploading the same OFX detects exact_fitid on previously imported rows
       const prev2Res = await app.request("/api/import/ofx/preview", {

@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
-import { type CivilDate, type PayCycleId, getPayCycleForDate } from "../core/calendar";
+import {
+  type CivilDate,
+  type PayCycleId,
+  formatCivilDate,
+  getPayCycleForDate,
+} from "../core/calendar";
 import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
 import { isObligationPaid } from "../core/cycles";
 import { conflict, notFound } from "../core/errors";
@@ -24,6 +29,7 @@ import {
   cards,
   cycleObligations,
   ledgerMeta,
+  receiptAssets,
   recurringTemplates,
   statementSnapshots,
   subscriptions,
@@ -32,6 +38,27 @@ import {
 
 export interface CommitResult {
   transactionId: string;
+  ledgerRevision: number;
+  beforeBalances: Record<string, Cents>;
+  afterBalances: Record<string, Cents>;
+}
+
+export interface TransactionLinks {
+  obligationTypeId: string | null;
+  cardId: string | null;
+  subscriptionId: string | null;
+}
+
+export interface ReverseTransactionOptions {
+  occurredOn: CreateTransactionInput["occurredOn"];
+  descriptionPrefix: string;
+  actor: string;
+  payCycleId?: PayCycleId;
+  asReconciliation?: boolean;
+}
+
+export interface UnpayResult {
+  reversedTransactionId: string | null;
   ledgerRevision: number;
   beforeBalances: Record<string, Cents>;
   afterBalances: Record<string, Cents>;
@@ -78,7 +105,11 @@ export class LedgerService {
     return tx.immediate();
   }
 
-  commitTransactionInTx(input: CreateTransactionInput, actor: string): CommitResult {
+  commitTransactionInTx(
+    input: CreateTransactionInput,
+    actor: string,
+    linksOverride?: TransactionLinks,
+  ): CommitResult {
     const beforeBalances = this.getAccountBalances();
     const now = new Date().toISOString();
     const occurredOn = input.occurredOn as CivilDate;
@@ -88,7 +119,7 @@ export class LedgerService {
 
     const legs = computeTransactionLegs(input);
     const transferGroupId = legs.length > 1 ? `tgrp-${crypto.randomUUID()}` : null;
-    const links = this.resolveTransactionLinks(input);
+    const links = linksOverride ?? this.resolveTransactionLinks(input);
     this.handle.db
       .insert(transactions)
       .values(
@@ -177,14 +208,45 @@ export class LedgerService {
     };
   }
 
-  payObligation(obligationId: string, input: PayObligationInput, actor = "user"): CommitResult {
-    const tx = this.handle.sqlite.transaction(() => {
-      return this.payObligationInTx(obligationId, input, actor);
-    });
-    return tx.immediate();
+  reverseTransactionInTx(transactionId: string, options: ReverseTransactionOptions): boolean {
+    const original = this.handle.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, transactionId))
+      .get();
+    if (!original) return false;
+    const legs = original.transferGroupId
+      ? this.handle.db
+          .select()
+          .from(transactions)
+          .where(eq(transactions.transferGroupId, original.transferGroupId))
+          .all()
+      : [original];
+    for (const leg of legs) {
+      this.commitTransactionInTx(
+        {
+          accountId: leg.accountId,
+          type: "ReconciliationAdjustment",
+          amountCents: -leg.amountCents,
+          category: options.asReconciliation ? "Reconciliation" : leg.category,
+          description: `${options.descriptionPrefix}: ${leg.description}`,
+          occurredOn: options.occurredOn,
+          payCycleId: options.payCycleId,
+        },
+        options.actor,
+        options.asReconciliation
+          ? undefined
+          : {
+              obligationTypeId: leg.obligationTypeId,
+              cardId: leg.cardId,
+              subscriptionId: leg.subscriptionId,
+            },
+      );
+    }
+    return true;
   }
 
-  payObligationInTx(obligationId: string, input: PayObligationInput, actor: string): CommitResult {
+  private getObligationOrThrow(obligationId: string) {
     const ob = this.handle.db
       .select()
       .from(cycleObligations)
@@ -193,6 +255,89 @@ export class LedgerService {
     if (!ob) {
       throw notFound("OBLIGATION_NOT_FOUND", `Obligation not found: ${obligationId}`);
     }
+    return ob;
+  }
+
+  unpayObligation(obligationId: string, actor = "user"): UnpayResult {
+    const tx = this.handle.sqlite.transaction(() => {
+      return this.unpayObligationInTx(obligationId, actor);
+    });
+    return tx.immediate();
+  }
+
+  unpayObligationInTx(obligationId: string, actor: string): UnpayResult {
+    const ob = this.getObligationOrThrow(obligationId);
+    if (!isObligationPaid(ob)) {
+      throw conflict("OBLIGATION_NOT_PAID", "Obligation has not been paid");
+    }
+    const beforeBalances = this.getAccountBalances();
+    if (ob.transactionId) {
+      this.reverseTransactionInTx(ob.transactionId, {
+        occurredOn: formatCivilDate(new Date()),
+        descriptionPrefix: "Payment reversal",
+        actor,
+        payCycleId: ob.payCycleId as PayCycleId,
+      });
+    }
+    this.handle.db
+      .update(cycleObligations)
+      .set({
+        actualCents: null,
+        status: "Upcoming",
+        transactionId: null,
+        receiptId: null,
+        paidOn: null,
+        tentativeDismissed: false,
+      })
+      .where(eq(cycleObligations.id, obligationId))
+      .run();
+    return {
+      reversedTransactionId: ob.transactionId,
+      ledgerRevision: this.getLedgerRevision(),
+      beforeBalances,
+      afterBalances: this.getAccountBalances(),
+    };
+  }
+
+  attachObligationReceipt(obligationId: string, receiptId: string): void {
+    const tx = this.handle.sqlite.transaction(() => {
+      const ob = this.getObligationOrThrow(obligationId);
+      if (!isObligationPaid(ob)) {
+        throw conflict("OBLIGATION_NOT_PAID", "Obligation has not been paid");
+      }
+      const receipt = this.handle.db
+        .select({ id: receiptAssets.id })
+        .from(receiptAssets)
+        .where(eq(receiptAssets.id, receiptId))
+        .get();
+      if (!receipt) {
+        throw notFound("RECEIPT_NOT_FOUND", `Receipt not found: ${receiptId}`);
+      }
+      this.handle.db
+        .update(cycleObligations)
+        .set({ receiptId, status: ob.status === "Reconciled" ? "Reconciled" : "PaidWithProof" })
+        .where(eq(cycleObligations.id, obligationId))
+        .run();
+      if (ob.transactionId) {
+        this.handle.db
+          .update(transactions)
+          .set({ receiptId })
+          .where(eq(transactions.id, ob.transactionId))
+          .run();
+      }
+    });
+    tx.immediate();
+  }
+
+  payObligation(obligationId: string, input: PayObligationInput, actor = "user"): CommitResult {
+    const tx = this.handle.sqlite.transaction(() => {
+      return this.payObligationInTx(obligationId, input, actor);
+    });
+    return tx.immediate();
+  }
+
+  payObligationInTx(obligationId: string, input: PayObligationInput, actor: string): CommitResult {
+    const ob = this.getObligationOrThrow(obligationId);
     if (isObligationPaid(ob)) {
       throw conflict("OBLIGATION_ALREADY_PAID", "Obligation has already been paid");
     }

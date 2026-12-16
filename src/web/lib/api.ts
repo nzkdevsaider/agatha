@@ -181,6 +181,28 @@ export interface ObligationView {
   tentativeDismissed: boolean;
 }
 
+export interface ObligationHistoryView {
+  today: string;
+  totalCount: number;
+  limit: number;
+  offset: number;
+  items: ObligationView[];
+}
+
+export interface ObligationHistoryParams {
+  payCycleId?: string;
+  status?: ObligationView["status"];
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface UnpayObligationResult {
+  reversedTransactionId: string | null;
+  ledgerRevision: number;
+}
+
 export interface VirtualTentativeMovementView {
   kind: "virtual_obligation";
   id: string;
@@ -712,6 +734,26 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  unpayObligation: (obligationId: string) =>
+    requestJson<UnpayObligationResult>(`/api/obligations/${obligationId}/unpay`, {
+      method: "POST",
+    }),
+  attachObligationReceipt: (obligationId: string, receiptId: string) =>
+    requestJson<{ id: string; receiptId: string }>(`/api/obligations/${obligationId}/receipt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ receiptId }),
+    }),
+  getObligationHistory: (params: ObligationHistoryParams = {}) => {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== "") qs.set(key, String(value));
+    }
+    const query = qs.toString();
+    return requestJson<ObligationHistoryView>(
+      `/api/obligations/history${query ? `?${query}` : ""}`,
+    );
+  },
   reconcileCreditCard: (body: {
     accountId: string;
     statementClosingDate: string;

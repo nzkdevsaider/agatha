@@ -59,6 +59,32 @@ export const PayObligationInputSchema = z.object({
 
 export type PayObligationInput = z.infer<typeof PayObligationInputSchema>;
 
+export const AttachObligationReceiptInputSchema = z.object({
+  receiptId: z.string().min(1),
+});
+
+export const ObligationStatusSchema = z.enum([
+  "Upcoming",
+  "Due",
+  "GracePeriod",
+  "Overdue",
+  "PaidUnverified",
+  "PaidWithProof",
+  "Reconciled",
+]);
+
+export const ObligationHistoryQuerySchema = z.object({
+  from: CivilDateSchema.optional(),
+  to: CivilDateSchema.optional(),
+  payCycleId: PayCycleIdSchema.optional(),
+  status: ObligationStatusSchema.optional(),
+  today: CivilDateSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  offset: z.coerce.number().int().nonnegative().default(0),
+});
+
+export type ObligationHistoryQuery = z.infer<typeof ObligationHistoryQuerySchema>;
+
 export const ReconcileCreditCardInputSchema = z.object({
   accountId: z.string().min(1),
   statementClosingDate: CivilDateSchema,

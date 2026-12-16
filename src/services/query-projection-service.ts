@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
 import {
   type CivilDate,
   type PayCycleId,
@@ -28,7 +28,7 @@ import {
 } from "../core/cycles";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
 import { type Cents, cents, formatUsd, sumCents } from "../core/money";
-import type { QueryTransactionsFilter } from "../core/schemas";
+import type { ObligationHistoryQuery, QueryTransactionsFilter } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
@@ -238,6 +238,43 @@ export class QueryProjectionService {
       items: unpaid.slice(0, limit),
       totalCount: unpaid.length,
       totalUnpaidCents,
+    };
+  }
+
+  getObligationHistory(filter: ObligationHistoryQuery, today: CivilDate) {
+    this.ensureCycleObligations(getPayCycleForDate(today), today);
+    const rawTemplatesById = new Map(
+      this.handle.db
+        .select()
+        .from(recurringTemplates)
+        .all()
+        .map((t) => [t.id, t]),
+    );
+    const typesById = new Map(
+      this.handle.db
+        .select()
+        .from(obligationTypes)
+        .all()
+        .map((t) => [t.id, t]),
+    );
+    const conditions: SQL[] = [];
+    if (filter.from) conditions.push(gte(cycleObligations.dueDate, filter.from));
+    if (filter.to) conditions.push(lte(cycleObligations.dueDate, filter.to));
+    if (filter.payCycleId) conditions.push(eq(cycleObligations.payCycleId, filter.payCycleId));
+    const matching = this.handle.db
+      .select()
+      .from(cycleObligations)
+      .where(and(...conditions))
+      .orderBy(desc(cycleObligations.dueDate), desc(cycleObligations.id))
+      .all()
+      .map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById))
+      .filter((ob) => !filter.status || ob.status === filter.status);
+    return {
+      today,
+      totalCount: matching.length,
+      limit: filter.limit,
+      offset: filter.offset,
+      items: matching.slice(filter.offset, filter.offset + filter.limit),
     };
   }
 

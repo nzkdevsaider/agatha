@@ -1,6 +1,13 @@
-import { type CivilDate, type PayCycleId, getPayCycleForDate } from "../core/calendar";
+import { z } from "zod";
+import {
+  type CivilDate,
+  type PayCycleId,
+  formatCivilDate,
+  getPayCycleForDate,
+} from "../core/calendar";
 import { isUnpaidObligationStatus } from "../core/cycles";
 import { buildCardNotifications, buildObligationNotifications } from "../core/notifications";
+import { ObligationHistoryQuerySchema } from "../core/schemas";
 import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
 
 export const obligationsModule: AgathaModule = {
@@ -46,6 +53,19 @@ export const obligationsModule: AgathaModule = {
           tentativeMovements: queryService.getPendingTentativeMovements(data.today, 25),
         };
       },
+    ),
+    moduleTool(
+      "list_obligation_history",
+      "Returns every obligation, paid or not, across past and current cycles, newest due date first. Filter by due date range, payCycleId or status; use limit and offset to paginate.",
+      {
+        ...ObligationHistoryQuerySchema.shape,
+        limit: z.coerce.number().int().min(1).max(25).default(10),
+      },
+      (args) =>
+        queryService.getObligationHistory(
+          args,
+          (args.today ?? formatCivilDate(new Date())) as CivilDate,
+        ),
     ),
     moduleTool("list_templates", "Returns the recurring obligation templates.", {}, () => ({
       templates: catalogService.listTemplates(),

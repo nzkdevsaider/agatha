@@ -6,8 +6,8 @@ import { useI18n } from "@/i18n";
 import type { ObligationView } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Paperclip, X } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { Paperclip, Undo2, X } from "lucide-react";
+import { type ReactNode, useMemo, useRef } from "react";
 import { localizeTypeName } from "./form";
 
 export interface AttachedReceipt {
@@ -30,13 +30,17 @@ const STATUS_BADGE: Record<
   Reconciled: "secondary",
 };
 
-interface ObligationTableProps {
+export interface ObligationTableProps {
   items: ObligationView[];
   receipts: Record<string, AttachedReceipt>;
   uploadingId: string | null;
   onAttach: (obligation: ObligationView, file: File) => void;
   onDetach: (obligation: ObligationView) => void;
   onPay: (obligation: ObligationView) => void;
+  onAttachPaid: (obligation: ObligationView, file: File) => void;
+  onUndo: (obligation: ObligationView) => void;
+  showCycle?: boolean;
+  footer?: ReactNode;
 }
 
 function ReceiptPicker({
@@ -90,6 +94,10 @@ export function ObligationTable({
   onAttach,
   onDetach,
   onPay,
+  onAttachPaid,
+  onUndo,
+  showCycle = false,
+  footer,
 }: ObligationTableProps) {
   const { t, tc, money, date } = useI18n();
 
@@ -110,7 +118,7 @@ export function ObligationTable({
     const renderActions = (ob: ObligationView, align: string) => {
       if (PAID_STATUSES.includes(ob.status)) {
         return (
-          <div className={cn("flex", align)}>
+          <div className={cn("flex flex-wrap items-center gap-2", align)}>
             {ob.receiptId ? (
               <Button
                 variant="link"
@@ -129,8 +137,22 @@ export function ObligationTable({
                 <span className="sr-only"> {ob.name}</span>
               </Button>
             ) : (
-              <span className="text-muted-foreground text-sm">{t("obligations.noReceipt")}</span>
+              <ReceiptPicker
+                obligation={ob}
+                uploading={uploadingId === ob.id}
+                onAttach={onAttachPaid}
+              />
             )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onUndo(ob)}
+              disabled={uploadingId === ob.id}
+            >
+              <Undo2 data-icon="inline-start" aria-hidden="true" />
+              {t("obligations.undoPayment")}
+              <span className="sr-only"> {ob.name}</span>
+            </Button>
           </div>
         );
       }
@@ -174,6 +196,7 @@ export function ObligationTable({
               <span className="text-muted-foreground text-xs tabular-nums">
                 {[
                   localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName),
+                  showCycle ? ob.payCycleId : null,
                   date(ob.dueDate),
                   ob.maxGraceDays > 0 ? tc("obligations.graceDays", ob.maxGraceDays) : null,
                 ]
@@ -208,7 +231,28 @@ export function ObligationTable({
         cell: ({ row }) => renderActions(row.original, "justify-end"),
       },
     ];
-  }, [date, money, onAttach, onDetach, onPay, receipts, t, tc, uploadingId]);
+  }, [
+    date,
+    money,
+    onAttach,
+    onAttachPaid,
+    onDetach,
+    onPay,
+    onUndo,
+    receipts,
+    showCycle,
+    t,
+    tc,
+    uploadingId,
+  ]);
 
-  return <DataTable columns={columns} data={items} getRowId={(row) => row.id} empty={null} />;
+  return (
+    <DataTable
+      columns={columns}
+      data={items}
+      getRowId={(row) => row.id}
+      empty={null}
+      footer={footer}
+    />
+  );
 }

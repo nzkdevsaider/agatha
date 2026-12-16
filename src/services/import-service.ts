@@ -95,39 +95,6 @@ export class ImportService {
     };
   }
 
-  private reverseTransaction(
-    transactionId: string,
-    occurredOn: OfxCommitRequest["items"][number]["postedOn"],
-  ) {
-    const oldTx = this.handle.db
-      .select()
-      .from(transactions)
-      .where(eq(transactions.id, transactionId))
-      .get();
-    if (!oldTx) return false;
-    const legs = oldTx.transferGroupId
-      ? this.handle.db
-          .select()
-          .from(transactions)
-          .where(eq(transactions.transferGroupId, oldTx.transferGroupId))
-          .all()
-      : [oldTx];
-    for (const leg of legs) {
-      this.ledgerService.commitTransactionInTx(
-        {
-          accountId: leg.accountId,
-          type: "ReconciliationAdjustment",
-          amountCents: -leg.amountCents,
-          category: "Reconciliation",
-          description: `OFX replace reversal: ${leg.description}`,
-          occurredOn,
-        },
-        IMPORT_ACTOR,
-      );
-    }
-    return true;
-  }
-
   commitOfx(request: OfxCommitRequest, actor = "user:ui") {
     const run = this.handle.sqlite.transaction(() => {
       let importedCount = 0;
@@ -141,7 +108,13 @@ export class ImportService {
           return;
         }
         if (item.decision === "replace" && item.replaceTransactionId) {
-          if (this.reverseTransaction(item.replaceTransactionId, item.postedOn)) replacedCount++;
+          const reversed = this.ledgerService.reverseTransactionInTx(item.replaceTransactionId, {
+            occurredOn: item.postedOn,
+            descriptionPrefix: "OFX replace reversal",
+            actor: IMPORT_ACTOR,
+            asReconciliation: true,
+          });
+          if (reversed) replacedCount++;
         }
         const commitRes = this.ledgerService.commitTransactionInTx(
           {

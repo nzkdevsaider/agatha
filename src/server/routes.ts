@@ -15,6 +15,7 @@ import {
   AiConfigUpdateSchema,
   AiTransactionsQuerySchema,
   ApproveProposalBodySchema,
+  AttachObligationReceiptInputSchema,
   AuditQuerySchema,
   CivilDateSchema,
   CreateAccountInputSchema,
@@ -26,6 +27,7 @@ import {
   CreateTransactionInputSchema,
   MobileCaptureInputSchema,
   NotificationIdSchema,
+  ObligationHistoryQuerySchema,
   OfxCommitRequestSchema,
   PayCycleIdSchema,
   PayObligationInputSchema,
@@ -222,6 +224,43 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const body = PayObligationInputSchema.parse(await c.req.json());
     const result = deps.ledgerService.payObligation(obligationId, body, "user:ui");
     return c.json(result, 200);
+  });
+
+  app.post("/api/obligations/:id/unpay", (c) => {
+    const obligationId = c.req.param("id");
+    const result = deps.ledgerService.unpayObligation(obligationId, "user:ui");
+    auditService.record({
+      actor: "user:ui",
+      action: "obligation:unpay",
+      outcome: "ok",
+      entityType: "obligation",
+      entityId: obligationId,
+      details: { reversedTransactionId: result.reversedTransactionId },
+      beforeBalances: result.beforeBalances,
+      afterBalances: result.afterBalances,
+    });
+    return c.json(result, 200);
+  });
+
+  app.post("/api/obligations/:id/receipt", async (c) => {
+    const obligationId = c.req.param("id");
+    const body = AttachObligationReceiptInputSchema.parse(await c.req.json());
+    deps.ledgerService.attachObligationReceipt(obligationId, body.receiptId);
+    auditService.record({
+      actor: "user:ui",
+      action: "obligation:attach_receipt",
+      outcome: "ok",
+      entityType: "obligation",
+      entityId: obligationId,
+      details: { receiptId: body.receiptId },
+    });
+    return c.json({ id: obligationId, receiptId: body.receiptId }, 200);
+  });
+
+  app.get("/api/obligations/history", (c) => {
+    const query = ObligationHistoryQuerySchema.parse(nonEmptyQuery(c.req.query()));
+    const today = (query.today ?? formatCivilDate(new Date())) as CivilDate;
+    return c.json(deps.queryService.getObligationHistory(query, today));
   });
 
   app.post("/api/obligations/:id/dismiss-tentative", (c) =>
