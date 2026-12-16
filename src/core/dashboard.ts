@@ -1,0 +1,648 @@
+import { z } from "zod";
+import { type ObligationStatus, isUnpaidObligationStatus } from "./cycles";
+
+export interface DashboardFacts {
+  summary: {
+    freeCashCents: number;
+    quarantinedCents: number;
+    unpaidCommittedCents: number;
+    priorCycleUnpaidCents: number;
+    totalCommittedCents: number;
+    remainingDays: number;
+    dailyAllowanceCents: number;
+  };
+  accounts: Array<{ id: string; name: string; type: string; balanceCents: number }>;
+  obligations: Array<{
+    name: string;
+    category: string;
+    status: string;
+    expectedCents: number;
+    actualCents: number | null;
+    dueDate: string;
+  }>;
+  creditCards: Array<{ name: string; debtCents: number }>;
+  leaks: Array<{ code: string; amountCents: number }>;
+  forecast: Array<{
+    payCycleId: string;
+    expectedIncomeCents: number;
+    expectedCommittedCents: number;
+    projectedFreeCashCents: number;
+  }>;
+}
+
+export type FormulaUnit = "usd" | "days";
+
+export type FormulaExpr =
+  | { kind: "term"; id: string }
+  | { kind: "sum"; id: string }
+  | { kind: "op"; op: "+" | "−" | "÷"; args: FormulaExpr[] }
+  | { kind: "round"; arg: FormulaExpr };
+
+export interface FormulaItem {
+  label: string;
+  value: number;
+}
+
+export interface FormulaTerm {
+  id: string;
+  symbol: string;
+  unit: FormulaUnit;
+  description: string;
+  sources: string[];
+  value: number;
+  items?: FormulaItem[];
+}
+
+export interface MetricEvaluation {
+  id: MetricId;
+  symbol: string;
+  unit: FormulaUnit;
+  description: string;
+  value: number;
+  verified: boolean;
+  expr: FormulaExpr;
+  terms: FormulaTerm[];
+  text: string;
+}
+
+interface TermDefinition {
+  id: string;
+  symbol: string;
+  unit: FormulaUnit;
+  description: string;
+  sources: string[];
+  compute: (facts: DashboardFacts) => number | FormulaItem[];
+}
+
+interface MetricDefinition {
+  symbol: string;
+  unit: FormulaUnit;
+  description: string;
+  reported: (facts: DashboardFacts) => number;
+  terms: TermDefinition[];
+  expr: FormulaExpr;
+}
+
+const MAIN_CHECKING_ID = "acc-checking";
+
+const term = (id: string): FormulaExpr => ({ kind: "term", id });
+const sum = (id: string): FormulaExpr => ({ kind: "sum", id });
+
+const TERMS = {
+  checking: {
+    id: "checking",
+    symbol: "C",
+    unit: "usd",
+    description: "Ledger balance of the main checking account (acc-checking)",
+    sources: ["accounts.opening_balance_cents", "transactions.amount_cents (acc-checking)"],
+    compute: (facts) =>
+      facts.accounts.find((account) => account.id === MAIN_CHECKING_ID)?.balanceCents ?? 0,
+  },
+  reserve: {
+    id: "reserve",
+    symbol: "Q",
+    unit: "usd",
+    description: "Carryover reserve held back until its release date (0 without an active rule)",
+    sources: ["carryover_rules", "transactions.amount_cents (Income of this cycle)"],
+    compute: (facts) => facts.summary.quarantinedCents,
+  },
+  unpaid: {
+    id: "unpaid",
+    symbol: "U",
+    unit: "usd",
+    description: "Expected amount of this cycle's obligations that are not paid yet",
+    sources: ["cycle_obligations.status", "recurring_templates.expected_cents"],
+    compute: (facts) =>
+      facts.obligations
+        .filter((obligation) => isUnpaidObligationStatus(obligation.status as ObligationStatus))
+        .map((obligation) => ({ label: obligation.name, value: obligation.expectedCents })),
+  },
+  priorUnpaid: {
+    id: "priorUnpaid",
+    symbol: "P",
+    unit: "usd",
+    description: "Obligations from earlier cycles that are still unpaid",
+    sources: ["cycle_obligations (earlier cycles)", "recurring_templates.expected_cents"],
+    compute: (facts) => facts.summary.priorCycleUnpaidCents,
+  },
+  freeCash: {
+    id: "freeCash",
+    symbol: "L",
+    unit: "usd",
+    description: "Free cash of this cycle",
+    sources: ["dashboard metric freeCash"],
+    compute: (facts) => facts.summary.freeCashCents,
+  },
+  remainingDays: {
+    id: "remainingDays",
+    symbol: "N",
+    unit: "days",
+    description: "Days left in the current Q15/Q30 pay cycle, today included",
+    sources: ["calendar (America/Panama pay cycle window)"],
+    compute: (facts) => facts.summary.remainingDays,
+  },
+  obligationAmounts: {
+    id: "obligationAmounts",
+    symbol: "o",
+    unit: "usd",
+    description: "Each obligation of this cycle: the paid amount when paid, otherwise the expected",
+    sources: ["cycle_obligations.actual_cents", "recurring_templates.expected_cents"],
+    compute: (facts) =>
+      facts.obligations.map((obligation) => ({
+        label: obligation.name,
+        value: obligation.actualCents ?? obligation.expectedCents,
+      })),
+  },
+  cashBalances: {
+    id: "cashBalances",
+    symbol: "b",
+    unit: "usd",
+    description: "Balance of each checking and savings account",
+    sources: ["accounts.opening_balance_cents", "transactions.amount_cents"],
+    compute: (facts) =>
+      facts.accounts
+        .filter((account) => account.type === "Checking" || account.type === "Savings")
+        .map((account) => ({ label: account.name, value: account.balanceCents })),
+  },
+  cardDebts: {
+    id: "cardDebts",
+    symbol: "k",
+    unit: "usd",
+    description: "Projected debt of each credit card",
+    sources: ["accounts (CreditCard)", "transactions.amount_cents"],
+    compute: (facts) =>
+      facts.creditCards.map((card) => ({ label: card.name, value: card.debtCents })),
+  },
+  leakAmounts: {
+    id: "leakAmounts",
+    symbol: "f",
+    unit: "usd",
+    description: "Amount of each detected money leak",
+    sources: ["cycle_obligations", "statement_snapshots.delta_cents"],
+    compute: (facts) => facts.leaks.map((leak) => ({ label: leak.code, value: leak.amountCents })),
+  },
+} satisfies Record<string, TermDefinition>;
+
+const sumOf = (items: FormulaItem[]) => items.reduce((total, item) => total + item.value, 0);
+
+export const METRIC_IDS = [
+  "freeCash",
+  "dailyAllowance",
+  "committed",
+  "unpaidCommitted",
+  "cash",
+  "cardDebt",
+  "netPosition",
+  "leaks",
+] as const;
+
+export type MetricId = (typeof METRIC_IDS)[number];
+
+const METRICS: Record<MetricId, MetricDefinition> = {
+  freeCash: {
+    symbol: "L",
+    unit: "usd",
+    description:
+      "Money you can still spend this cycle: main checking balance minus the carryover reserve, this cycle's unpaid obligations and earlier unpaid obligations",
+    reported: (facts) => facts.summary.freeCashCents,
+    terms: [TERMS.checking, TERMS.reserve, TERMS.unpaid, TERMS.priorUnpaid],
+    expr: {
+      kind: "op",
+      op: "−",
+      args: [term("checking"), term("reserve"), term("unpaid"), term("priorUnpaid")],
+    },
+  },
+  dailyAllowance: {
+    symbol: "D",
+    unit: "usd",
+    description: "Free cash spread evenly over the days left in the cycle",
+    reported: (facts) => facts.summary.dailyAllowanceCents,
+    terms: [TERMS.freeCash, TERMS.remainingDays],
+    expr: {
+      kind: "round",
+      arg: { kind: "op", op: "÷", args: [term("freeCash"), term("remainingDays")] },
+    },
+  },
+  committed: {
+    symbol: "T",
+    unit: "usd",
+    description: "Total committed to this cycle's obligations",
+    reported: (facts) => facts.summary.totalCommittedCents,
+    terms: [TERMS.obligationAmounts],
+    expr: sum("obligationAmounts"),
+  },
+  unpaidCommitted: {
+    symbol: "U",
+    unit: "usd",
+    description: "Still to pay in this cycle's obligations",
+    reported: (facts) => facts.summary.unpaidCommittedCents,
+    terms: [TERMS.unpaid],
+    expr: sum("unpaid"),
+  },
+  cash: {
+    symbol: "B",
+    unit: "usd",
+    description: "Money in checking and savings accounts",
+    reported: (facts) => sumOf(TERMS.cashBalances.compute(facts)),
+    terms: [TERMS.cashBalances],
+    expr: sum("cashBalances"),
+  },
+  cardDebt: {
+    symbol: "K",
+    unit: "usd",
+    description: "Projected debt across credit cards",
+    reported: (facts) => sumOf(TERMS.cardDebts.compute(facts)),
+    terms: [TERMS.cardDebts],
+    expr: sum("cardDebts"),
+  },
+  netPosition: {
+    symbol: "W",
+    unit: "usd",
+    description: "Cash in checking and savings minus credit card debt",
+    reported: (facts) =>
+      sumOf(TERMS.cashBalances.compute(facts)) - sumOf(TERMS.cardDebts.compute(facts)),
+    terms: [
+      {
+        ...TERMS.cashBalances,
+        symbol: "B",
+        compute: (facts) => sumOf(TERMS.cashBalances.compute(facts)),
+      },
+      {
+        ...TERMS.cardDebts,
+        symbol: "K",
+        compute: (facts) => sumOf(TERMS.cardDebts.compute(facts)),
+      },
+    ],
+    expr: { kind: "op", op: "−", args: [term("cashBalances"), term("cardDebts")] },
+  },
+  leaks: {
+    symbol: "F",
+    unit: "usd",
+    description: "Total of detected money leaks this cycle",
+    reported: (facts) => sumOf(TERMS.leakAmounts.compute(facts)),
+    terms: [TERMS.leakAmounts],
+    expr: sum("leakAmounts"),
+  },
+};
+
+function resolveTerm(definition: TermDefinition, facts: DashboardFacts): FormulaTerm {
+  const computed = definition.compute(facts);
+  const { compute: _compute, ...rest } = definition;
+  return Array.isArray(computed)
+    ? { ...rest, value: sumOf(computed), items: computed }
+    : { ...rest, value: computed };
+}
+
+const findTerm = (terms: FormulaTerm[], id: string) => {
+  const found = terms.find((candidate) => candidate.id === id);
+  if (!found) throw new Error(`Unknown formula term: ${id}`);
+  return found;
+};
+
+export function evaluateFormula(expr: FormulaExpr, terms: FormulaTerm[]): number {
+  switch (expr.kind) {
+    case "term":
+    case "sum":
+      return findTerm(terms, expr.id).value;
+    case "round":
+      return Math.round(evaluateFormula(expr.arg, terms));
+    case "op": {
+      const [first = 0, ...rest] = expr.args.map((arg) => evaluateFormula(arg, terms));
+      if (expr.op === "÷") return rest[0] ? first / rest[0] : 0;
+      return rest.reduce(
+        (total, value) => (expr.op === "+" ? total + value : total - value),
+        first,
+      );
+    }
+  }
+}
+
+export function formatFormulaValue(value: number, unit: FormulaUnit): string {
+  const text = unit === "usd" ? (Math.abs(value) / 100).toFixed(2) : String(Math.abs(value));
+  return value < 0 ? `−${text}` : text;
+}
+
+function renderSymbols(expr: FormulaExpr, terms: FormulaTerm[]): string {
+  switch (expr.kind) {
+    case "term":
+      return findTerm(terms, expr.id).symbol;
+    case "sum":
+      return `Σ ${findTerm(terms, expr.id).symbol}ᵢ`;
+    case "round":
+      return `round(${renderSymbols(expr.arg, terms)})`;
+    case "op":
+      return expr.args
+        .map((arg) =>
+          arg.kind === "op" ? `(${renderSymbols(arg, terms)})` : renderSymbols(arg, terms),
+        )
+        .join(` ${expr.op} `);
+  }
+}
+
+function renderValues(expr: FormulaExpr, terms: FormulaTerm[]): string {
+  switch (expr.kind) {
+    case "term": {
+      const found = findTerm(terms, expr.id);
+      return formatFormulaValue(found.value, found.unit);
+    }
+    case "sum": {
+      const found = findTerm(terms, expr.id);
+      const items = found.items ?? [];
+      return items.length === 0
+        ? formatFormulaValue(0, found.unit)
+        : items.map((item) => formatFormulaValue(item.value, found.unit)).join(" + ");
+    }
+    case "round":
+      return `round(${renderValues(expr.arg, terms)})`;
+    case "op":
+      return expr.args
+        .map((arg) =>
+          arg.kind === "op" ? `(${renderValues(arg, terms)})` : renderValues(arg, terms),
+        )
+        .join(` ${expr.op} `);
+  }
+}
+
+export function evaluateMetric(id: MetricId, facts: DashboardFacts): MetricEvaluation {
+  const definition = METRICS[id];
+  const terms = definition.terms.map((candidate) => resolveTerm(candidate, facts));
+  const value = definition.reported(facts);
+  const verified = evaluateFormula(definition.expr, terms) === value;
+  const text = [
+    definition.symbol,
+    renderSymbols(definition.expr, terms),
+    renderValues(definition.expr, terms),
+    formatFormulaValue(value, definition.unit),
+  ].join(" = ");
+  return {
+    id,
+    symbol: definition.symbol,
+    unit: definition.unit,
+    description: definition.description,
+    value,
+    verified,
+    expr: definition.expr,
+    terms,
+    text,
+  };
+}
+
+export const DATASET_IDS = ["forecast", "obligations", "accounts", "cards", "leaks"] as const;
+
+export type DatasetId = (typeof DATASET_IDS)[number];
+
+export interface DatasetField {
+  name: string;
+  description: string;
+  formula?: string;
+}
+
+export type DatasetRow = Record<string, string | number | null>;
+
+export interface DatasetEvaluation {
+  id: DatasetId;
+  description: string;
+  sources: string[];
+  fields: DatasetField[];
+  rows: DatasetRow[];
+  verified: boolean;
+}
+
+interface DatasetDefinition {
+  description: string;
+  sources: string[];
+  fields: DatasetField[];
+  rows: (facts: DashboardFacts) => DatasetRow[];
+  verify?: (facts: DashboardFacts) => boolean;
+}
+
+const dollars = (valueCents: number) => valueCents / 100;
+
+const DATASETS: Record<DatasetId, DatasetDefinition> = {
+  forecast: {
+    description: "Rolling forecast of the next six pay cycles",
+    sources: ["recurring_templates.expected_cents", "settings (expected net income per cycle)"],
+    fields: [
+      { name: "cycle", description: "Pay cycle id (YYYY-MM-Q15 or YYYY-MM-Q30)" },
+      { name: "income", description: "Expected net income of the cycle (USD)" },
+      {
+        name: "committed",
+        description: "Sum of the expected amounts of the cycle's obligations (USD)",
+      },
+      {
+        name: "projectedFree",
+        description: "Projected free cash of the cycle (USD)",
+        formula: "projectedFree = income − committed",
+      },
+    ],
+    rows: (facts) =>
+      facts.forecast.map((row) => ({
+        cycle: row.payCycleId,
+        income: dollars(row.expectedIncomeCents),
+        committed: dollars(row.expectedCommittedCents),
+        projectedFree: dollars(row.projectedFreeCashCents),
+      })),
+    verify: (facts) =>
+      facts.forecast.every(
+        (row) =>
+          row.expectedIncomeCents - row.expectedCommittedCents === row.projectedFreeCashCents,
+      ),
+  },
+  obligations: {
+    description: "Obligations of the current pay cycle",
+    sources: ["cycle_obligations", "recurring_templates"],
+    fields: [
+      { name: "name", description: "Obligation name" },
+      { name: "category", description: "Category" },
+      {
+        name: "status",
+        description: "Upcoming, Due, GracePeriod, Overdue, PaidUnverified or PaidWithProof",
+      },
+      { name: "dueDate", description: "Due date (YYYY-MM-DD)" },
+      { name: "expected", description: "Expected amount (USD)" },
+      { name: "actual", description: "Paid amount (USD), null while unpaid" },
+      {
+        name: "amount",
+        description: "Amount that counts for the cycle (USD)",
+        formula: "amount = actual ?? expected",
+      },
+    ],
+    rows: (facts) =>
+      facts.obligations.map((obligation) => ({
+        name: obligation.name,
+        category: obligation.category,
+        status: obligation.status,
+        dueDate: obligation.dueDate,
+        expected: dollars(obligation.expectedCents),
+        actual: obligation.actualCents === null ? null : dollars(obligation.actualCents),
+        amount: dollars(obligation.actualCents ?? obligation.expectedCents),
+      })),
+  },
+  accounts: {
+    description: "Accounts and cards with their ledger balance",
+    sources: ["accounts", "transactions.amount_cents"],
+    fields: [
+      { name: "name", description: "Account name" },
+      { name: "type", description: "Checking, Savings or CreditCard" },
+      {
+        name: "balance",
+        description: "Ledger balance (USD)",
+        formula: "balance = opening balance + Σ movements of the account",
+      },
+    ],
+    rows: (facts) =>
+      facts.accounts.map((account) => ({
+        name: account.name,
+        type: account.type,
+        balance: dollars(account.balanceCents),
+      })),
+  },
+  cards: {
+    description: "Projected debt of each credit card",
+    sources: ["accounts (CreditCard)", "transactions.amount_cents"],
+    fields: [
+      { name: "name", description: "Card name" },
+      {
+        name: "debt",
+        description: "Projected debt (USD)",
+        formula: "debt = max(0, −card balance)",
+      },
+    ],
+    rows: (facts) =>
+      facts.creditCards.map((card) => ({ name: card.name, debt: dollars(card.debtCents) })),
+  },
+  leaks: {
+    description: "Money leaks detected in the current cycle",
+    sources: ["cycle_obligations", "statement_snapshots.delta_cents"],
+    fields: [
+      {
+        name: "kind",
+        description: "FREE_CASH_OVERSPENT, STATEMENT_VARIANCE, BILL_CREEP or MISSING_RECEIPT",
+      },
+      { name: "amount", description: "Leak amount (USD)" },
+    ],
+    rows: (facts) =>
+      facts.leaks.map((leak) => ({ kind: leak.code, amount: dollars(leak.amountCents) })),
+  },
+};
+
+export function evaluateDataset(id: DatasetId, facts: DashboardFacts): DatasetEvaluation {
+  const definition = DATASETS[id];
+  return {
+    id,
+    description: definition.description,
+    sources: definition.sources,
+    fields: definition.fields,
+    rows: definition.rows(facts),
+    verified: definition.verify ? definition.verify(facts) : true,
+  };
+}
+
+const FORBIDDEN_SPEC_KEYS = new Set(["data", "datasets", "url", "href"]);
+const SPEC_ROOT_KEYS = ["mark", "layer", "concat", "hconcat", "vconcat", "facet", "repeat"];
+const MAX_SPEC_LENGTH = 20_000;
+
+function findForbiddenKey(value: unknown): string | null {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findForbiddenKey(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (value === null || typeof value !== "object") return null;
+  for (const [key, child] of Object.entries(value)) {
+    if (FORBIDDEN_SPEC_KEYS.has(key)) return key;
+    const found = findForbiddenKey(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+export const VegaLiteSpecSchema = z.record(z.string(), z.unknown()).superRefine((spec, ctx) => {
+  if (!SPEC_ROOT_KEYS.some((key) => key in spec)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Spec needs one of: ${SPEC_ROOT_KEYS.join(", ")}`,
+    });
+  }
+  const forbidden = findForbiddenKey(spec);
+  if (forbidden) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `"${forbidden}" is not allowed: the chart receives its rows from the selected dataset`,
+    });
+  }
+  if (JSON.stringify(spec).length > MAX_SPEC_LENGTH) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Spec is too large" });
+  }
+});
+
+const WidgetIdSchema = z
+  .string()
+  .regex(/^[a-z0-9-]{1,40}$/, "Use 1-40 lowercase letters, digits or dashes");
+const SpanSchema = z.number().int().min(1).max(12).default(12);
+
+export const SECTION_IDS = ["balances", "leaks", "forecast"] as const;
+
+export const DashboardWidgetSchema = z.discriminatedUnion("kind", [
+  z.object({
+    id: WidgetIdSchema,
+    kind: z.literal("metric"),
+    metric: z.enum(METRIC_IDS),
+    span: SpanSchema,
+  }),
+  z.object({
+    id: WidgetIdSchema,
+    kind: z.literal("chart"),
+    title: z.string().trim().min(1).max(80).optional(),
+    dataset: z.enum(DATASET_IDS),
+    spec: VegaLiteSpecSchema,
+    span: SpanSchema,
+    height: z.number().int().min(120).max(600).default(260),
+  }),
+  z.object({
+    id: WidgetIdSchema,
+    kind: z.literal("section"),
+    section: z.enum(SECTION_IDS),
+    span: SpanSchema,
+  }),
+]);
+
+export type DashboardWidget = z.infer<typeof DashboardWidgetSchema>;
+
+export const DashboardLayoutSchema = z
+  .object({ widgets: z.array(DashboardWidgetSchema).min(1).max(24) })
+  .refine(
+    (layout) => new Set(layout.widgets.map((widget) => widget.id)).size === layout.widgets.length,
+    {
+      message: "Widget ids must be unique",
+    },
+  );
+
+export type DashboardLayout = z.infer<typeof DashboardLayoutSchema>;
+
+export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
+  widgets: [
+    { id: "free-cash", kind: "metric", metric: "freeCash", span: 4 },
+    { id: "daily-allowance", kind: "metric", metric: "dailyAllowance", span: 4 },
+    { id: "committed", kind: "metric", metric: "committed", span: 4 },
+    { id: "balances", kind: "section", section: "balances", span: 6 },
+    { id: "leaks", kind: "section", section: "leaks", span: 6 },
+    {
+      id: "forecast-chart",
+      kind: "chart",
+      dataset: "forecast",
+      span: 12,
+      height: 260,
+      spec: {
+        mark: { type: "bar", tooltip: true },
+        encoding: {
+          x: { field: "cycle", type: "ordinal", title: null, axis: { labelAngle: 0 } },
+          y: { field: "projectedFree", type: "quantitative", title: "USD" },
+        },
+      },
+    },
+    { id: "forecast", kind: "section", section: "forecast", span: 12 },
+  ],
+};
