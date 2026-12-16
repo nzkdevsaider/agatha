@@ -84,6 +84,64 @@ describe("AI chat token budget", () => {
     expect(res.reply).toStartWith("No se preparó ningún cambio: Category cat-missing not found");
   });
 
+  test("a reply that claims staged changes without calling a proposal tool is challenged once, then flagged", async () => {
+    const bodies: Array<{ messages: Array<{ role: string; content: string | null }> }> = [];
+    const mockFetch = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return completion({
+        content: "Los cambios están listos para tu aprobación en la campana de notificaciones.",
+      });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    const res = await ai.chat({
+      messages: [{ role: "user", content: "Elimina las categorias repetidas" }],
+      locale: "es",
+    });
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]?.messages.at(-1)?.content).toContain(
+      "You said changes are ready for approval, but no proposal was staged in this turn.",
+    );
+    expect(res.reply).toStartWith("No se preparó ningún cambio.");
+  });
+
+  test("a challenged reply that then stages a proposal is kept as is", async () => {
+    const bankFees = env.categoryService.create("BankFees", "test");
+    let calls = 0;
+    const mockFetch = (async (_url: string, _init?: RequestInit) => {
+      calls++;
+      if (calls === 1) return completion({ content: "Listo para tu aprobación." });
+      if (calls === 2) {
+        return completion({
+          content: null,
+          tool_calls: [
+            {
+              id: "call-1",
+              type: "function",
+              function: {
+                name: "propose_category_changes",
+                arguments: JSON.stringify({
+                  summary: "Traducir",
+                  renames: [{ categoryId: bankFees.id, name: "Comisiones" }],
+                  assignments: [],
+                }),
+              },
+            },
+          ],
+        });
+      }
+      return completion({ content: "Listo para tu aprobación." });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    const res = await ai.chat({ messages: [{ role: "user", content: "Fusiona" }], locale: "es" });
+
+    expect(calls).toBe(3);
+    expect(res.stagedProposals).toHaveLength(1);
+    expect(res.reply).toBe("Listo para tu aprobación.");
+  });
+
   test("a reply cut by the length cap ends with an ellipsis", async () => {
     const mockFetch = (async (_url: string, _init?: RequestInit) =>
       completion({ content: "Una respuesta muy larga" }, "length")) as typeof fetch;

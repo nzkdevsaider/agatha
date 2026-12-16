@@ -48,8 +48,17 @@ const toolError = (content: string) => {
   return typeof parsed.error === "string" ? parsed.error : null;
 };
 
-const nothingStagedNotice = (locale: string, error: string) =>
-  locale === "es" ? `No se preparó ningún cambio: ${error}` : `Nothing was staged: ${error}`;
+const nothingStagedNotice = (locale: string, error?: string) => {
+  const notice = locale === "es" ? "No se preparó ningún cambio" : "Nothing was staged";
+  return error ? `${notice}: ${error}` : `${notice}.`;
+};
+
+const STAGED_CLAIM = /aprobaci|aprobar|approv|notificaci|notification|campana|bell/i;
+
+const claimsStagedChanges = (reply: string) => STAGED_CLAIM.test(reply);
+
+const UNBACKED_CLAIM_CHALLENGE =
+  "You said changes are ready for approval, but no proposal was staged in this turn. If the user asked for a change, call the matching propose_* tool now. Otherwise answer without mentioning approval.";
 
 const truncatedReply = (locale: string) =>
   locale === "es"
@@ -642,10 +651,11 @@ export class AiChatService {
     const toolsUsed: string[] = [];
     const stagedProposals: StagedProposal[] = [];
     const proposalErrors: string[] = [];
+    let challengedClaim = false;
     const result = (reply: string) => ({
       reply:
-        stagedProposals.length === 0 && proposalErrors.length > 0
-          ? `${nothingStagedNotice(request.locale, proposalErrors.at(-1) ?? "")}\n\n${reply}`
+        stagedProposals.length === 0 && (proposalErrors.length > 0 || claimsStagedChanges(reply))
+          ? `${nothingStagedNotice(request.locale, proposalErrors.at(-1))}\n\n${reply}`
           : reply,
       toolsUsed,
       stagedProposalIds: stagedProposals.map((proposal) => proposal.id),
@@ -655,7 +665,13 @@ export class AiChatService {
     for (let step = 0; step < MAX_TOOL_STEPS; step++) {
       const assistantMsg = await this.requestCompletion(history, "auto", signal);
       if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
-        return result(assistantMsg.content ?? truncatedReply(request.locale));
+        const reply = assistantMsg.content ?? truncatedReply(request.locale);
+        if (!challengedClaim && stagedProposals.length === 0 && claimsStagedChanges(reply)) {
+          challengedClaim = true;
+          history.push(assistantMsg, { role: "system", content: UNBACKED_CLAIM_CHALLENGE });
+          continue;
+        }
+        return result(reply);
       }
       history.push(assistantMsg);
       for (const call of assistantMsg.tool_calls) {
