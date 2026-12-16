@@ -103,7 +103,7 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
       {[...warningsByDueDate].map(([dueDate, names]) => (
         <Alert key={dueDate} className="border-warning/40 bg-warning/10">
           <TriangleAlert aria-hidden="true" />
-          <AlertDescription className="[overflow-wrap:anywhere]">
+          <AlertDescription className="text-foreground [overflow-wrap:anywhere]">
             {t("mission.collision", {
               card: cardNames.format(names),
               dueDate: date(dueDate),
