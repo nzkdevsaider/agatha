@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { type CivilDate, type PayCycleId, getPayCycleForDate } from "../core/calendar";
 import {
   DEFAULT_DASHBOARD_LAYOUT,
@@ -20,6 +21,35 @@ const LAYOUT_KEY = "dashboard.layout";
 const HISTORY_KEY = "dashboard.layoutHistory";
 const HISTORY_LIMIT = 10;
 
+export type LayoutSource = "user" | "ai" | "default";
+
+export interface LayoutVersion {
+  layout: DashboardLayout;
+  savedAt: string | null;
+  source: LayoutSource;
+}
+
+const DEFAULT_VERSION: LayoutVersion = {
+  layout: DEFAULT_DASHBOARD_LAYOUT,
+  savedAt: null,
+  source: "default",
+};
+
+const LayoutVersionSchema = z.object({
+  layout: DashboardLayoutSchema,
+  savedAt: z.string().nullable(),
+  source: z.enum(["user", "ai", "default"]),
+});
+
+function parseVersion(raw: unknown): LayoutVersion | null {
+  const version = LayoutVersionSchema.safeParse(raw);
+  if (version.success) return version.data;
+  const bareLayout = DashboardLayoutSchema.safeParse(raw);
+  if (!bareLayout.success) return null;
+  const isDefault = JSON.stringify(bareLayout.data) === JSON.stringify(DEFAULT_DASHBOARD_LAYOUT);
+  return { layout: bareLayout.data, savedAt: null, source: isDefault ? "default" : "user" };
+}
+
 export interface DescribedWidget {
   id: string;
   kind: DashboardWidget["kind"];
@@ -35,19 +65,31 @@ export class DashboardService {
   ) {}
 
   getLayout(): { layout: DashboardLayout; canUndo: boolean } {
-    const saved = DashboardLayoutSchema.safeParse(this.settingsService.read(LAYOUT_KEY));
-    return {
-      layout: saved.success ? saved.data : DEFAULT_DASHBOARD_LAYOUT,
-      canUndo: this.history().length > 0,
-    };
+    return { layout: this.current().layout, canUndo: this.history().length > 0 };
   }
 
-  setLayout(input: unknown): { layout: DashboardLayout; canUndo: boolean } {
+  getHistory(): { current: LayoutVersion; items: LayoutVersion[] } {
+    return { current: this.current(), items: this.history() };
+  }
+
+  setLayout(input: unknown, source: Exclude<LayoutSource, "default"> = "user") {
     const layout = DashboardLayoutSchema.parse(input);
-    const previous = this.getLayout().layout;
-    this.settingsService.write(HISTORY_KEY, [previous, ...this.history()].slice(0, HISTORY_LIMIT));
-    this.settingsService.write(LAYOUT_KEY, layout);
+    this.settingsService.write(
+      HISTORY_KEY,
+      [this.current(), ...this.history()].slice(0, HISTORY_LIMIT),
+    );
+    this.settingsService.write(LAYOUT_KEY, {
+      layout,
+      savedAt: new Date().toISOString(),
+      source,
+    } satisfies LayoutVersion);
     return this.getLayout();
+  }
+
+  restore(index: number, source: Exclude<LayoutSource, "default"> = "user") {
+    const version = this.history()[index];
+    if (!version) throw notFound("LAYOUT_VERSION_NOT_FOUND", `No layout version at ${index}`);
+    return this.setLayout(version.layout, source);
   }
 
   undo(): { layout: DashboardLayout; canUndo: boolean } {
@@ -58,8 +100,8 @@ export class DashboardService {
     return this.getLayout();
   }
 
-  reset(): { layout: DashboardLayout; canUndo: boolean } {
-    return this.setLayout(DEFAULT_DASHBOARD_LAYOUT);
+  reset(source: Exclude<LayoutSource, "default"> = "user") {
+    return this.setLayout(DEFAULT_DASHBOARD_LAYOUT, source);
   }
 
   facts(today: CivilDate, payCycleId: PayCycleId = getPayCycleForDate(today)): DashboardFacts {
@@ -146,12 +188,16 @@ export class DashboardService {
     };
   }
 
-  private history(): DashboardLayout[] {
+  private current(): LayoutVersion {
+    return parseVersion(this.settingsService.read(LAYOUT_KEY)) ?? DEFAULT_VERSION;
+  }
+
+  private history(): LayoutVersion[] {
     const raw = this.settingsService.read(HISTORY_KEY);
     if (!Array.isArray(raw)) return [];
     return raw.flatMap((entry) => {
-      const parsed = DashboardLayoutSchema.safeParse(entry);
-      return parsed.success ? [parsed.data] : [];
+      const version = parseVersion(entry);
+      return version ? [version] : [];
     });
   }
 }

@@ -282,10 +282,20 @@ export interface AppNotificationView {
     | { type: "open_card"; cardId: string };
 }
 
+export interface LayoutVersionView {
+  layout: DashboardLayout;
+  savedAt: string | null;
+  source: "user" | "ai" | "default";
+}
+
+export interface LayoutHistoryView {
+  current: LayoutVersionView;
+  items: LayoutVersionView[];
+}
+
 export interface DashboardView {
   today: string;
   layout: DashboardLayout;
-  canUndoLayout: boolean;
   metrics: Record<MetricId, MetricEvaluation>;
   payCycleId: string;
   window: {
@@ -571,9 +581,12 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(layout),
     }),
-  undoDashboardLayout: () =>
-    requestJson<{ layout: DashboardLayout; canUndo: boolean }>("/api/dashboard/layout/undo", {
+  getDashboardLayoutHistory: () => requestJson<LayoutHistoryView>("/api/dashboard/layout/history"),
+  restoreDashboardLayout: (index: number) =>
+    requestJson<{ layout: DashboardLayout; canUndo: boolean }>("/api/dashboard/layout/restore", {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index }),
     }),
   resetDashboardLayout: () =>
     requestJson<{ layout: DashboardLayout; canUndo: boolean }>("/api/dashboard/layout/reset", {

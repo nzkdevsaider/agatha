@@ -26,7 +26,7 @@ export const missionModule: AgathaModule = {
         "set_dashboard_layout",
         `Replaces the whole dashboard layout (applied immediately, the user can undo). Widgets render in order on a 12-column grid; span is the width (1-12). Kinds: metric {id, kind:"metric", metric, span} with metric one of:\n${describeMetricCatalog()}\nchart {id, kind:"chart", title?, dataset, spec, span, height 120-600} where spec is a Vega-Lite spec WITHOUT data, datasets, url or href (rows come from the dataset; money fields are USD numbers), datasets:\n${describeDatasetCatalog()}\nsection {id, kind:"section", section, span} with section one of ${SECTION_IDS.join(", ")}. Ids: lowercase letters, digits, dashes, unique. Call describe_dashboard first and keep the widgets the user did not ask to change. Write chart titles in the user's language.`,
         { widgets: z.array(DashboardWidgetSchema).min(1).max(24) },
-        (layout) => dashboardService.setLayout(layout),
+        (layout) => dashboardService.setLayout(layout, "ai"),
       ),
       moduleTool("undo_dashboard_layout", "Restores the previous dashboard layout.", {}, () =>
         dashboardService.undo(),
@@ -35,7 +35,7 @@ export const missionModule: AgathaModule = {
         "reset_dashboard_layout",
         "Restores the default dashboard layout (undoable).",
         {},
-        () => dashboardService.reset(),
+        () => dashboardService.reset("ai"),
       ),
       moduleTool(
         "get_cycle_summary",

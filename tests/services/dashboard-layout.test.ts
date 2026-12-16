@@ -48,6 +48,34 @@ describe("dashboard layout", () => {
     expect(service.getLayout().layout.widgets[0]?.id).toBe("cards");
   });
 
+  test("the history lists earlier versions newest first with who saved them, and any can be restored", () => {
+    service.setLayout(chartLayout, "ai");
+    service.setLayout({ widgets: [{ id: "net", kind: "metric", metric: "netPosition" }] }, "user");
+
+    const history = service.getHistory();
+    expect(history.current.source).toBe("user");
+    expect(history.current.layout.widgets[0]?.id).toBe("net");
+    expect(history.items.map((version) => [version.source, version.layout.widgets[0]?.id])).toEqual(
+      [
+        ["ai", "cards"],
+        ["default", "free-cash"],
+      ],
+    );
+    expect(history.items[0]?.savedAt).toEqual(expect.any(String));
+    expect(history.items[1]?.savedAt).toBeNull();
+
+    service.restore(1);
+    const after = service.getHistory();
+    expect(after.current.layout).toEqual(DEFAULT_DASHBOARD_LAYOUT);
+    expect(after.current.source).toBe("user");
+    expect(after.items.map((version) => version.layout.widgets[0]?.id)).toEqual([
+      "net",
+      "cards",
+      "free-cash",
+    ]);
+    expect(() => service.restore(9)).toThrow();
+  });
+
   test("an invalid layout is rejected and the saved one is kept", () => {
     expect(() =>
       service.setLayout({
@@ -70,7 +98,7 @@ describe("dashboard layout", () => {
     expect(chart?.explanation).toContain("projectedFree = income − committed");
   });
 
-  test("the layout routes save, undo and reset, and the dashboard payload carries the layout", async () => {
+  test("the layout routes save, list history, restore and reset, and the dashboard payload carries the layout", async () => {
     const app = createAgathaApp({ ...env });
     const put = await app.request("/api/dashboard/layout", {
       method: "PUT",
@@ -80,15 +108,29 @@ describe("dashboard layout", () => {
     expect(put.status).toBe(200);
     const dashboard = (await (await app.request("/api/dashboard?today=2026-12-16")).json()) as {
       layout: { widgets: Array<{ id: string }> };
-      canUndoLayout: boolean;
       metrics: Record<string, { verified: boolean }>;
     };
     expect(dashboard.layout.widgets[0]?.id).toBe("cards");
-    expect(dashboard.canUndoLayout).toBe(true);
     expect(dashboard.metrics.freeCash?.verified).toBe(true);
 
-    const undo = await app.request("/api/dashboard/layout/undo", { method: "POST" });
-    expect(((await undo.json()) as { layout: unknown }).layout).toEqual(DEFAULT_DASHBOARD_LAYOUT);
+    const history = (await (await app.request("/api/dashboard/layout/history")).json()) as {
+      current: { source: string };
+      items: Array<{ source: string }>;
+    };
+    expect(history.current.source).toBe("user");
+    expect(history.items.map((version) => version.source)).toEqual(["default"]);
+
+    const restore = await app.request("/api/dashboard/layout/restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index: 0 }),
+    });
+    expect(((await restore.json()) as { layout: unknown }).layout).toEqual(
+      DEFAULT_DASHBOARD_LAYOUT,
+    );
+
+    const reset = await app.request("/api/dashboard/layout/reset", { method: "POST" });
+    expect(reset.status).toBe(200);
     const bad = await app.request("/api/dashboard/layout", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

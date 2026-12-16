@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
-import { ZodError } from "zod";
+import { ZodError, z } from "zod";
 import { toAiPayload } from "../core/ai-payload";
 import {
   type CivilDate,
@@ -209,12 +209,11 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       cyclesCount: 6,
       today,
     });
-    const { layout, canUndo } = dashboardService.getLayout();
+    const { layout } = dashboardService.getLayout();
     return c.json({
       ...cycle,
       forecast: projection.rows,
       layout,
-      canUndoLayout: canUndo,
       metrics: dashboardService.metrics({ ...cycle, forecast: projection.rows }),
       notificationCount: notificationService.list(today).length,
       autoBackup: deps.autoBackup?.getStatus() ?? null,
@@ -225,7 +224,12 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     c.json(dashboardService.setLayout(await c.req.json())),
   );
 
-  app.post("/api/dashboard/layout/undo", (c) => c.json(dashboardService.undo()));
+  app.get("/api/dashboard/layout/history", (c) => c.json(dashboardService.getHistory()));
+
+  app.post("/api/dashboard/layout/restore", async (c) => {
+    const { index } = z.object({ index: z.number().int().min(0) }).parse(await c.req.json());
+    return c.json(dashboardService.restore(index));
+  });
 
   app.post("/api/dashboard/layout/reset", (c) => c.json(dashboardService.reset()));
 

@@ -3,11 +3,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
-import { LayoutTemplate, TriangleAlert, Undo2 } from "lucide-react";
-import { Suspense, lazy, useMemo, useState } from "react";
+import { TriangleAlert } from "lucide-react";
+import { Suspense, lazy, useMemo } from "react";
 import { type PayCycleId, getCycleDateWindow } from "../../core/calendar";
 import {
   type DashboardWidget,
@@ -17,10 +16,11 @@ import {
 } from "../../core/dashboard";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
-import { type DashboardView, type ForecastRowView, type LeakView, api } from "../lib/api";
+import type { DashboardView, ForecastRowView, LeakView } from "../lib/api";
 import { LOCALE_TAGS } from "../lib/utils";
 import { FlipCard } from "./dashboard/FlipCard";
 import { MetricFormula, MismatchBadge, Sources } from "./dashboard/FormulaMath";
+import { LayoutHistoryDialog, SECTION_TITLE_KEYS } from "./dashboard/LayoutHistoryDialog";
 
 const VegaChart = lazy(() => import("./dashboard/VegaChart"));
 
@@ -37,12 +37,6 @@ const SPAN_CLASSES: Record<number, string> = {
   10: "lg:col-span-10",
   11: "lg:col-span-11",
   12: "lg:col-span-12",
-};
-
-const SECTION_TITLE_KEYS: Record<"balances" | "leaks" | "forecast", TranslationKey> = {
-  balances: "mission.balancesTitle",
-  leaks: "mission.leaksTitle",
-  forecast: "mission.forecastTitle",
 };
 
 const LEAK_TITLE_KEYS: Record<string, TranslationKey> = {
@@ -75,28 +69,12 @@ export function MissionControl({
   onMutated: () => Promise<void>;
 }) {
   const { t, date, locale } = useI18n();
-  const [pending, setPending] = useState(false);
   const cardNames = new Intl.ListFormat(LOCALE_TAGS[locale], { type: "conjunction" });
   const warningsByDueDate = new Map<string, string[]>();
   for (const card of dashboard.creditCards) {
     if (!card.cycle.settlementWarningActive) continue;
     const dueDate = card.cycle.nextPaymentDueDate;
     warningsByDueDate.set(dueDate, [...(warningsByDueDate.get(dueDate) ?? []), card.name]);
-  }
-
-  async function changeLayout(action: () => Promise<unknown>) {
-    setPending(true);
-    try {
-      await action();
-      await onMutated();
-    } catch (err) {
-      toast.add({
-        title: err instanceof Error ? err.message : t("records.requestFailed"),
-        type: "error",
-      });
-    } finally {
-      setPending(false);
-    }
   }
 
   return (
@@ -113,25 +91,8 @@ export function MissionControl({
         </Alert>
       ))}
 
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={pending || !dashboard.canUndoLayout}
-          onClick={() => void changeLayout(api.undoDashboardLayout)}
-        >
-          <Undo2 data-icon="inline-start" aria-hidden="true" />
-          {t("dashboard.undo")}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={pending}
-          onClick={() => void changeLayout(api.resetDashboardLayout)}
-        >
-          <LayoutTemplate data-icon="inline-start" aria-hidden="true" />
-          {t("dashboard.reset")}
-        </Button>
+      <div className="flex justify-end">
+        <LayoutHistoryDialog onRestored={onMutated} />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
