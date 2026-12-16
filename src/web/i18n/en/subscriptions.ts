@@ -29,6 +29,10 @@ export const subscriptions = {
   "subscriptions.field.dueDay": "Charge day",
   "subscriptions.field.dueMonth": "Charge month",
   "subscriptions.field.paysWith": "Pays with",
+  "subscriptions.field.namePlaceholder": "e.g. Netflix…",
+  "subscriptions.field.amountPlaceholder": "e.g. 9.99…",
+  "subscriptions.field.dueMonthPlaceholder": "Choose a month…",
+  "subscriptions.field.paysWithPlaceholder": "Choose an account or card…",
   "subscriptions.group.cards": "Cards",
   "subscriptions.group.accounts": "Accounts",
   "subscriptions.cadence.monthly": "Monthly",
@@ -41,6 +45,5 @@ export const subscriptions = {
   "subscriptions.saved": "Subscription saved.",
   "subscriptions.saveFailed": "Couldn't save the subscription.",
   "subscriptions.loadFailed": "Couldn't load subscriptions.",
-  "subscriptions.invalidAmount": "Enter an amount greater than zero.",
   "subscriptions.dueDayHint": "If the month is shorter, it is due on its last day",
 } as const;

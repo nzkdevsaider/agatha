@@ -31,6 +31,10 @@ export const subscriptions: Record<keyof typeof source, string> = {
   "subscriptions.field.dueDay": "Día de cobro",
   "subscriptions.field.dueMonth": "Mes de cobro",
   "subscriptions.field.paysWith": "Paga con",
+  "subscriptions.field.namePlaceholder": "Ej.: Netflix…",
+  "subscriptions.field.amountPlaceholder": "Ej.: 9.99…",
+  "subscriptions.field.dueMonthPlaceholder": "Elegir mes…",
+  "subscriptions.field.paysWithPlaceholder": "Elegir cuenta o tarjeta…",
   "subscriptions.group.cards": "Tarjetas",
   "subscriptions.group.accounts": "Cuentas",
   "subscriptions.cadence.monthly": "Mensual",
@@ -43,6 +47,5 @@ export const subscriptions: Record<keyof typeof source, string> = {
   "subscriptions.saved": "Suscripción guardada.",
   "subscriptions.saveFailed": "No se pudo guardar la suscripción.",
   "subscriptions.loadFailed": "No se pudieron cargar las suscripciones.",
-  "subscriptions.invalidAmount": "Ingrese un monto mayor que cero.",
   "subscriptions.dueDayHint": "Si el mes tiene menos días, vence el último día del mes",
 };

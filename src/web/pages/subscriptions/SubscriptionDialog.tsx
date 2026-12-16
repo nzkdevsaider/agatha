@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -24,8 +24,9 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
 import type { AccountView, CardView, SubscriptionInput, SubscriptionView } from "@/lib/api";
 import { api } from "@/lib/api";
-import { dollarsToCents } from "@/lib/utils";
-import { type FormEvent, useId, useState } from "react";
+import { fv, useZodForm } from "@/lib/zod-form";
+import { useId, useState } from "react";
+import { z } from "zod";
 import { DueDayField, dueDayForCycle } from "../obligations/DueDayField";
 
 export type SubscriptionDialogTarget = "create" | SubscriptionView;
@@ -33,8 +34,27 @@ export type SubscriptionDialogTarget = "create" | SubscriptionView;
 type Cadence = SubscriptionView["cadence"];
 type Cycle = SubscriptionView["assignedCycle"];
 
-const CADENCES: Cadence[] = ["monthly", "semi_monthly", "annual"];
+const CADENCES = ["monthly", "semi_monthly", "annual"] as const;
 const CYCLES: Cycle[] = ["Q15", "Q30"];
+
+const subscriptionSchema = z
+  .object({
+    name: fv.text(100),
+    amount: fv.money({ allowZero: false }),
+    dueDay: fv.integer(1, 31),
+    cadence: z.enum(CADENCES),
+    dueMonth: fv.optionalInteger(1, 12),
+    paysWith: z.string().regex(/^(card|account):.+$/, "validation.choose"),
+  })
+  .superRefine((data, context) => {
+    if (data.cadence === "annual" && data.dueMonth === null) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dueMonth"],
+        message: "validation.choose",
+      });
+    }
+  });
 
 interface SubscriptionDialogProps {
   target: SubscriptionDialogTarget | null;
@@ -113,6 +133,14 @@ function SubscriptionForm({
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useZodForm(subscriptionSchema, {
+    name,
+    amount,
+    dueDay: dueDayForCycle(cycle, dueDay),
+    cadence,
+    dueMonth: cadence === "annual" ? (dueMonth ?? "") : "",
+    paysWith: paysWith ?? "",
+  });
 
   const cardItems = cards
     .filter((card) => card.isActive || card.id === subscription?.cardId)
@@ -130,22 +158,16 @@ function SubscriptionForm({
     label: monthName.format(Date.UTC(2000, index, 1)),
   }));
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const expectedCents = dollarsToCents(amount);
-    if (expectedCents === null || expectedCents <= 0) {
-      setError(t("subscriptions.invalidAmount"));
-      return;
-    }
-    const [kind, targetId = ""] = (paysWith ?? "").split(":");
+  async function submit(values: z.output<typeof subscriptionSchema>) {
+    const [kind, targetId = ""] = values.paysWith.split(":");
     const payment = kind === "card" ? { cardId: targetId } : { cardId: null, accountId: targetId };
     const body: SubscriptionInput = {
-      name: name.trim(),
-      expectedCents,
-      cadence,
+      name: values.name,
+      expectedCents: values.amount,
+      cadence: values.cadence,
       assignedCycle: cycle,
-      dueDay: Number(dueDayForCycle(cycle, dueDay)),
-      dueMonth: cadence === "annual" ? Number(dueMonth) : null,
+      dueDay: values.dueDay,
+      dueMonth: values.dueMonth,
       ...payment,
     };
     setPending(true);
@@ -161,33 +183,41 @@ function SubscriptionForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-name`}>{t("subscriptions.field.name")}</FieldLabel>
+        <Field data-invalid={form.invalid("name")}>
+          <FieldLabel htmlFor={form.field("name").id}>{t("subscriptions.field.name")}</FieldLabel>
           <Input
-            id={`${id}-name`}
+            {...form.field("name")}
             required
             maxLength={100}
             autoComplete="off"
+            placeholder={t("subscriptions.field.namePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+          <FieldError id={form.errorId("name")}>{form.error("name")}</FieldError>
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field>
-            <FieldLabel htmlFor={`${id}-amount`}>{t("subscriptions.field.amount")}</FieldLabel>
+          <Field data-invalid={form.invalid("amount")}>
+            <FieldLabel htmlFor={form.field("amount").id}>
+              {t("subscriptions.field.amount")}
+            </FieldLabel>
             <Input
-              id={`${id}-amount`}
-              type="number"
+              {...form.field("amount")}
               inputMode="decimal"
-              min={0.01}
-              step="0.01"
               required
               className="tabular-nums"
+              placeholder={t("subscriptions.field.amountPlaceholder")}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
             />
+            <FieldError id={form.errorId("amount")}>{form.error("amount")}</FieldError>
           </Field>
           <DueDayField
             id={`${id}-day`}
@@ -206,7 +236,10 @@ function SubscriptionForm({
             value={[cadence]}
             onValueChange={(values) => {
               const next = CADENCES.find((value) => values.includes(value) && value !== cadence);
-              if (next) setCadence(next);
+              if (next) {
+                setCadence(next);
+                form.edit("dueMonth");
+              }
             }}
           >
             {CADENCES.map((value) => (
@@ -217,11 +250,20 @@ function SubscriptionForm({
           </ToggleGroup>
         </Field>
         {cadence === "annual" && (
-          <Field>
-            <FieldLabel htmlFor={`${id}-month`}>{t("subscriptions.field.dueMonth")}</FieldLabel>
-            <Select items={monthItems} value={dueMonth} onValueChange={setDueMonth}>
-              <SelectTrigger id={`${id}-month`} className="w-full">
-                <SelectValue />
+          <Field data-invalid={form.invalid("dueMonth")}>
+            <FieldLabel htmlFor={form.field("dueMonth").id}>
+              {t("subscriptions.field.dueMonth")}
+            </FieldLabel>
+            <Select
+              items={monthItems}
+              value={dueMonth}
+              onValueChange={(next) => {
+                setDueMonth(next);
+                form.edit("dueMonth");
+              }}
+            >
+              <SelectTrigger {...form.field("dueMonth")} className="w-full">
+                <SelectValue placeholder={t("subscriptions.field.dueMonthPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -233,6 +275,7 @@ function SubscriptionForm({
                 </SelectGroup>
               </SelectContent>
             </Select>
+            <FieldError id={form.errorId("dueMonth")}>{form.error("dueMonth")}</FieldError>
           </Field>
         )}
         {cadence !== "semi_monthly" && (
@@ -258,15 +301,20 @@ function SubscriptionForm({
             </ToggleGroup>
           </Field>
         )}
-        <Field>
-          <FieldLabel htmlFor={`${id}-pays`}>{t("subscriptions.field.paysWith")}</FieldLabel>
+        <Field data-invalid={form.invalid("paysWith")}>
+          <FieldLabel htmlFor={form.field("paysWith").id}>
+            {t("subscriptions.field.paysWith")}
+          </FieldLabel>
           <Select
             items={[...cardItems, ...accountItems]}
             value={paysWith}
-            onValueChange={setPaysWith}
+            onValueChange={(next) => {
+              setPaysWith(next);
+              form.edit("paysWith");
+            }}
           >
-            <SelectTrigger id={`${id}-pays`} className="w-full">
-              <SelectValue />
+            <SelectTrigger {...form.field("paysWith")} className="w-full">
+              <SelectValue placeholder={t("subscriptions.field.paysWithPlaceholder")} />
             </SelectTrigger>
             <SelectContent>
               {cardItems.length > 0 && (
@@ -289,6 +337,7 @@ function SubscriptionForm({
               </SelectGroup>
             </SelectContent>
           </Select>
+          <FieldError id={form.errorId("paysWith")}>{form.error("paysWith")}</FieldError>
         </Field>
       </FieldGroup>
 
@@ -302,7 +351,7 @@ function SubscriptionForm({
         <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("subscriptions.cancel")}
         </DialogClose>
-        <Button type="submit" disabled={pending || !paysWith}>
+        <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending
             ? t("subscriptions.saving")

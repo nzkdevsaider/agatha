@@ -9,13 +9,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type CardView, type CreditCardStatusView, api } from "@/lib/api";
-import { dollarsToCents } from "@/lib/utils";
-import { type FormEvent, useId, useState } from "react";
+import { fv, useZodForm } from "@/lib/zod-form";
+import { useId, useState } from "react";
+import { z } from "zod";
+
+const reconcileSchema = z.object({ statementDebt: fv.money() });
 
 interface ReconcileDialogProps {
   card: CardView | null;
@@ -59,21 +62,17 @@ function ReconcileForm({
   const [statementDebt, setStatementDebt] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useZodForm(reconcileSchema, { statementDebt });
+  const debtField = form.field("statementDebt");
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const actualCents = dollarsToCents(statementDebt);
-    if (actualCents === null || actualCents < 0) {
-      setError(t("cards.invalidStatementDebt"));
-      return;
-    }
+  async function submit(values: z.output<typeof reconcileSchema>) {
     setPending(true);
     setError(null);
     try {
       await api.reconcileCreditCard({
         accountId: card.accountId,
         statementClosingDate: status.cycle.currentStatementClose,
-        actualStatementDebtCents: actualCents,
+        actualStatementDebtCents: values.statementDebt,
         notes: t("cards.reconcileNote"),
       });
       await onReconciled();
@@ -84,26 +83,32 @@ function ReconcileForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-debt`}>{t("cards.statementDebt")}</FieldLabel>
+        <Field data-invalid={form.invalid("statementDebt")}>
+          <FieldLabel htmlFor={debtField.id}>{t("cards.statementDebt")}</FieldLabel>
           <Input
-            id={`${id}-debt`}
-            type="number"
+            {...debtField}
             inputMode="decimal"
-            min={0}
-            step="0.01"
             required
             autoFocus
             className="tabular-nums"
-            aria-describedby={`${id}-projected`}
+            placeholder={t("cards.statementDebtPlaceholder")}
+            aria-describedby={[debtField["aria-describedby"], `${id}-projected`]
+              .filter(Boolean)
+              .join(" ")}
             value={statementDebt}
             onChange={(event) => setStatementDebt(event.target.value)}
           />
           <FieldDescription id={`${id}-projected`} className="tabular-nums">
             {t("cards.projectedDebt", { amount: money(card.credit?.debtCents ?? 0) })}
           </FieldDescription>
+          <FieldError id={form.errorId("statementDebt")}>{form.error("statementDebt")}</FieldError>
         </Field>
       </FieldGroup>
       {error && (

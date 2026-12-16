@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -23,17 +23,44 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
 import { type AccountView, type CardView, type CreateCardInput, api } from "@/lib/api";
-import { dollarsToCents } from "@/lib/utils";
+import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
 import { BankSelect } from "@/pages/banks/BankSelect";
-import { type FormEvent, useId, useState } from "react";
+import { useId, useState } from "react";
+import { z } from "zod";
 
 export type CardDialogTarget = "create" | CardView;
 
 const NETWORKS = ["visa", "mastercard", "amex", "discover"] as const;
 const LAST4_PATTERN = /^\d{4}$/;
+const PERCENT_PATTERN = /^(\d+(\.\d{1,2})?)?$/;
 
-const optionalText = (value: string) => (value.trim() === "" ? null : value.trim());
-const optionalNumber = (value: string) => (value.trim() === "" ? null : Number(value));
+const nullableText = (max: number) =>
+  fv.optionalText(max).transform((value) => (value === "" ? null : value));
+
+const interestBps = z
+  .string()
+  .trim()
+  .regex(PERCENT_PATTERN, "cards.validation.interest")
+  .transform((value) => (value === "" ? null : Math.round(Number(value) * 100)))
+  .pipe(z.number().max(5000, "cards.validation.interest").nullable());
+
+function buildCardSchema(accountRequired: boolean) {
+  return z.object({
+    bank: z.string().trim().min(1, "validation.choose"),
+    network: z.string().nullable(),
+    last4: z.string().regex(LAST4_PATTERN, "cards.invalidLast4"),
+    description: fv.optionalText(120),
+    holderName: nullableText(80),
+    expiryMonth: fv.optionalInteger(1, 12),
+    expiryYear: fv.optionalInteger(2000, 2100),
+    closingDay: fv.optionalInteger(1, 31),
+    dueDay: fv.optionalInteger(1, 31),
+    interest: interestBps,
+    creditLimit: fv.optionalMoney(),
+    openingDebt: fv.optionalMoney(),
+    accountId: accountRequired ? fv.choice() : z.string(),
+  });
+}
 
 interface CardDialogProps {
   target: CardDialogTarget | null;
@@ -103,7 +130,24 @@ function CardForm({
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const last4Invalid = last4 !== "" && !LAST4_PATTERN.test(last4);
+
+  const showCredit = card ? card.kind === "credit" : kind === "credit";
+  const accountRequired = !card && kind === "debit";
+  const form = useZodForm(buildCardSchema(accountRequired), {
+    bank,
+    network,
+    last4,
+    description,
+    holderName,
+    expiryMonth,
+    expiryYear,
+    closingDay: showCredit ? closingDay : "",
+    dueDay: showCredit ? dueDay : "",
+    interest: showCredit ? interestPct : "",
+    creditLimit: showCredit ? creditLimit : "",
+    openingDebt: showCredit && !card ? openingDebt : "",
+    accountId: accountId ?? "",
+  });
 
   const networkItems = [
     ...NETWORKS.map((value) => ({ value, label: value === "amex" ? "Amex" : capitalize(value) })),
@@ -111,26 +155,21 @@ function CardForm({
   ];
   const accountItems = debitAccounts.map((account) => ({ value: account.id, label: account.name }));
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!LAST4_PATTERN.test(last4)) {
-      setError(t("cards.invalidLast4"));
-      return;
-    }
+  async function submit(values: z.output<ReturnType<typeof buildCardSchema>>) {
     const details = {
-      description: description.trim(),
-      bank: bank.trim(),
-      network,
-      last4,
-      holderName: optionalText(holderName),
-      expiryMonth: optionalNumber(expiryMonth),
-      expiryYear: optionalNumber(expiryYear),
+      description: values.description,
+      bank: values.bank,
+      network: values.network,
+      last4: values.last4,
+      holderName: values.holderName,
+      expiryMonth: values.expiryMonth,
+      expiryYear: values.expiryYear,
     };
     const creditCycle = {
-      closingDay: optionalNumber(closingDay),
-      dueDay: optionalNumber(dueDay),
-      monthlyInterestBps: interestPct.trim() === "" ? null : Math.round(Number(interestPct) * 100),
-      creditLimitCents: dollarsToCents(creditLimit),
+      closingDay: values.closingDay,
+      dueDay: values.dueDay,
+      monthlyInterestBps: values.interest,
+      creditLimitCents: values.creditLimit,
     };
     setPending(true);
     setError(null);
@@ -147,9 +186,9 @@ function CardForm({
                 kind,
                 ...details,
                 ...creditCycle,
-                openingDebtCents: dollarsToCents(openingDebt) ?? 0,
+                openingDebtCents: values.openingDebt ?? 0,
               }
-            : { kind, ...details, accountId: accountId ?? "" };
+            : { kind, ...details, accountId: values.accountId };
         await api.createCard(body);
       }
       await onSaved();
@@ -159,10 +198,13 @@ function CardForm({
     }
   }
 
-  const showCredit = card ? card.kind === "credit" : kind === "credit";
-
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
         {!card && (
           <Field>
@@ -182,15 +224,23 @@ function CardForm({
           </Field>
         )}
         <div className="grid grid-cols-2 gap-4">
-          <Field className="col-span-2 sm:col-span-1">
-            <FieldLabel htmlFor={`${id}-bank`}>{t("cards.field.bank")}</FieldLabel>
-            <BankSelect id={`${id}-bank`} value={bank} onChange={setBank} />
+          <Field className="col-span-2 sm:col-span-1" data-invalid={form.invalid("bank")}>
+            <FieldLabel htmlFor={form.field("bank").id}>{t("cards.field.bank")}</FieldLabel>
+            <BankSelect
+              {...form.select("bank")}
+              value={bank}
+              onChange={(next) => {
+                setBank(next);
+                form.edit("bank");
+              }}
+            />
+            <FieldError id={form.errorId("bank")}>{form.error("bank")}</FieldError>
           </Field>
           <Field className="col-span-2 sm:col-span-1">
             <FieldLabel htmlFor={`${id}-network`}>{t("cards.field.network")}</FieldLabel>
             <Select items={networkItems} value={network} onValueChange={setNetwork}>
               <SelectTrigger id={`${id}-network`} className="w-full">
-                <SelectValue />
+                <SelectValue placeholder={t("cards.field.networkPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -203,138 +253,165 @@ function CardForm({
               </SelectContent>
             </Select>
           </Field>
-          <Field className="col-span-2 sm:col-span-1" data-invalid={last4Invalid || undefined}>
-            <FieldLabel htmlFor={`${id}-last4`}>{t("cards.field.last4")}</FieldLabel>
+          <Field className="col-span-2 sm:col-span-1" data-invalid={form.invalid("last4")}>
+            <FieldLabel htmlFor={form.field("last4").id}>{t("cards.field.last4")}</FieldLabel>
             <Input
-              id={`${id}-last4`}
+              {...form.field("last4")}
               required
               inputMode="numeric"
               autoComplete="off"
               maxLength={4}
-              pattern="\d{4}"
               className="tabular-nums"
-              aria-invalid={last4Invalid || undefined}
-              aria-describedby={`${id}-last4-hint`}
+              placeholder={t("cards.field.last4Placeholder")}
+              aria-describedby={[form.field("last4")["aria-describedby"], `${id}-last4-hint`]
+                .filter(Boolean)
+                .join(" ")}
               value={last4}
               onChange={(event) => setLast4(event.target.value.replace(/\D/g, ""))}
             />
             <FieldDescription id={`${id}-last4-hint`}>
               {t("cards.field.last4Hint")}
             </FieldDescription>
+            <FieldError id={form.errorId("last4")}>{form.error("last4")}</FieldError>
           </Field>
-          <Field className="col-span-2">
-            <FieldLabel htmlFor={`${id}-description`}>{t("cards.field.description")}</FieldLabel>
+          <Field className="col-span-2" data-invalid={form.invalid("description")}>
+            <FieldLabel htmlFor={form.field("description").id}>
+              {t("cards.field.description")}
+            </FieldLabel>
             <Textarea
-              id={`${id}-description`}
+              {...form.field("description")}
               maxLength={120}
               rows={2}
+              placeholder={t("cards.field.descriptionPlaceholder")}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
             />
+            <FieldError id={form.errorId("description")}>{form.error("description")}</FieldError>
           </Field>
-          <Field className="col-span-2">
-            <FieldLabel htmlFor={`${id}-holder`}>{t("cards.field.holder")}</FieldLabel>
+          <Field className="col-span-2" data-invalid={form.invalid("holderName")}>
+            <FieldLabel htmlFor={form.field("holderName").id}>{t("cards.field.holder")}</FieldLabel>
             <Input
-              id={`${id}-holder`}
+              {...form.field("holderName")}
               maxLength={80}
               autoComplete="off"
+              placeholder={t("cards.field.holderPlaceholder")}
               value={holderName}
               onChange={(event) => setHolderName(event.target.value)}
             />
+            <FieldError id={form.errorId("holderName")}>{form.error("holderName")}</FieldError>
           </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-month`}>{t("cards.field.expiryMonth")}</FieldLabel>
+          <Field data-invalid={form.invalid("expiryMonth")}>
+            <FieldLabel htmlFor={form.field("expiryMonth").id}>
+              {t("cards.field.expiryMonth")}
+            </FieldLabel>
             <Input
-              id={`${id}-month`}
-              type="number"
+              {...form.field("expiryMonth")}
               inputMode="numeric"
-              min={1}
-              max={12}
               className="tabular-nums"
+              placeholder={t("cards.field.expiryMonthPlaceholder")}
               value={expiryMonth}
               onChange={(event) => setExpiryMonth(event.target.value)}
             />
+            <FieldError id={form.errorId("expiryMonth")}>{form.error("expiryMonth")}</FieldError>
           </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-year`}>{t("cards.field.expiryYear")}</FieldLabel>
+          <Field data-invalid={form.invalid("expiryYear")}>
+            <FieldLabel htmlFor={form.field("expiryYear").id}>
+              {t("cards.field.expiryYear")}
+            </FieldLabel>
             <Input
-              id={`${id}-year`}
-              type="number"
+              {...form.field("expiryYear")}
               inputMode="numeric"
-              min={2000}
-              max={2100}
               className="tabular-nums"
+              placeholder={t("cards.field.expiryYearPlaceholder")}
               value={expiryYear}
               onChange={(event) => setExpiryYear(event.target.value)}
             />
+            <FieldError id={form.errorId("expiryYear")}>{form.error("expiryYear")}</FieldError>
           </Field>
         </div>
 
         {showCredit ? (
           <div className="grid grid-cols-2 gap-4">
             <DayField
-              id={`${id}-closing`}
+              form={form}
+              name="closingDay"
               label={t("cards.field.closingDay")}
+              placeholder={t("cards.field.closingDayPlaceholder")}
               value={closingDay}
               onChange={setClosingDay}
             />
             <DayField
-              id={`${id}-due`}
+              form={form}
+              name="dueDay"
               label={t("cards.field.dueDay")}
+              placeholder={t("cards.field.dueDayPlaceholder")}
               value={dueDay}
               onChange={setDueDay}
             />
-            <Field>
-              <FieldLabel htmlFor={`${id}-interest`}>{t("cards.field.interest")}</FieldLabel>
+            <Field data-invalid={form.invalid("interest")}>
+              <FieldLabel htmlFor={form.field("interest").id}>
+                {t("cards.field.interest")}
+              </FieldLabel>
               <Input
-                id={`${id}-interest`}
-                type="number"
+                {...form.field("interest")}
                 inputMode="decimal"
-                min={0}
-                max={50}
-                step="0.01"
                 className="tabular-nums"
+                placeholder={t("cards.field.interestPlaceholder")}
                 value={interestPct}
                 onChange={(event) => setInterestPct(event.target.value)}
               />
+              <FieldError id={form.errorId("interest")}>{form.error("interest")}</FieldError>
             </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-limit`}>{t("cards.field.creditLimit")}</FieldLabel>
+            <Field data-invalid={form.invalid("creditLimit")}>
+              <FieldLabel htmlFor={form.field("creditLimit").id}>
+                {t("cards.field.creditLimit")}
+              </FieldLabel>
               <Input
-                id={`${id}-limit`}
-                type="number"
+                {...form.field("creditLimit")}
                 inputMode="decimal"
-                min={0}
-                step="0.01"
                 className="tabular-nums"
+                placeholder={t("cards.field.creditLimitPlaceholder")}
                 value={creditLimit}
                 onChange={(event) => setCreditLimit(event.target.value)}
               />
+              <FieldError id={form.errorId("creditLimit")}>{form.error("creditLimit")}</FieldError>
             </Field>
             {!card && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-debt`}>{t("cards.field.openingDebt")}</FieldLabel>
+              <Field data-invalid={form.invalid("openingDebt")}>
+                <FieldLabel htmlFor={form.field("openingDebt").id}>
+                  {t("cards.field.openingDebt")}
+                </FieldLabel>
                 <Input
-                  id={`${id}-debt`}
-                  type="number"
+                  {...form.field("openingDebt")}
                   inputMode="decimal"
-                  min={0}
-                  step="0.01"
                   className="tabular-nums"
+                  placeholder={t("cards.field.openingDebtPlaceholder")}
                   value={openingDebt}
                   onChange={(event) => setOpeningDebt(event.target.value)}
                 />
+                <FieldError id={form.errorId("openingDebt")}>
+                  {form.error("openingDebt")}
+                </FieldError>
               </Field>
             )}
           </div>
         ) : (
           !card && (
-            <Field>
-              <FieldLabel htmlFor={`${id}-account`}>{t("cards.field.account")}</FieldLabel>
+            <Field data-invalid={form.invalid("accountId")}>
+              <FieldLabel htmlFor={form.field("accountId").id}>
+                {t("cards.field.account")}
+              </FieldLabel>
               {accountItems.length > 0 ? (
-                <Select items={accountItems} value={accountId} onValueChange={setAccountId}>
-                  <SelectTrigger id={`${id}-account`} className="w-full">
-                    <SelectValue />
+                <Select
+                  items={accountItems}
+                  value={accountId}
+                  onValueChange={(next) => {
+                    setAccountId(next);
+                    form.edit("accountId");
+                  }}
+                >
+                  <SelectTrigger {...form.field("accountId")} className="w-full">
+                    <SelectValue placeholder={t("cards.field.accountPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
@@ -349,6 +426,7 @@ function CardForm({
               ) : (
                 <FieldDescription>{t("cards.noDebitAccount")}</FieldDescription>
               )}
+              <FieldError id={form.errorId("accountId")}>{form.error("accountId")}</FieldError>
             </Field>
           )
         )}
@@ -364,10 +442,7 @@ function CardForm({
         <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("cards.cancel")}
         </DialogClose>
-        <Button
-          type="submit"
-          disabled={pending || bank.trim() === "" || (!card && kind === "debit" && !accountId)}
-        >
+        <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending ? t("cards.saving") : card ? t("cards.save") : t("cards.create")}
         </Button>
@@ -377,29 +452,32 @@ function CardForm({
 }
 
 function DayField({
-  id,
+  form,
+  name,
   label,
+  placeholder,
   value,
   onChange,
 }: {
-  id: string;
+  form: ZodForm;
+  name: string;
   label: string;
+  placeholder: string;
   value: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <Field data-invalid={form.invalid(name)}>
+      <FieldLabel htmlFor={form.field(name).id}>{label}</FieldLabel>
       <Input
-        id={id}
-        type="number"
+        {...form.field(name)}
         inputMode="numeric"
-        min={1}
-        max={31}
         className="tabular-nums"
+        placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
+      <FieldError id={form.errorId(name)}>{form.error(name)}</FieldError>
     </Field>
   );
 }
