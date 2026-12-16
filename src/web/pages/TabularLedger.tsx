@@ -26,7 +26,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { OfxImportModal } from "../components/OfxImportModal";
-import { AuditSection } from "./ledger/AuditSection";
 import { FilterSelect } from "./ledger/FilterSelect";
 import { RecordDialog } from "./ledger/RecordDialog";
 import { localizeTypeName } from "./obligations/form";
@@ -87,7 +86,6 @@ export function TabularLedger({
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[]>([]);
   const [recording, setRecording] = useState(false);
   const [showOfxModal, setShowOfxModal] = useState(false);
-  const [auditKey, setAuditKey] = useState(0);
 
   const accountNames = useMemo(
     () => new Map(dashboard.accounts.map((account) => [account.id, account.name])),
@@ -164,7 +162,6 @@ export function TabularLedger({
 
   async function refreshAfterMutation(message: string) {
     await Promise.all([fetchRows(0), onMutated()]);
-    setAuditKey((key) => key + 1);
     toast.add({ title: message, type: "success" });
   }
 
@@ -375,8 +372,6 @@ export function TabularLedger({
           )}
         </CardContent>
       </Card>
-
-      <AuditSection key={auditKey} />
 
       <RecordDialog
         open={recording}

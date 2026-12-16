@@ -92,7 +92,6 @@ export const records: Record<keyof typeof source, string> = {
   "ledger.col.type": "Tipo",
   "ledger.col.description": "Descripción",
   "ledger.col.amount": "Monto",
-  "audit.title": "Registro de auditoría",
   "audit.filterActorAll": "Todos los actores",
   "audit.filterActorUser": "Usted",
   "audit.filterActorAi": "IA",

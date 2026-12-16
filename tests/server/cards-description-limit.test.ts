@@ -62,40 +62,44 @@ describe("cards without a name", () => {
   test("a debt above the limit is flagged and an old expiry is expired", async () => {
     env = createTestEnv();
     const app = createTestApp(env);
-    const created = ((await (
-      await app.request(
-        "/api/cards",
-        post({
-          kind: "credit",
-          bank: "Banistmo",
-          last4: "4242",
-          description: "Viajes",
-          creditLimitCents: 50000,
-          openingDebtCents: 60000,
-          expiryMonth: 1,
-          expiryYear: 2020,
-        }),
-      )
-    ).json()) as { item: CardView }).item;
+    const created = (
+      (await (
+        await app.request(
+          "/api/cards",
+          post({
+            kind: "credit",
+            bank: "Banistmo",
+            last4: "4242",
+            description: "Viajes",
+            creditLimitCents: 50000,
+            openingDebtCents: 60000,
+            expiryMonth: 1,
+            expiryYear: 2020,
+          }),
+        )
+      ).json()) as { item: CardView }
+    ).item;
     expect(created).toMatchObject({
       description: "Viajes",
       isExpired: true,
       credit: { limitCents: 50000, debtCents: 60000, overLimit: true },
     });
 
-    const fresh = ((await (
-      await app.request(
-        "/api/cards",
-        post({
-          kind: "debit",
-          bank: "BAC",
-          last4: "1111",
-          accountId: "acc-checking",
-          expiryYear: 2099,
-          expiryMonth: 12,
-        }),
-      )
-    ).json()) as { item: CardView }).item;
+    const fresh = (
+      (await (
+        await app.request(
+          "/api/cards",
+          post({
+            kind: "debit",
+            bank: "BAC",
+            last4: "1111",
+            accountId: "acc-checking",
+            expiryYear: 2099,
+            expiryMonth: 12,
+          }),
+        )
+      ).json()) as { item: CardView }
+    ).item;
     expect(fresh.isExpired).toBe(false);
   });
 });

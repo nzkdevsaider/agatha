@@ -167,7 +167,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
                       render={(props) => (
                         <a
                           {...props}
-                          href={`#/ledger?subscriptionId=${encodeURIComponent(subscription.id)}`}
+                          href={`#/movements?subscriptionId=${encodeURIComponent(subscription.id)}`}
                         />
                       )}
                     >

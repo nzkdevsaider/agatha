@@ -391,6 +391,20 @@ export interface AuditEventView {
   createdAt: string;
 }
 
+export type SettingValue = string | number | boolean;
+
+interface SettingItemBase {
+  key: string;
+  module: string;
+  value: SettingValue;
+}
+
+export type SettingItemView =
+  | (SettingItemBase & { type: "switch"; default: boolean })
+  | (SettingItemBase & { type: "text"; default: string; maxLength?: number })
+  | (SettingItemBase & { type: "number"; default: number; min: number; max: number })
+  | (SettingItemBase & { type: "select"; default: string; options: string[] });
+
 export interface AiPublicConfigView {
   baseUrl: string;
   model: string;
@@ -724,6 +738,13 @@ export const api = {
     qs.set("limit", String(params?.limit ?? 30));
     return requestJson<{ total: number; items: AuditEventView[] }>(`/api/audit?${qs.toString()}`);
   },
+  getSettings: () => requestJson<{ items: SettingItemView[] }>("/api/settings"),
+  updateSetting: (key: string, value: SettingValue) =>
+    requestJson<{ item: SettingItemView }>("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, value }),
+    }),
   getAiConfig: () => requestJson<AiPublicConfigView>("/api/ai/config"),
   updateAiConfig: (body: {
     baseUrl?: string;

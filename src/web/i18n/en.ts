@@ -4,6 +4,7 @@ import { common } from "./en/common";
 import { mission } from "./en/mission";
 import { obligations } from "./en/obligations";
 import { records } from "./en/records";
+import { settings } from "./en/settings";
 import { subscriptions } from "./en/subscriptions";
 
 export const en = {
@@ -14,6 +15,7 @@ export const en = {
   ...assistant,
   ...cards,
   ...subscriptions,
+  ...settings,
 } as const;
 
 export type TranslationKey = keyof typeof en;

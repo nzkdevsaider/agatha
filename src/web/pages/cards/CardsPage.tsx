@@ -142,7 +142,7 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
                 )}
                 <DropdownMenuItem
                   render={(props) => (
-                    <a {...props} href={`#/ledger?cardId=${encodeURIComponent(card.id)}`} />
+                    <a {...props} href={`#/movements?cardId=${encodeURIComponent(card.id)}`} />
                   )}
                 >
                   {t("cards.movements")}

@@ -33,6 +33,8 @@ interface CardBody {
     dueDay: number | null;
     monthlyInterestBps: number | null;
     debtCents: number;
+    limitCents: number | null;
+    overLimit: boolean;
   } | null;
 }
 

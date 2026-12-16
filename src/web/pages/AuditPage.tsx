@@ -6,11 +6,11 @@ import { useI18n } from "@/i18n";
 import { type AuditEventView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { FilterSelect } from "./FilterSelect";
+import { FilterSelect } from "./ledger/FilterSelect";
 
 type Outcome = "ok" | "error";
 
-export function AuditSection() {
+export function AuditPage() {
   const { t, timestamp } = useI18n();
   const id = useId();
   const [events, setEvents] = useState<AuditEventView[]>([]);
@@ -81,7 +81,7 @@ export function AuditSection() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>{t("audit.title")}</h2>
+          <h2>{t("nav.audit")}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

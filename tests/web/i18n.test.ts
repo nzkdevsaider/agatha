@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { moduleSettingDefinitions } from "../../src/modules/registry";
 import { en } from "../../src/web/i18n/en";
 import { es } from "../../src/web/i18n/es";
 import { resolveInitialLocale, translate, translatePlural } from "../../src/web/i18n/index";
@@ -71,5 +72,19 @@ describe("i18n dictionaries and helpers (EN / ES)", () => {
     expect(formatCivilDate("2026-12-15", "en")).toBe("Dec 15");
     expect(formatCivilDate("2026-12-15", "es")).toBe("15 dic");
     expect(formatCivilRange("2026-12-15", "2026-12-29", "en")).toBe("Dec 15 – 29");
+  });
+});
+
+describe("settings dialog translations", () => {
+  test("every module setting has a group title, label and option labels", () => {
+    for (const definition of moduleSettingDefinitions()) {
+      expect(en).toHaveProperty([`settings.module.${definition.module}`]);
+      expect(en).toHaveProperty([`settings.item.${definition.key}`]);
+      if (definition.type === "select") {
+        for (const option of definition.options) {
+          expect(en).toHaveProperty([`settings.option.${definition.key}.${option}`]);
+        }
+      }
+    }
   });
 });

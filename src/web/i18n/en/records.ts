@@ -90,7 +90,6 @@ export const records = {
   "ledger.col.type": "Type",
   "ledger.col.description": "Description",
   "ledger.col.amount": "Amount",
-  "audit.title": "Audit trail",
   "audit.filterActorAll": "All actors",
   "audit.filterActorUser": "You",
   "audit.filterActorAi": "AI",
