@@ -7,6 +7,7 @@ import { createNotificationService, moduleSettingDefinitions } from "../../src/m
 import { type AgathaAppDeps, createAgathaApp } from "../../src/server/routes";
 import { AuditService } from "../../src/services/audit-service";
 import { CatalogService } from "../../src/services/catalog-service";
+import { CategoryService } from "../../src/services/category-service";
 import { LedgerService } from "../../src/services/ledger-service";
 import type { NotificationService } from "../../src/services/notification-service";
 import { ProposalService } from "../../src/services/proposal-service";
@@ -27,6 +28,7 @@ export interface TestEnv {
   auditService: AuditService;
   settingsService: SettingsService;
   notificationService: NotificationService;
+  categoryService: CategoryService;
   cleanup: () => void;
 }
 
@@ -50,12 +52,14 @@ export function createTestEnv(): TestEnv {
   const catalogService = new CatalogService(handle, ledgerService);
   const auditService = new AuditService(handle, ledgerService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
+  const categoryService = new CategoryService(handle, auditService);
   const notificationService = createNotificationService(handle, {
     queryService,
     proposalService,
     catalogService,
     auditService,
     settingsService,
+    categoryService,
   });
 
   return {
@@ -71,6 +75,7 @@ export function createTestEnv(): TestEnv {
     auditService,
     settingsService,
     notificationService,
+    categoryService,
     cleanup: () => {
       handle.close();
       try {

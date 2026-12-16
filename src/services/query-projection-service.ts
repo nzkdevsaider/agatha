@@ -559,6 +559,9 @@ export class QueryProjectionService {
         : undefined,
       filter.cardId ? eq(transactions.cardId, filter.cardId) : undefined,
       filter.subscriptionId ? eq(transactions.subscriptionId, filter.subscriptionId) : undefined,
+      filter.category
+        ? sql`${transactions.category} = ${filter.category} collate nocase`
+        : undefined,
       pattern
         ? sql`(${transactions.description} like ${pattern} escape '!' or ${transactions.category} like ${pattern} escape '!')`
         : undefined,

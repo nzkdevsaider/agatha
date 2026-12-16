@@ -544,6 +544,7 @@ export class AiChatService {
       "6. DUPLICATE PROTECTION (MANDATORY): BEFORE calling propose_mutation, ALWAYS call query_transactions first to check if a transaction with the same amount/date/purpose already exists. If a matching or very similar movement already exists, DO NOT call propose_mutation yet — ask the user first whether it is a duplicate or a separate distinct movement.",
       "7. When the user confirms or reports a new (non-duplicate) payment, expense, income, transfer, or credit card reconciliation, call propose_mutation using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given.",
       "8. Never claim a balance was updated directly: tell the user the tentative movements were staged for approval in the top-bar Notification Bell.",
+      "9. CATEGORIES: you can call list_categories, infer the most suitable category for a movement from its description and counterparty, and assign it with set_transaction_category. Reuse an existing category when one fits; if none fits, pass a new short name and the category is created for you. This only changes the movement's label, never its amount.",
       langInstruction,
     ].join("\n");
 

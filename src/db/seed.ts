@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ensureCategory } from "../services/category-service";
 import { type AgathaDbHandle, openAgathaDb } from "./client";
 import {
   accounts,
@@ -365,6 +366,7 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
         : (creditCardIdByAccount.get(tpl.counterpartyAccountId ?? "") ??
           creditCardIdByAccount.get(tpl.accountId) ??
           null);
+    ensureCategory(handle, tpl.category);
     handle.db
       .insert(recurringTemplates)
       .values({ ...tpl, obligationTypeId, cardId, maxGraceDays: 0 })

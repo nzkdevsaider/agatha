@@ -186,6 +186,7 @@ export const QueryTransactionsFilterSchema = z.object({
   obligationTypeId: z.string().min(1).optional(),
   cardId: z.string().min(1).optional(),
   subscriptionId: z.string().min(1).optional(),
+  category: z.string().trim().min(1).max(64).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(25),
   offset: z.coerce.number().int().nonnegative().default(0),
 });
@@ -438,3 +439,19 @@ export const SettingUpdateSchema = z.object({
   key: z.string().min(1).max(80),
   value: z.unknown(),
 });
+
+export const CategoryNameSchema = z.string().trim().min(1).max(64);
+
+export const CreateCategoryInputSchema = z.object({ name: CategoryNameSchema });
+
+export const UpdateCategoryInputSchema = z.object({
+  name: CategoryNameSchema.optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const SetTransactionCategoryInputSchema = z.object({
+  transactionId: z.string().min(1),
+  category: CategoryNameSchema,
+});
+
+export const SetCategoryBodySchema = SetTransactionCategoryInputSchema.pick({ category: true });

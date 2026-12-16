@@ -15,6 +15,7 @@ import {
 import type { ModuleDeps } from "../modules/types";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
+import { CategoryService } from "../services/category-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
@@ -110,18 +111,21 @@ if (import.meta.main) {
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
+  const categoryService = new CategoryService(handle, auditService);
   const server = createAgathaMcpServer({
     queryService,
     proposalService,
     catalogService,
     auditService,
     settingsService,
+    categoryService,
     notificationService: createNotificationService(handle, {
       queryService,
       proposalService,
       catalogService,
       auditService,
       settingsService,
+      categoryService,
     }),
   });
   const transport = new StdioServerTransport();

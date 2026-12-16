@@ -21,6 +21,7 @@ import {
   CivilDateSchema,
   CreateAccountInputSchema,
   CreateCardInputSchema,
+  CreateCategoryInputSchema,
   CreateProposalRequestSchema,
   CreateRuleCarryoverInputSchema,
   CreateSubscriptionInputSchema,
@@ -36,9 +37,11 @@ import {
   ProposalListQuerySchema,
   QueryTransactionsFilterSchema,
   ReconcileCreditCardInputSchema,
+  SetCategoryBodySchema,
   SettingUpdateSchema,
   UpdateAccountInputSchema,
   UpdateCardInputSchema,
+  UpdateCategoryInputSchema,
   UpdateRuleCarryoverInputSchema,
   UpdateSubscriptionInputSchema,
   UpdateTemplateInputSchema,
@@ -48,6 +51,7 @@ import { createNotificationService, moduleSettingDefinitions } from "../modules/
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
+import { CategoryService } from "../services/category-service";
 import { ImportService } from "../services/import-service";
 import type { LedgerService } from "../services/ledger-service";
 import type { NotificationService } from "../services/notification-service";
@@ -87,6 +91,7 @@ export interface AgathaAppDeps {
   receiptStore: ReceiptStore;
   auditService?: AuditService;
   catalogService?: CatalogService;
+  categoryService?: CategoryService;
   importService?: ImportService;
   aiChatService?: AiChatService;
   settingsService?: SettingsService;
@@ -108,6 +113,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     deps.settingsService ?? new SettingsService(deps.handle, moduleSettingDefinitions());
   const catalog =
     deps.catalogService ?? new CatalogService(deps.handle, deps.ledgerService, auditService);
+  const categoryService = deps.categoryService ?? new CategoryService(deps.handle, auditService);
   const notificationService =
     deps.notificationService ??
     createNotificationService(deps.handle, {
@@ -116,6 +122,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       catalogService: catalog,
       auditService,
       settingsService,
+      categoryService,
     });
   const aiChat =
     deps.aiChatService ??
@@ -127,6 +134,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
         auditService,
         settingsService,
         notificationService,
+        categoryService,
       },
       deps.redactAiPii === undefined ? undefined : { redactPii: deps.redactAiPii },
     );
@@ -368,6 +376,26 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   app.get("/api/transactions", (c) => {
     const filter = QueryTransactionsFilterSchema.parse(nonEmptyQuery(c.req.query()));
     return c.json(deps.queryService.queryTransactions(filter));
+  });
+
+  app.get("/api/categories", (c) => c.json({ items: categoryService.list() }));
+
+  app.post("/api/categories", async (c) => {
+    const body = CreateCategoryInputSchema.parse(await c.req.json());
+    const { created, ...category } = categoryService.create(body.name, "user:ui");
+    return c.json(category, created ? 201 : 200);
+  });
+
+  app.patch("/api/categories/:id", async (c) => {
+    const body = UpdateCategoryInputSchema.parse(await c.req.json());
+    return c.json(categoryService.update(c.req.param("id"), body, "user:ui"));
+  });
+
+  app.patch("/api/transactions/:id/category", async (c) => {
+    const body = SetCategoryBodySchema.parse(await c.req.json());
+    return c.json(
+      categoryService.setTransactionCategory(c.req.param("id"), body.category, "user:ui"),
+    );
   });
 
   app.post("/api/transactions", async (c) => {

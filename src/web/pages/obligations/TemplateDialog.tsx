@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { dollarsToCents } from "@/lib/utils";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { CategorySelect } from "../categories/CategorySelect";
 import { DueDayField, dueDayForCycle } from "./DueDayField";
 import { localizeTypeName } from "./form";
 
@@ -412,12 +413,7 @@ function TemplateForm({
                   <FieldLabel htmlFor={`${id}-category`}>
                     {t("obligations.field.category")}
                   </FieldLabel>
-                  <Input
-                    id={`${id}-category`}
-                    maxLength={64}
-                    value={category}
-                    onChange={(event) => setCategory(event.target.value)}
-                  />
+                  <CategorySelect id={`${id}-category`} value={category} onChange={setCategory} />
                 </Field>
               </>
             ) : isCardType ? (
@@ -476,12 +472,7 @@ function TemplateForm({
                   <FieldLabel htmlFor={`${id}-category`}>
                     {t("obligations.field.category")}
                   </FieldLabel>
-                  <Input
-                    id={`${id}-category`}
-                    maxLength={64}
-                    value={category}
-                    onChange={(event) => setCategory(event.target.value)}
-                  />
+                  <CategorySelect id={`${id}-category`} value={category} onChange={setCategory} />
                 </Field>
               </>
             )}

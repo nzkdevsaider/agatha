@@ -8,6 +8,7 @@ import {
   Repeat,
   ScrollText,
   SlidersHorizontal,
+  Tags,
 } from "lucide-react";
 import type { ComponentType } from "react";
 import type { TranslationKey } from "../i18n/en";
@@ -19,6 +20,7 @@ import { RulesPage } from "../pages/RulesPage";
 import { TabularLedger } from "../pages/TabularLedger";
 import { AccountsPage } from "../pages/accounts/AccountsPage";
 import { CardsPage } from "../pages/cards/CardsPage";
+import { CategoriesPage } from "../pages/categories/CategoriesPage";
 import { SubscriptionsPage } from "../pages/subscriptions/SubscriptionsPage";
 
 export interface ScreenProps {
@@ -83,6 +85,13 @@ export const webModules: WebModule[] = [
     icon: Landmark,
     path: "accounts",
     Screen: AccountsPage,
+  },
+  {
+    id: "categories",
+    labelKey: "nav.categories",
+    icon: Tags,
+    path: "categories",
+    Screen: CategoriesPage,
   },
   {
     id: "rules",

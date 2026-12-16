@@ -3,6 +3,7 @@ import { cents, formatUsd } from "../core/money";
 import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
 import type { AuditService } from "../services/audit-service";
 import type { CatalogService } from "../services/catalog-service";
+import type { CategoryService } from "../services/category-service";
 import type { NotificationService, NotificationSource } from "../services/notification-service";
 import type { ProposalService } from "../services/proposal-service";
 import type { QueryProjectionService } from "../services/query-projection-service";
@@ -15,6 +16,7 @@ export interface ModuleDeps {
   auditService: AuditService;
   settingsService: SettingsService;
   notificationService: NotificationService;
+  categoryService: CategoryService;
 }
 
 export type NotificationDeps = Omit<ModuleDeps, "notificationService">;

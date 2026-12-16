@@ -1,6 +1,7 @@
 import { accounts } from "./en/accounts";
 import { assistant } from "./en/assistant";
 import { cards } from "./en/cards";
+import { categories } from "./en/categories";
 import { common } from "./en/common";
 import { mission } from "./en/mission";
 import { notifications } from "./en/notifications";
@@ -17,6 +18,7 @@ export const en = {
   ...assistant,
   ...cards,
   ...accounts,
+  ...categories,
   ...subscriptions,
   ...settings,
   ...notifications,

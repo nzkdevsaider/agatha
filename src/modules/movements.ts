@@ -6,7 +6,7 @@ export const movementsModule: AgathaModule = {
   tools: ({ queryService }) => [
     moduleTool(
       "query_transactions",
-      "Returns ledger transactions, newest first, at most 50 per page. Filter by cycle, account, type, date range (from, to) or text (q).",
+      "Returns ledger transactions, newest first, at most 50 per page. Filter by cycle, account, category, type, date range (from, to) or text (q).",
       QueryTransactionsFilterSchema.shape,
       (filter) => queryService.queryTransactions(filter),
     ),

@@ -326,6 +326,14 @@ export interface DashboardView {
   autoBackup: AutoBackupStatusView | null;
 }
 
+export interface CategoryView {
+  id: string;
+  name: string;
+  isActive: boolean;
+  usageCount: number;
+  createdAt: string;
+}
+
 export interface TransactionRowView {
   id: string;
   accountId: string;
@@ -541,6 +549,28 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  getCategories: () => requestJson<{ items: CategoryView[] }>("/api/categories"),
+  createCategory: (name: string) =>
+    requestJson<CategoryView>("/api/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+  updateCategory: (id: string, body: { name?: string; isActive?: boolean }) =>
+    requestJson<CategoryView>(`/api/categories/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  setTransactionCategory: (transactionId: string, category: string) =>
+    requestJson<{ transactionId: string; category: string }>(
+      `/api/transactions/${transactionId}/category`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category }),
+      },
+    ),
   getCards: () => requestJson<{ items: CardView[] }>("/api/cards"),
   createCard: (body: CreateCardInput) =>
     requestJson<{ item: CardView }>("/api/cards", {
@@ -689,6 +719,7 @@ export const api = {
     payCycleId?: string;
     type?: string;
     accountId?: string;
+    category?: string;
     from?: string;
     to?: string;
     q?: string;

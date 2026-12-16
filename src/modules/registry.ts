@@ -3,6 +3,7 @@ import { NotificationService, type NotificationSource } from "../services/notifi
 import type { ModuleSettingDefinition } from "../services/settings-service";
 import { accountsModule } from "./accounts";
 import { auditModule } from "./audit";
+import { categoriesModule } from "./categories";
 import { missionModule } from "./mission";
 import { movementsModule } from "./movements";
 import { notificationsModule } from "./notifications";
@@ -17,6 +18,7 @@ export const agathaModules: AgathaModule[] = [
   obligationsModule,
   movementsModule,
   accountsModule,
+  categoriesModule,
   rulesModule,
   proposalsModule,
   auditModule,

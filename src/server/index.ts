@@ -5,6 +5,7 @@ import { createNotificationService, moduleSettingDefinitions } from "../modules/
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
+import { CategoryService } from "../services/category-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
@@ -37,12 +38,14 @@ export function startAgathaServer() {
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
+  const categoryService = new CategoryService(handle, auditService);
   const notificationService = createNotificationService(handle, {
     queryService,
     proposalService,
     catalogService,
     auditService,
     settingsService,
+    categoryService,
   });
   const aiChatService = new AiChatService({
     queryService,
@@ -51,6 +54,7 @@ export function startAgathaServer() {
     auditService,
     settingsService,
     notificationService,
+    categoryService,
   });
   const autoBackup = new AutoBackupScheduler({
     handle,
@@ -79,6 +83,7 @@ export function startAgathaServer() {
     catalogService,
     settingsService,
     notificationService,
+    categoryService,
     autoBackup,
     dataDir,
     backupDir,

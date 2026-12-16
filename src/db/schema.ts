@@ -217,3 +217,10 @@ export const notificationDismissals = sqliteTable("notification_dismissals", {
   id: text("id").primaryKey(),
   dismissedAt: text("dismissed_at").notNull(),
 });
+
+export const categories = sqliteTable("categories", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});

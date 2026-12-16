@@ -35,6 +35,7 @@ import {
   subscriptions,
   transactions,
 } from "../db/schema";
+import { ensureCategory } from "./category-service";
 
 export interface CommitResult {
   transactionId: string;
@@ -120,6 +121,7 @@ export class LedgerService {
     const legs = computeTransactionLegs(input);
     const transferGroupId = legs.length > 1 ? `tgrp-${crypto.randomUUID()}` : null;
     const links = linksOverride ?? this.resolveTransactionLinks(input);
+    const category = ensureCategory(this.handle, input.category).name;
     this.handle.db
       .insert(transactions)
       .values(
@@ -128,7 +130,7 @@ export class LedgerService {
           accountId: leg.accountId,
           type: input.type,
           amountCents: leg.amountCents,
-          category: input.category,
+          category,
           description: input.description,
           occurredOn,
           postedOn,

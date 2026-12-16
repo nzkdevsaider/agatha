@@ -24,6 +24,7 @@ import { useI18n } from "@/i18n";
 import { type AccountView, api } from "@/lib/api";
 import { dollarsToCents } from "@/lib/utils";
 import { type FormEvent, useId, useState } from "react";
+import { CategorySelect } from "../categories/CategorySelect";
 
 const RECORDABLE_TYPES = ["RealExpense", "Income", "Transfer"] as const;
 type RecordableType = (typeof RECORDABLE_TYPES)[number];
@@ -211,13 +212,7 @@ function RecordForm({ accounts, today, onRecorded }: Omit<RecordDialogProps, "op
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-category`}>{t("ledger.categoryLabel")}</FieldLabel>
-          <Input
-            id={`${id}-category`}
-            required
-            maxLength={64}
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-          />
+          <CategorySelect id={`${id}-category`} value={category} onChange={setCategory} />
         </Field>
       </FieldGroup>
 

@@ -21,6 +21,7 @@ async function connect() {
     catalogService: env.catalogService,
     settingsService: env.settingsService,
     notificationService: env.notificationService,
+    categoryService: env.categoryService,
     auditService: audit,
     redactPii: true,
   });
@@ -89,12 +90,14 @@ describe("MCP tools", () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
+      "create_category",
       "get_cycle_summary",
       "get_leak_report",
       "get_projection",
       "list_accounts",
       "list_audit_events",
       "list_cards",
+      "list_categories",
       "list_notifications",
       "list_obligation_history",
       "list_obligations",
@@ -105,6 +108,7 @@ describe("MCP tools", () => {
       "list_templates",
       "propose_mutation",
       "query_transactions",
+      "set_transaction_category",
     ]);
   });
 
@@ -126,6 +130,7 @@ describe("MCP tools", () => {
       "list_audit_events",
       "list_notifications",
       "list_settings",
+      "list_categories",
     ]) {
       const result = await client.callTool({ name, arguments: { today: "2026-12-16" } });
       expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });
@@ -199,5 +204,53 @@ describe("MCP tools", () => {
       status: "approved",
       summary: "Coffee",
     });
+  });
+
+  test("set_transaction_category assigns the category and creates it when missing", async () => {
+    const { client, audit } = await connect();
+    const service = env?.categoryService;
+    const committed = env?.ledgerService.commitTransaction({
+      accountId: "acc-checking",
+      type: "RealExpense",
+      amountCents: 1200,
+      category: "Discretionary",
+      description: "Vet visit",
+      occurredOn: "2026-12-16",
+    });
+    const result = await client.callTool({
+      name: "set_transaction_category",
+      arguments: { transactionId: committed?.transactionId, category: "Pet care" },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(JSON.parse(textOf(result)).data).toMatchObject({
+      transactionId: committed?.transactionId,
+      category: "Pet care",
+      categoryCreated: true,
+    });
+    expect(service?.list().map((category) => category.name)).toContain("Pet care");
+    expect(audit.query({ actionPrefix: "transaction:set_category" }).items[0]).toMatchObject({
+      actor: "ai:agent",
+      entityId: committed?.transactionId,
+    });
+  });
+
+  test("create_category returns the existing category when the name is taken", async () => {
+    const { client } = await connect();
+    const created = await client.callTool({ name: "create_category", arguments: { name: "pets" } });
+    const again = await client.callTool({ name: "create_category", arguments: { name: "PETS" } });
+    const first = JSON.parse(textOf(created)).data;
+    const second = JSON.parse(textOf(again)).data;
+    expect(first).toMatchObject({ name: "pets", created: true });
+    expect(second).toMatchObject({ id: first.id, name: "pets", created: false });
+  });
+
+  test("list_categories returns the catalog with usage counts", async () => {
+    const { client } = await connect();
+    const result = await client.callTool({ name: "list_categories", arguments: {} });
+    const categories = JSON.parse(textOf(result)).data.categories as Array<{
+      name: string;
+      usageCount: number;
+    }>;
+    expect(categories.map((category) => category.name)).toContain("Household");
   });
 });

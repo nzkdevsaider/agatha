@@ -9,6 +9,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -23,9 +30,11 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
-import { FileUp, Plus } from "lucide-react";
+import { EllipsisVertical, FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { OfxImportModal } from "../components/OfxImportModal";
+import { useCategories } from "./categories/CategorySelect";
+import { ChangeCategoryDialog } from "./ledger/ChangeCategoryDialog";
 import { FilterSelect } from "./ledger/FilterSelect";
 import { RecordDialog } from "./ledger/RecordDialog";
 import { localizeTypeName } from "./obligations/form";
@@ -46,6 +55,7 @@ function initialLinkFilters() {
   const subscriptionId = params.get("subscriptionId");
   return {
     accountId: params.get("accountId"),
+    category: params.get("category"),
     obligationTypeId: cardId ? CARDS_TYPE_ID : subscriptionId ? SUBSCRIPTIONS_TYPE_ID : null,
     cardId,
     subscriptionId,
@@ -69,6 +79,7 @@ export function TabularLedger({
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<TransactionRowView["type"] | null>(null);
   const [filterAccount, setFilterAccount] = useState<string | null>(linkFilters.accountId);
+  const [filterCategory, setFilterCategory] = useState<string | null>(linkFilters.category);
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -86,6 +97,8 @@ export function TabularLedger({
   const [cards, setCards] = useState<CardView[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[]>([]);
   const [recording, setRecording] = useState(false);
+  const [changingCategory, setChangingCategory] = useState<TransactionRowView | null>(null);
+  const categoryList = useCategories();
   const [showOfxModal, setShowOfxModal] = useState(false);
 
   const accountNames = useMemo(
@@ -125,6 +138,7 @@ export function TabularLedger({
         const res = await api.getTransactions({
           type: filterType ?? undefined,
           accountId: filterAccount ?? undefined,
+          category: filterCategory ?? undefined,
           from: filterFrom,
           to: filterTo,
           q: searchQuery,
@@ -147,6 +161,7 @@ export function TabularLedger({
     [
       filterType,
       filterAccount,
+      filterCategory,
       filterFrom,
       filterTo,
       searchQuery,
@@ -218,6 +233,36 @@ export function TabularLedger({
           </div>
         ),
       },
+      {
+        id: "actions",
+        header: () => <span className="sr-only">{t("categories.col.actions")}</span>,
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("categories.actionsForMovement", {
+                      description: row.original.description,
+                    })}
+                  />
+                }
+              >
+                <EllipsisVertical aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={() => setChangingCategory(row.original)}>
+                    {t("categories.change")}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ),
+      },
     ];
   }, [accountNames, cards, date, money, subscriptions, t]);
 
@@ -228,6 +273,10 @@ export function TabularLedger({
   const accountItems = [
     { value: null, label: t("ledger.filterAllAccounts") },
     ...dashboard.accounts.map((account) => ({ value: account.id, label: account.name })),
+  ];
+  const categoryItems = [
+    { value: null, label: t("categories.filterAll") },
+    ...categoryList.map((category) => ({ value: category.name, label: category.name })),
   ];
   const obligationTypeItems = [
     { value: null, label: t("ledger.filterAllObligations") },
@@ -310,6 +359,13 @@ export function TabularLedger({
               items={accountItems}
             />
             <FilterSelect
+              id={`${id}-category`}
+              label={t("categories.filter")}
+              value={filterCategory}
+              onChange={setFilterCategory}
+              items={categoryItems}
+            />
+            <FilterSelect
               id={`${id}-type`}
               label={t("ledger.filterType")}
               value={filterType}
@@ -382,6 +438,16 @@ export function TabularLedger({
         onRecorded={async () => {
           setRecording(false);
           await refreshAfterMutation(t("ledger.recorded"));
+        }}
+      />
+
+      <ChangeCategoryDialog
+        transaction={changingCategory}
+        onClose={() => setChangingCategory(null)}
+        onSaved={async () => {
+          setChangingCategory(null);
+          await fetchRows(0);
+          toast.add({ title: t("categories.changed"), type: "success" });
         }}
       />
 

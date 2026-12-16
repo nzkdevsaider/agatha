@@ -34,6 +34,7 @@ import {
   transactions,
 } from "../db/schema";
 import type { AuditService } from "./audit-service";
+import { ensureCategory } from "./category-service";
 import type { LedgerService } from "./ledger-service";
 
 type AccountRow = typeof accounts.$inferSelect;
@@ -572,7 +573,7 @@ export class CatalogService {
         id: `tpl-${crypto.randomUUID().slice(0, 8)}`,
         name: input.name,
         type: resolvedType,
-        category: input.category,
+        category: ensureCategory(this.handle, input.category).name,
         expectedCents: input.expectedCents,
         assignedCycle: input.assignedCycle,
         dueDay: input.dueDay,
@@ -734,7 +735,9 @@ export class CatalogService {
       .set({
         name: input.name ?? existing.name,
         type: resolvedType,
-        category: input.category ?? existing.category,
+        category: input.category
+          ? ensureCategory(this.handle, input.category).name
+          : existing.category,
         expectedCents: input.expectedCents ?? existing.expectedCents,
         assignedCycle: input.assignedCycle ?? existing.assignedCycle,
         dueDay: input.dueDay ?? existing.dueDay,
