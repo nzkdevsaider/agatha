@@ -74,6 +74,9 @@ describe("category changes staged as proposals", () => {
       "test",
     );
 
+    const pending = env.proposalService.listProposals("pending").find((p) => p.id === proposal.id);
+    expect(pending?.preview?.isStale).toBe(false);
+
     const result = env.proposalService.approveProposal(proposal.id);
 
     expect(result.committedTransactionId).toBeNull();

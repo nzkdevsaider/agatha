@@ -401,7 +401,19 @@ export type ProposalPayload =
         actualStatementDebtCents: number;
         notes?: string;
       };
+    }
+  | {
+      action: "update_categories";
+      data: {
+        renames: Array<{ categoryId: string; name: string }>;
+        assignments: Array<{ transactionId: string; category: string }>;
+      };
     };
+
+export interface StagedProposalView {
+  id: string;
+  summary: string;
+}
 
 export interface ProposalView {
   payload?: ProposalPayload;
@@ -932,16 +944,22 @@ export const api = {
       availableModels: string[];
       error?: string;
     }>("/api/ai/test", { method: "POST" }),
-  sendAiChat: (body: {
-    messages: Array<{ role: "user" | "assistant"; content: string }>;
-    locale: "en" | "es";
-  }) =>
-    requestJson<{ reply: string; toolsUsed: string[]; stagedProposalIds: string[] }>(
-      "/api/ai/chat",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      },
-    ),
+  sendAiChat: (
+    body: {
+      messages: Array<{ role: "user" | "assistant"; content: string }>;
+      locale: "en" | "es";
+    },
+    signal?: AbortSignal,
+  ) =>
+    requestJson<{
+      reply: string;
+      toolsUsed: string[];
+      stagedProposalIds: string[];
+      stagedProposals: StagedProposalView[];
+    }>("/api/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    }),
 };

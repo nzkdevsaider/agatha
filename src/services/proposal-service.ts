@@ -203,7 +203,8 @@ export class ProposalService {
       proposalId: row.id,
       currentLedgerRevision,
       baseLedgerRevision: row.baseLedgerRevision,
-      isStale: row.baseLedgerRevision !== currentLedgerRevision,
+      isStale:
+        payload.action !== "update_categories" && row.baseLedgerRevision !== currentLedgerRevision,
       beforeBalances,
       afterBalances,
       deltaBalances,

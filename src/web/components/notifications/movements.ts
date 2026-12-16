@@ -42,6 +42,15 @@ export function movementOfPayload(payload: ProposalPayload | undefined): Movemen
         amountCents: payload.data.actualStatementDebtCents,
         description: payload.data.notes,
       };
+    case "update_categories":
+      return {
+        category: [
+          ...new Set([
+            ...payload.data.renames.map((rename) => rename.name),
+            ...payload.data.assignments.map((assignment) => assignment.category),
+          ]),
+        ].join(", "),
+      };
   }
 }
 
