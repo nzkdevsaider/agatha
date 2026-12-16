@@ -93,7 +93,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
     const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
     const paysWith = (subscription: SubscriptionView) => {
       const card = cards.find((item) => item.id === subscription.cardId);
-      if (card) return card.last4 ? `${card.name} •••• ${card.last4}` : card.name;
+      if (card) return card.label;
       return accounts.find((item) => item.id === subscription.accountId)?.name ?? "";
     };
     const schedule = ({ cadence, dueDay, dueMonth, assignedCycle }: SubscriptionView) =>

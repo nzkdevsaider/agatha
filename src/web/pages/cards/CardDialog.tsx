@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
 import { type AccountView, type CardView, type CreateCardInput, api } from "@/lib/api";
@@ -51,7 +52,7 @@ export function CardDialog({ target, accounts, onClose, onSaved }: CardDialogPro
       >
         <DialogHeader>
           <DialogTitle>
-            {editing ? t("cards.editTitle", { name: editing.name }) : t("cards.createTitle")}
+            {editing ? t("cards.editTitle", { name: editing.label }) : t("cards.createTitle")}
           </DialogTitle>
         </DialogHeader>
         {target !== null && (
@@ -80,7 +81,7 @@ function CardForm({
   const id = useId();
   const debitAccounts = accounts.filter((account) => account.type !== "CreditCard");
   const [kind, setKind] = useState<"credit" | "debit">(card?.kind ?? "credit");
-  const [name, setName] = useState(card?.name ?? "");
+  const [description, setDescription] = useState(card?.description ?? "");
   const [bank, setBank] = useState(card?.bank ?? "");
   const [network, setNetwork] = useState<string | null>(card?.network?.toLowerCase() ?? null);
   const [last4, setLast4] = useState(card?.last4 ?? "");
@@ -93,6 +94,9 @@ function CardForm({
     card?.credit?.monthlyInterestBps != null ? String(card.credit.monthlyInterestBps / 100) : "",
   );
   const [openingDebt, setOpeningDebt] = useState("");
+  const [creditLimit, setCreditLimit] = useState(
+    card?.credit?.limitCents != null ? String(card.credit.limitCents / 100) : "",
+  );
   const [accountId, setAccountId] = useState<string | null>(
     card?.kind === "debit" ? card.accountId : (debitAccounts[0]?.id ?? null),
   );
@@ -113,8 +117,8 @@ function CardForm({
       return;
     }
     const details = {
-      name: name.trim(),
-      bank: optionalText(bank),
+      description: description.trim(),
+      bank: bank.trim(),
       network,
       last4,
       holderName: optionalText(holderName),
@@ -125,6 +129,7 @@ function CardForm({
       closingDay: optionalNumber(closingDay),
       dueDay: optionalNumber(dueDay),
       monthlyInterestBps: interestPct.trim() === "" ? null : Math.round(Number(interestPct) * 100),
+      creditLimitCents: dollarsToCents(creditLimit),
     };
     setPending(true);
     setError(null);
@@ -177,20 +182,10 @@ function CardForm({
         )}
         <div className="grid grid-cols-2 gap-4">
           <Field className="col-span-2 sm:col-span-1">
-            <FieldLabel htmlFor={`${id}-name`}>{t("cards.field.name")}</FieldLabel>
-            <Input
-              id={`${id}-name`}
-              required
-              maxLength={80}
-              autoComplete="off"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </Field>
-          <Field className="col-span-2 sm:col-span-1">
             <FieldLabel htmlFor={`${id}-bank`}>{t("cards.field.bank")}</FieldLabel>
             <Input
               id={`${id}-bank`}
+              required
               maxLength={80}
               autoComplete="off"
               value={bank}
@@ -232,6 +227,16 @@ function CardForm({
             <FieldDescription id={`${id}-last4-hint`}>
               {t("cards.field.last4Hint")}
             </FieldDescription>
+          </Field>
+          <Field className="col-span-2">
+            <FieldLabel htmlFor={`${id}-description`}>{t("cards.field.description")}</FieldLabel>
+            <Textarea
+              id={`${id}-description`}
+              maxLength={120}
+              rows={2}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
           </Field>
           <Field className="col-span-2">
             <FieldLabel htmlFor={`${id}-holder`}>{t("cards.field.holder")}</FieldLabel>
@@ -297,6 +302,19 @@ function CardForm({
                 className="tabular-nums"
                 value={interestPct}
                 onChange={(event) => setInterestPct(event.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-limit`}>{t("cards.field.creditLimit")}</FieldLabel>
+              <Input
+                id={`${id}-limit`}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.01"
+                className="tabular-nums"
+                value={creditLimit}
+                onChange={(event) => setCreditLimit(event.target.value)}
               />
             </Field>
             {!card && (

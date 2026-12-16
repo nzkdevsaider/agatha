@@ -32,7 +32,7 @@ export function ReconcileDialog({ card, status, onClose, onReconciled }: Reconci
         {card && status && (
           <>
             <DialogHeader>
-              <DialogTitle>{t("cards.reconcileTitle", { name: card.name })}</DialogTitle>
+              <DialogTitle>{t("cards.reconcileTitle", { name: card.label })}</DialogTitle>
               <DialogDescription>
                 {t("cards.reconcileBody", { date: date(status.cycle.currentStatementClose) })}
               </DialogDescription>

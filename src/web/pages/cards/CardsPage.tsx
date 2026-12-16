@@ -55,7 +55,7 @@ import {
   api,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { CreditCard as CreditCardIcon, EllipsisVertical, Plus } from "lucide-react";
+import { CreditCard as CreditCardIcon, EllipsisVertical, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { CardDialog, type CardDialogTarget } from "./CardDialog";
 import { ReconcileDialog } from "./ReconcileDialog";
@@ -82,7 +82,7 @@ function CardVisual({ card }: { card: CardView }) {
     <CreditCard className="text-primary-foreground" aria-hidden="true">
       <CreditCardFront className="bg-primary" safeArea={18}>
         <CreditCardName className="absolute top-0 left-0 max-w-[75%] truncate text-sm">
-          {card.bank ?? card.name}
+          {card.bank ?? card.label}
         </CreditCardName>
         <CreditCardChip />
         <div className="absolute bottom-0 left-0 flex flex-col gap-1">
@@ -112,14 +112,27 @@ interface CardTileProps {
 function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTileProps) {
   const { t, money, date } = useI18n();
   return (
-    <Card className={cn(!card.isActive && "opacity-60")}>
+    <Card
+      className={cn(
+        !card.isActive && "opacity-60",
+        card.isExpired && "bg-destructive/5 ring-2 ring-destructive",
+      )}
+    >
       <CardHeader>
-        <CardTitle className="truncate" title={card.name}>
-          {card.name}
+        <CardTitle className="truncate" title={card.label}>
+          {card.label}
         </CardTitle>
-        <CardDescription className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="secondary">{t(`cards.kind.${card.kind}`)}</Badge>
-          {!card.isActive && <Badge variant="outline">{t("cards.inactive")}</Badge>}
+        <CardDescription className="flex flex-col gap-1.5">
+          {card.description !== "" && (
+            <p className="line-clamp-2 break-words" title={card.description}>
+              {card.description}
+            </p>
+          )}
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary">{t(`cards.kind.${card.kind}`)}</Badge>
+            {!card.isActive && <Badge variant="outline">{t("cards.inactive")}</Badge>}
+            {card.isExpired && <Badge variant="destructive">{t("cards.expired")}</Badge>}
+          </span>
         </CardDescription>
         <CardAction>
           <DropdownMenu>
@@ -128,7 +141,7 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={t("cards.actionsFor", { name: card.name })}
+                  aria-label={t("cards.actionsFor", { name: card.label })}
                 />
               }
             >
@@ -169,7 +182,14 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
           <>
             <p className="flex w-full items-baseline justify-between gap-2">
               <span className="text-muted-foreground">{t("cards.debt")}</span>
-              <span className="font-semibold tabular-nums">{money(card.credit.debtCents)}</span>
+              <span className="font-semibold tabular-nums">
+                {card.credit.limitCents != null
+                  ? t("cards.debtOfLimit", {
+                      debt: money(card.credit.debtCents),
+                      limit: money(card.credit.limitCents),
+                    })
+                  : money(card.credit.debtCents)}
+              </span>
             </p>
             {status && (
               <p className="text-muted-foreground text-xs tabular-nums">
@@ -191,6 +211,18 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
               {t("cards.drawsFrom", { account: card.accountName })}
             </p>
           </>
+        )}
+        {card.credit?.overLimit && (
+          <Alert variant="destructive" className="mt-2">
+            <TriangleAlert aria-hidden="true" />
+            <AlertDescription>{t("cards.overLimitWarning")}</AlertDescription>
+          </Alert>
+        )}
+        {card.isExpired && (
+          <Alert variant="destructive" className="mt-2">
+            <TriangleAlert aria-hidden="true" />
+            <AlertDescription>{t("cards.expiredWarning")}</AlertDescription>
+          </Alert>
         )}
       </CardFooter>
     </Card>
@@ -338,7 +370,7 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t("cards.deactivateTitle", { name: deactivating?.name ?? "" })}
+              {t("cards.deactivateTitle", { name: deactivating?.label ?? "" })}
             </AlertDialogTitle>
             <AlertDialogDescription>{t("cards.deactivateBody")}</AlertDialogDescription>
           </AlertDialogHeader>

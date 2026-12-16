@@ -166,7 +166,7 @@ export function TabularLedger({
   }
 
   const columns = useMemo<ColumnDef<DataTableFeatures, TransactionRowView>[]>(() => {
-    const cardNames = new Map(cards.map((card) => [card.id, card.name]));
+    const cardNames = new Map(cards.map((card) => [card.id, card.label]));
     const subscriptionNames = new Map(subscriptions.map((item) => [item.id, item.name]));
     return [
       {
@@ -239,7 +239,7 @@ export function TabularLedger({
     { value: null, label: t("ledger.filterAllCards") },
     ...cards.map((card) => ({
       value: card.id,
-      label: card.last4 ? `${card.name} •••• ${card.last4}` : card.name,
+      label: card.label,
     })),
   ];
   const subscriptionItems = [

@@ -24,13 +24,15 @@ export interface ObligationTypeView {
 export interface CardView {
   id: string;
   kind: "credit" | "debit";
-  name: string;
+  label: string;
+  description: string;
   bank: string | null;
   network: string | null;
   last4: string | null;
   holderName: string | null;
   expiryMonth: number | null;
   expiryYear: number | null;
+  isExpired: boolean;
   accountId: string;
   accountName: string;
   balanceCents: number;
@@ -41,12 +43,14 @@ export interface CardView {
     dueDay: number | null;
     monthlyInterestBps: number | null;
     debtCents: number;
+    limitCents: number | null;
+    overLimit: boolean;
   } | null;
 }
 
 export interface CardDetailsInput {
-  name: string;
-  bank?: string | null;
+  description?: string;
+  bank: string;
   network?: string | null;
   last4: string;
   holderName?: string | null;
@@ -61,10 +65,12 @@ export type CreateCardInput =
       dueDay?: number | null;
       monthlyInterestBps?: number | null;
       openingDebtCents?: number;
+      creditLimitCents?: number | null;
     })
   | (CardDetailsInput & { kind: "debit"; accountId: string });
 
 export type UpdateCardInput = Partial<CardDetailsInput> & {
+  creditLimitCents?: number | null;
   closingDay?: number | null;
   dueDay?: number | null;
   monthlyInterestBps?: number | null;

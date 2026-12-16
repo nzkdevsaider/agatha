@@ -115,7 +115,7 @@ function SubscriptionForm({
     .filter((card) => card.isActive || card.id === subscription?.cardId)
     .map((card) => ({
       value: `card:${card.id}`,
-      label: card.last4 ? `${card.name} •••• ${card.last4}` : card.name,
+      label: card.label,
     }));
   const accountItems = cashAccounts.map((account) => ({
     value: `account:${account.id}`,

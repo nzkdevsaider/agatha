@@ -188,7 +188,7 @@ function TemplateForm({
     .map((type) => ({ value: type.id, label: localizeTypeName(t, type.slug, type.name) }));
   const cardItems = activeCards.map((card) => ({
     value: card.id,
-    label: card.last4 ? `${card.name} •••• ${card.last4}` : card.name,
+    label: card.label,
   }));
   const accountItems = cashAccounts.map((account) => ({ value: account.id, label: account.name }));
   const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
