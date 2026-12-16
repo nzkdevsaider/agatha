@@ -10,6 +10,8 @@ const parses = (parse: (value: string) => unknown) => (value: string) => {
   }
 };
 
+export const CategoryNameSchema = z.string().trim().min(1).max(64);
+
 export const CivilDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected civil date YYYY-MM-DD")
@@ -36,7 +38,7 @@ export const CreateTransactionInputSchema = z.object({
   counterpartyAccountId: z.string().min(1).optional(),
   type: TransactionTypeSchema,
   amountCents: CentsSchema.refine((v) => v !== 0, "amountCents must be non-zero"),
-  category: z.string().min(1).max(64),
+  category: CategoryNameSchema,
   description: z.string().min(1).max(240),
   occurredOn: CivilDateSchema,
   postedOn: CivilDateSchema.optional(),
@@ -167,7 +169,7 @@ export const AuditQuerySchema = z.object({
 export const MobileCaptureInputSchema = z.object({
   idempotencyKey: z.string().min(4).max(128).optional(),
   amountCents: CentsSchema.positive(),
-  category: z.string().min(1).max(64).default("Discretionary"),
+  category: CategoryNameSchema.default("Discretionary"),
   description: z.string().min(1).max(240),
   accountId: z.string().min(1).default("acc-checking"),
   occurredOn: CivilDateSchema.optional(),
@@ -186,7 +188,7 @@ export const QueryTransactionsFilterSchema = z.object({
   obligationTypeId: z.string().min(1).optional(),
   cardId: z.string().min(1).optional(),
   subscriptionId: z.string().min(1).optional(),
-  category: z.string().trim().min(1).max(64).optional(),
+  category: CategoryNameSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(25),
   offset: z.coerce.number().int().nonnegative().default(0),
 });
@@ -264,7 +266,7 @@ export type CardAccountInlineInput = z.infer<typeof CardAccountInlineSchema>;
 export const CreateTemplateInputSchema = z.object({
   name: z.string().min(1).max(100),
   type: z.enum(["RealExpense", "Transfer"]),
-  category: z.string().min(1).max(64),
+  category: CategoryNameSchema,
   expectedCents: CentsSchema.nonnegative(),
   assignedCycle: z.enum(["Q15", "Q30"]),
   dueDay: z.number().int().min(1).max(31),
@@ -286,7 +288,7 @@ export type CreateTemplateInput = z.infer<typeof CreateTemplateInputSchema>;
 export const UpdateTemplateInputSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   type: z.enum(["RealExpense", "Transfer"]).optional(),
-  category: z.string().min(1).max(64).optional(),
+  category: CategoryNameSchema.optional(),
   expectedCents: CentsSchema.nonnegative().optional(),
   assignedCycle: z.enum(["Q15", "Q30"]).optional(),
   dueDay: z.number().int().min(1).max(31).optional(),
@@ -358,7 +360,7 @@ export type UpdateCardInput = z.infer<typeof UpdateCardInputSchema>;
 
 export const CreateSubscriptionInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  category: z.string().min(1).max(64).default("Subscriptions"),
+  category: CategoryNameSchema.default("Subscriptions"),
   expectedCents: CentsSchema.positive(),
   cadence: z.enum(["semi_monthly", "monthly", "annual"]).default("monthly"),
   dueMonth: z.number().int().min(1).max(12).nullable().optional(),
@@ -374,7 +376,7 @@ export type CreateSubscriptionInput = z.infer<typeof CreateSubscriptionInputSche
 
 export const UpdateSubscriptionInputSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
-  category: z.string().min(1).max(64).optional(),
+  category: CategoryNameSchema.optional(),
   expectedCents: CentsSchema.positive().optional(),
   cadence: z.enum(["semi_monthly", "monthly", "annual"]).optional(),
   dueMonth: z.number().int().min(1).max(12).nullable().optional(),
@@ -393,7 +395,7 @@ export const OfxCommitItemSchema = z.object({
   postedOn: CivilDateSchema,
   amountCents: CentsSchema.refine((v) => v !== 0, "amountCents must be non-zero"),
   type: z.enum(["Income", "RealExpense", "Transfer"]),
-  category: z.string().min(1).max(64),
+  category: CategoryNameSchema,
   description: z.string().min(1).max(240),
   counterpartyAccountId: z.string().min(1).nullable().optional(),
   decision: z.enum(["import", "skip", "replace", "keep_distinct"]),
@@ -439,8 +441,6 @@ export const SettingUpdateSchema = z.object({
   key: z.string().min(1).max(80),
   value: z.unknown(),
 });
-
-export const CategoryNameSchema = z.string().trim().min(1).max(64);
 
 export const CreateCategoryInputSchema = z.object({ name: CategoryNameSchema });
 

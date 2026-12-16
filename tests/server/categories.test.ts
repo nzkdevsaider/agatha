@@ -122,6 +122,13 @@ describe("categories catalog", () => {
 });
 
 describe("categories on ledger writes", () => {
+  test("a blank category is rejected and creates nothing", async () => {
+    const { expense, list } = setup();
+    const before = (await list()).length;
+    expect((await expense("   ")).status).toBe(400);
+    expect((await list()).length).toBe(before);
+  });
+
   test("posting a transaction with an unknown category creates it", async () => {
     const { expense, list } = setup();
     expect((await list()).map((category) => category.name)).not.toContain("Pets");

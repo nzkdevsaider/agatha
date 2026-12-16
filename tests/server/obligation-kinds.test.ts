@@ -427,6 +427,22 @@ describe("changing an obligation's type", () => {
       cardId: null,
     });
   });
+
+  test("a transfer obligation moved to services becomes a plain expense", async () => {
+    const app = setup();
+    for (const id of ["tpl-cc-q15", "tpl-savings-q15"]) {
+      const moved = await send(app, "PATCH", `/api/templates/${id}/type`, {
+        obligationTypeId: "type-services",
+      });
+      expect(moved.status).toBe(200);
+      expect(moved.body).toMatchObject({
+        type: "RealExpense",
+        counterpartyAccountId: null,
+        obligationTypeId: "type-services",
+        cardId: null,
+      });
+    }
+  });
 });
 
 describe("due days by cycle", () => {

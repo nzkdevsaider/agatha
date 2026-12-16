@@ -803,7 +803,7 @@ export class CatalogService {
         cardId: input.cardId ?? null,
       };
     }
-    return { ...base, cardId: null };
+    return { ...base, type: "RealExpense", counterpartyAccountId: null, cardId: null };
   }
 
   private paidTransactionIds(templateId: string, subscriptionId: string | null) {
