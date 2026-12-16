@@ -183,13 +183,14 @@ export const auditEvents = sqliteTable("audit_events", {
 export const cards = sqliteTable("cards", {
   id: text("id").primaryKey(),
   kind: text("kind").notNull(), // credit | debit
-  name: text("name").notNull(),
+  description: text("description").notNull(),
   bank: text("bank"),
   network: text("network"),
   last4: text("last4"),
   holderName: text("holder_name"),
   expiryMonth: integer("expiry_month"),
   expiryYear: integer("expiry_year"),
+  creditLimitCents: integer("credit_limit_cents"),
   accountId: text("account_id")
     .notNull()
     .references(() => accounts.id, { onDelete: "restrict" }),

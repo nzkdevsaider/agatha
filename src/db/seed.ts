@@ -136,7 +136,7 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
       .values({
         id: cardId,
         kind: "credit",
-        name: acc.name,
+        description: acc.name,
         bank: acc.bank ?? null,
         network: acc.provider ?? null,
         last4: acc.last4 && /^\d{4}$/.test(acc.last4) ? acc.last4 : null,

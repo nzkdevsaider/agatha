@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq, gte, isNull } from "drizzle-orm";
 import { type PayCycleId, formatCivilDate, getPayCycleForDate } from "../core/calendar";
+import { cardLabel, isCardExpired } from "../core/credit-card";
 import { isObligationPaid, resolveDueDateInCycle } from "../core/cycles";
 import { DomainError, conflict, invalid, notFound } from "../core/errors";
 import type {
@@ -149,18 +150,24 @@ export class CatalogService {
 
   private insertCreditCardFor(
     account: AccountRow,
-    details: Partial<Pick<CardRow, "holderName" | "expiryMonth" | "expiryYear">> = {},
+    details: Partial<
+      Pick<
+        CardRow,
+        "description" | "holderName" | "expiryMonth" | "expiryYear" | "creditLimitCents"
+      >
+    > = {},
   ) {
     const record: CardRow = {
       id: `card-${account.id}`,
       kind: "credit",
-      name: account.name,
+      description: details.description ?? account.name,
       bank: account.bank,
       network: account.provider,
       last4: account.last4,
       holderName: details.holderName ?? null,
       expiryMonth: details.expiryMonth ?? null,
       expiryYear: details.expiryYear ?? null,
+      creditLimitCents: details.creditLimitCents ?? null,
       accountId: account.id,
       isActive: true,
       createdAt: account.createdAt,
@@ -186,8 +193,11 @@ export class CatalogService {
   private toCardView(card: CardRow, balances: Record<string, number>) {
     const account = this.findAccount(card.accountId);
     const balanceCents = balances[card.accountId] ?? account?.openingBalanceCents ?? 0;
+    const debtCents = -balanceCents;
     return {
       ...card,
+      label: cardLabel(card.bank, card.last4),
+      isExpired: isCardExpired(card.expiryYear, card.expiryMonth, this.today()),
       accountName: account?.name ?? card.accountId,
       balanceCents,
       credit:
@@ -196,7 +206,9 @@ export class CatalogService {
               closingDay: account?.closingDay ?? null,
               dueDay: account?.dueDay ?? null,
               monthlyInterestBps: account?.monthlyInterestBps ?? null,
-              debtCents: -balanceCents,
+              debtCents,
+              limitCents: card.creditLimitCents,
+              overLimit: card.creditLimitCents !== null && debtCents > card.creditLimitCents,
             }
           : null,
     };
@@ -220,7 +232,7 @@ export class CatalogService {
       if (input.kind === "credit") {
         const account: AccountRow = {
           id: `acc-${crypto.randomUUID().slice(0, 8)}`,
-          name: input.name,
+          name: cardLabel(input.bank, input.last4),
           type: "CreditCard",
           openingBalanceCents: -input.openingDebtCents,
           provider: input.network ?? null,
@@ -245,13 +257,14 @@ export class CatalogService {
       const record: CardRow = {
         id: `card-${crypto.randomUUID().slice(0, 8)}`,
         kind: "debit",
-        name: input.name,
-        bank: input.bank ?? null,
+        description: input.description,
+        bank: input.bank,
         network: input.network ?? null,
         last4: input.last4,
         holderName: input.holderName ?? null,
         expiryMonth: input.expiryMonth ?? null,
         expiryYear: input.expiryYear ?? null,
+        creditLimitCents: null,
         accountId: account.id,
         isActive: true,
         createdAt: this.now().toISOString(),
@@ -276,20 +289,27 @@ export class CatalogService {
       this.db
         .update(cards)
         .set({
-          name: input.name ?? existing.name,
+          description: input.description ?? existing.description,
           bank: pick(input.bank, existing.bank),
           network: pick(input.network, existing.network),
           last4: pick(input.last4, existing.last4),
           holderName: pick(input.holderName, existing.holderName),
           expiryMonth: pick(input.expiryMonth, existing.expiryMonth),
           expiryYear: pick(input.expiryYear, existing.expiryYear),
+          creditLimitCents:
+            existing.kind === "credit"
+              ? pick(input.creditLimitCents, existing.creditLimitCents)
+              : null,
           isActive: input.isActive ?? existing.isActive,
         })
         .where(eq(cards.id, id))
         .run();
       if (existing.kind === "credit") {
         this.patchCardAccount(existing.accountId, {
-          name: input.name,
+          name:
+            input.bank !== undefined || input.last4 !== undefined
+              ? cardLabel(input.bank ?? existing.bank, input.last4 ?? existing.last4)
+              : undefined,
           provider: input.network,
           bank: input.bank,
           last4: input.last4,
@@ -554,7 +574,6 @@ export class CatalogService {
     this.db
       .update(cards)
       .set({
-        name: account.name,
         bank: account.bank,
         network: account.provider,
         last4: account.last4 && /^\d{4}$/.test(account.last4) ? account.last4 : null,

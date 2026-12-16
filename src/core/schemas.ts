@@ -283,8 +283,8 @@ const Last4Schema = z.string().regex(/^\d{4}$/, "last4 must be 4 digits");
 const DayOfMonthSchema = z.number().int().min(1).max(31);
 
 const CardDetailsSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  bank: z.string().max(80).nullable().optional(),
+  description: z.string().trim().max(120).default(""),
+  bank: z.string().trim().min(1).max(80),
   network: z.string().max(40).nullable().optional(),
   last4: Last4Schema,
   holderName: z.string().max(80).nullable().optional(),
@@ -299,6 +299,7 @@ export const CreateCardInputSchema = z.discriminatedUnion("kind", [
     dueDay: DayOfMonthSchema.nullable().optional(),
     monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
     openingDebtCents: CentsSchema.nonnegative().default(0),
+    creditLimitCents: CentsSchema.nonnegative().nullable().optional(),
   }),
   CardDetailsSchema.extend({
     kind: z.literal("debit"),
@@ -309,6 +310,8 @@ export const CreateCardInputSchema = z.discriminatedUnion("kind", [
 export type CreateCardInput = z.infer<typeof CreateCardInputSchema>;
 
 export const UpdateCardInputSchema = CardDetailsSchema.partial().extend({
+  description: z.string().trim().max(120).optional(),
+  creditLimitCents: CentsSchema.nonnegative().nullable().optional(),
   closingDay: DayOfMonthSchema.nullable().optional(),
   dueDay: DayOfMonthSchema.nullable().optional(),
   monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),

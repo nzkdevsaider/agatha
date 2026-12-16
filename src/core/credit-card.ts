@@ -105,3 +105,17 @@ export function computeReconciliationDelta(
 ): Cents {
   return subCents(actualBankStatementDebtCents, projectedDebtCents);
 }
+
+export function cardLabel(bank: string | null, last4: string | null): string {
+  return [bank?.trim(), last4 ? `•••• ${last4}` : null].filter(Boolean).join(" ");
+}
+
+export function isCardExpired(
+  expiryYear: number | null,
+  expiryMonth: number | null,
+  today: CivilDate,
+): boolean {
+  if (expiryYear === null) return false;
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  return expiryYear * 12 + (expiryMonth ?? 12) < year * 12 + month;
+}

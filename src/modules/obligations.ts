@@ -31,13 +31,15 @@ export const obligationsModule: AgathaModule = {
     })),
     moduleTool(
       "list_cards",
-      "Returns credit and debit cards with their id, kind, network, last4, linked account and balance. Credit cards include closing day, due day and current debt. Use the id to filter transactions by card.",
+      "Returns credit and debit cards with their id, label (bank and last4), optional description, kind, network, linked account, balance and whether it is expired. Credit cards include closing day, due day, current debt, credit limit and whether the debt is over the limit. Use the id to filter transactions by card.",
       {},
       () => ({
         cards: catalogService.listCards().map((card) => ({
           id: card.id,
           kind: card.kind,
-          name: card.name,
+          label: card.label,
+          description: card.description,
+          isExpired: card.isExpired,
           network: card.network,
           bank: card.bank,
           last4: card.last4,
