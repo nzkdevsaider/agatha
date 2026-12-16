@@ -19,7 +19,6 @@ export const common: Record<keyof typeof source, string> = {
   "txType.RealExpense": "Gasto",
   "txType.Transfer": "Transferencia",
   "txType.ReconciliationAdjustment": "Ajuste de conciliación",
-  "manage.cancelBtn": "Cancelar",
   "manage.savedNotice": "Cambios guardados.",
   "common.close": "Cerrar",
   "common.notifications": "Notificaciones",

@@ -17,7 +17,6 @@ export const common = {
   "txType.RealExpense": "Expense",
   "txType.Transfer": "Transfer",
   "txType.ReconciliationAdjustment": "Reconciliation adjustment",
-  "manage.cancelBtn": "Cancel",
   "manage.savedNotice": "Changes saved.",
   "common.close": "Close",
   "common.notifications": "Notifications",

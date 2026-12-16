@@ -58,7 +58,6 @@ export const records = {
   "rules.invalidInput": "Enter a name and valid amounts.",
   "rules.dayValue": "Day {day}",
   "rules.col.name": "Name",
-  "rules.col.cycle": "Cycle",
   "rules.col.net": "Expected net",
   "rules.col.reserve": "Reserve",
   "rules.col.release": "Release",

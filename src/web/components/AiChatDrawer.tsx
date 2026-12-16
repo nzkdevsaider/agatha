@@ -1,8 +1,35 @@
-import { Dialog } from "@/components/legacy-dialog";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
+import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@/components/ui/message-scroller";
+import { Separator } from "@/components/ui/separator";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CircleCheckIcon } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { type AiPublicConfigView, api } from "../lib/api";
-
 interface ChatMsg {
   id: string;
   role: "user" | "assistant";
@@ -17,10 +44,9 @@ const GEMINI_PRESET = {
   model: "gemini-2.5-flash",
 };
 
-const fieldClass =
-  "w-full rounded-lg border border-line bg-elevated px-3 py-2 text-sm text-fg disabled:opacity-50";
-const secondaryButtonClass =
-  "rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-elevated disabled:opacity-50";
+type DrawerTab = "chat" | "connection";
+
+const STARTER_KEYS = ["ai.starter1", "ai.starter2", "ai.starter3"] as const;
 
 export function AiChatDrawer({
   open,
@@ -32,7 +58,7 @@ export function AiChatDrawer({
   onMutated: () => Promise<void>;
 }) {
   const { locale, t, tc } = useI18n();
-  const [drawerTab, setDrawerTab] = useState<"chat" | "connection">("chat");
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("chat");
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -45,7 +71,7 @@ export function AiChatDrawer({
   const [redactPii, setRedactPii] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [connStatus, setConnStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [connError, setConnError] = useState<string | null>(null);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -55,7 +81,7 @@ export function AiChatDrawer({
       setModel(cfg.model);
       setRedactPii(cfg.redactPii);
     } catch (err) {
-      setConnStatus({ ok: false, text: err instanceof Error ? err.message : t("ai.unknownError") });
+      setConnError(err instanceof Error ? err.message : t("ai.unknownError"));
     }
   }, [t]);
 
@@ -64,13 +90,6 @@ export function AiChatDrawer({
       void loadConfig();
     }
   }, [open, loadConfig]);
-
-  const transcriptEndRef = useRef<HTMLDivElement>(null);
-  const transcriptLength = messages.length;
-
-  useEffect(() => {
-    if (transcriptLength > 0) transcriptEndRef.current?.scrollIntoView({ block: "end" });
-  }, [transcriptLength]);
 
   async function handleSend(textOverride?: string) {
     const content = (textOverride ?? input).trim();
@@ -108,7 +127,7 @@ export function AiChatDrawer({
 
   async function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault();
-    setConnStatus(null);
+    setConnError(null);
     setSaving(true);
     try {
       const updated = await api.updateAiConfig({
@@ -119,35 +138,30 @@ export function AiChatDrawer({
       });
       setConfig(updated);
       setApiKey("");
-      setConnStatus({ ok: true, text: t("manage.savedNotice") });
+      toast.add({ title: t("manage.savedNotice"), type: "success" });
     } catch (err) {
-      setConnStatus({
-        ok: false,
-        text: err instanceof Error ? err.message : t("ai.saveFailed"),
-      });
+      setConnError(err instanceof Error ? err.message : t("ai.saveFailed"));
     } finally {
       setSaving(false);
     }
   }
 
   async function handleTestConnection() {
-    setConnStatus(null);
+    setConnError(null);
     setTesting(true);
     try {
       const res = await api.testAiConnection();
-      setConnStatus({
-        ok: res.ok,
-        text: res.ok
-          ? tc("ai.connected", res.availableModels.length)
-          : t("ai.disconnected", { error: res.error ?? t("ai.unknownError") }),
-      });
+      if (res.ok) {
+        toast.add({ title: tc("ai.connected", res.availableModels.length), type: "success" });
+      } else {
+        setConnError(t("ai.disconnected", { error: res.error ?? t("ai.unknownError") }));
+      }
     } catch (err) {
-      setConnStatus({
-        ok: false,
-        text: t("ai.disconnected", {
+      setConnError(
+        t("ai.disconnected", {
           error: err instanceof Error ? err.message : t("ai.unknownError"),
         }),
-      });
+      );
     } finally {
       setTesting(false);
     }
@@ -158,229 +172,256 @@ export function AiChatDrawer({
     setModel(preset.model);
   }
 
-  const tabClass = (active: boolean) =>
-    `rounded-lg px-2.5 py-1 text-xs font-medium ${
-      active
-        ? "bg-primary text-primary-foreground"
-        : "text-muted-foreground hover:bg-elevated hover:text-fg"
-    }`;
-
   return (
-    <Dialog
+    <Sheet
       open={open}
-      onClose={onClose}
-      title={t("ai.drawerTitle")}
-      className="w-[min(30rem,calc(100vw-2rem))]"
-      actions={
-        <fieldset className="flex items-center gap-1">
-          <legend className="sr-only">{t("ai.tabsLabel")}</legend>
-          <button
-            type="button"
-            aria-pressed={drawerTab === "chat"}
-            onClick={() => setDrawerTab("chat")}
-            className={tabClass(drawerTab === "chat")}
-          >
-            {t("ai.tabChat")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={drawerTab === "connection"}
-            onClick={() => setDrawerTab("connection")}
-            className={tabClass(drawerTab === "connection")}
-          >
-            {t("ai.tabConnection")}
-          </button>
-        </fieldset>
-      }
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
-      {drawerTab === "chat" ? (
-        <div className="flex min-h-[22rem] flex-col">
-          <div role="log" aria-live="polite" className="flex-1 space-y-3 p-4 text-sm">
-            {messages.length === 0 && (
-              <div className="space-y-3">
-                <p className="text-muted-foreground">{t("ai.emptyPrompt")}</p>
+      <SheetContent
+        side="right"
+        closeLabel={t("common.close")}
+        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+      >
+        <SheetHeader className="pr-12">
+          <SheetTitle>{t("ai.drawerTitle")}</SheetTitle>
+        </SheetHeader>
+
+        <div className="px-4 pb-3">
+          <ToggleGroup
+            aria-label={t("ai.tabsLabel")}
+            variant="outline"
+            size="sm"
+            value={[drawerTab]}
+            onValueChange={(values) => {
+              const next = values.find((value): value is DrawerTab => value !== drawerTab);
+              if (next) setDrawerTab(next);
+            }}
+          >
+            <ToggleGroupItem value="chat">{t("ai.tabChat")}</ToggleGroupItem>
+            <ToggleGroupItem value="connection">{t("ai.tabConnection")}</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+        <Separator />
+
+        {drawerTab === "chat" ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            {messages.length === 0 ? (
+              <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+                <p className="text-sm text-muted-foreground">{t("ai.emptyPrompt")}</p>
                 <div className="flex flex-col gap-2">
-                  {(["ai.starter1", "ai.starter2", "ai.starter3"] as const).map((key) => (
-                    <button
+                  {STARTER_KEYS.map((key) => (
+                    <Button
                       key={key}
                       type="button"
+                      variant="outline"
                       disabled={sending}
                       onClick={() => void handleSend(t(key))}
-                      className="rounded-lg border border-line bg-elevated px-3 py-2 text-left text-xs hover:border-line-strong disabled:opacity-50"
+                      className="h-auto justify-start py-2 text-left whitespace-normal"
                     >
                       {t(key)}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
-            )}
-
-            {messages.map((m) => (
-              <div
-                key={m.id}
-                className={`rounded-xl px-3 py-2.5 leading-relaxed ${
-                  m.role === "user" ? "ml-8 bg-primary/10" : "mr-4 bg-elevated"
-                }`}
-              >
-                <p className="whitespace-pre-wrap break-words">{m.content}</p>
-                {m.toolsUsed && m.toolsUsed.length > 0 && (
-                  <p className="mt-2 break-words text-xs text-muted-foreground">
-                    {t("ai.toolsUsed", { tools: m.toolsUsed.join(", ") })}
-                  </p>
-                )}
-                {m.stagedProposalIds && m.stagedProposalIds.length > 0 && (
-                  <p className="mt-2 rounded-lg bg-positive/10 px-2 py-1 text-xs text-positive">
-                    {tc("ai.proposalsStaged", m.stagedProposalIds.length)}
-                  </p>
-                )}
+            ) : (
+              <div className="min-h-0 flex-1">
+                <MessageScrollerProvider autoScroll>
+                  <MessageScroller>
+                    <MessageScrollerViewport>
+                      <MessageScrollerContent role="log" aria-live="polite" className="gap-4 p-4">
+                        {messages.map((m) => (
+                          <MessageScrollerItem
+                            key={m.id}
+                            messageId={m.id}
+                            scrollAnchor={m.role === "user"}
+                          >
+                            <Message align={m.role === "user" ? "end" : "start"}>
+                              <MessageContent>
+                                <Bubble
+                                  variant={m.role === "user" ? "default" : "muted"}
+                                  align={m.role === "user" ? "end" : "start"}
+                                  className={m.role === "user" ? undefined : "max-w-full"}
+                                >
+                                  <BubbleContent className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                                    {m.content}
+                                  </BubbleContent>
+                                </Bubble>
+                                {m.stagedProposalIds && m.stagedProposalIds.length > 0 && (
+                                  <Marker>
+                                    <MarkerIcon>
+                                      <CircleCheckIcon />
+                                    </MarkerIcon>
+                                    <MarkerContent>
+                                      {tc("ai.proposalsStaged", m.stagedProposalIds.length)}
+                                    </MarkerContent>
+                                  </Marker>
+                                )}
+                                {m.toolsUsed && m.toolsUsed.length > 0 && (
+                                  <MessageFooter className="[overflow-wrap:anywhere]">
+                                    {t("ai.toolsUsed", { tools: m.toolsUsed.join(", ") })}
+                                  </MessageFooter>
+                                )}
+                              </MessageContent>
+                            </Message>
+                          </MessageScrollerItem>
+                        ))}
+                        {sending && (
+                          <MessageScrollerItem messageId="pending">
+                            <Marker render={<output />}>
+                              <MarkerIcon>
+                                <Spinner aria-hidden="true" />
+                              </MarkerIcon>
+                              <MarkerContent>{t("ai.sending")}</MarkerContent>
+                            </Marker>
+                          </MessageScrollerItem>
+                        )}
+                      </MessageScrollerContent>
+                    </MessageScrollerViewport>
+                    <MessageScrollerButton />
+                  </MessageScroller>
+                </MessageScrollerProvider>
               </div>
-            ))}
-
-            {sending && (
-              <output className="block text-xs text-muted-foreground">{t("ai.sending")}</output>
             )}
 
             {chatError && (
-              <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
-                {chatError}
-              </p>
+              <div className="px-3 pt-3">
+                <Alert variant="destructive">
+                  <AlertDescription className="[overflow-wrap:anywhere]">
+                    {chatError}
+                  </AlertDescription>
+                </Alert>
+              </div>
             )}
-            <div ref={transcriptEndRef} />
-          </div>
 
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleSend();
+              }}
+              className="flex items-end gap-2 border-t p-3"
+            >
+              <Field className="min-w-0 flex-1">
+                <FieldLabel htmlFor="ai-message" className="sr-only">
+                  {t("ai.inputLabel")}
+                </FieldLabel>
+                <Input
+                  id="ai-message"
+                  type="text"
+                  autoComplete="off"
+                  value={input}
+                  onChange={(event) => setInput(event.target.value)}
+                  placeholder={t("ai.inputPlaceholder")}
+                  readOnly={sending}
+                />
+              </Field>
+              <Button type="submit" disabled={sending || !input.trim()}>
+                {sending && <Spinner data-icon="inline-start" aria-hidden="true" />}
+                {t("ai.sendBtn")}
+              </Button>
+            </form>
+          </div>
+        ) : (
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleSend();
-            }}
-            className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-surface p-3"
+            onSubmit={handleSaveConfig}
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4"
           >
-            <label className="min-w-0 flex-1">
-              <span className="sr-only">{t("ai.inputLabel")}</span>
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={t("ai.inputPlaceholder")}
-                readOnly={sending}
-                className={fieldClass}
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={sending || !input.trim()}
-              className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-            >
-              {sending ? t("ai.sending") : t("ai.sendBtn")}
-            </button>
+            <FieldGroup>
+              <FieldSet>
+                <FieldLegend variant="label">{t("ai.presetsLabel")}</FieldLegend>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => applyPreset(OLLAMA_PRESET)}
+                  >
+                    {t("ai.presetOllama")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => applyPreset(GEMINI_PRESET)}
+                  >
+                    {t("ai.presetGemini")}
+                  </Button>
+                </div>
+              </FieldSet>
+
+              <Field>
+                <FieldLabel htmlFor="ai-base-url">{t("ai.baseUrlLabel")}</FieldLabel>
+                <Input
+                  id="ai-base-url"
+                  type="url"
+                  required
+                  value={baseUrl}
+                  onChange={(event) => setBaseUrl(event.target.value)}
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="ai-model">{t("ai.modelLabel")}</FieldLabel>
+                <Input
+                  id="ai-model"
+                  type="text"
+                  required
+                  value={model}
+                  onChange={(event) => setModel(event.target.value)}
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="ai-api-key">{t("ai.apiKeyLabel")}</FieldLabel>
+                <Input
+                  id="ai-api-key"
+                  type="password"
+                  autoComplete="off"
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                />
+                {config && (
+                  <FieldDescription>
+                    {config.hasApiKey ? t("ai.apiKeySaved") : t("ai.apiKeyNone")}
+                  </FieldDescription>
+                )}
+              </Field>
+
+              <Field orientation="horizontal">
+                <Checkbox id="ai-redact-pii" checked={redactPii} onCheckedChange={setRedactPii} />
+                <FieldLabel htmlFor="ai-redact-pii" className="font-normal">
+                  {t("ai.redactPiiLabel")}
+                </FieldLabel>
+              </Field>
+
+              {connError && (
+                <Alert variant="destructive">
+                  <AlertDescription className="[overflow-wrap:anywhere]">
+                    {connError}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={saving || testing}>
+                  {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}
+                  {saving ? t("ai.saving") : t("ai.saveConfigBtn")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving || testing}
+                  onClick={() => void handleTestConnection()}
+                >
+                  {testing && <Spinner data-icon="inline-start" aria-hidden="true" />}
+                  {testing ? t("ai.testing") : t("ai.testConnectionBtn")}
+                </Button>
+              </div>
+            </FieldGroup>
           </form>
-        </div>
-      ) : (
-        <form onSubmit={handleSaveConfig} className="space-y-4 p-4 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">{t("ai.presetsLabel")}</span>
-            <button
-              type="button"
-              onClick={() => applyPreset(OLLAMA_PRESET)}
-              className={secondaryButtonClass}
-            >
-              {t("ai.presetOllama")}
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset(GEMINI_PRESET)}
-              className={secondaryButtonClass}
-            >
-              {t("ai.presetGemini")}
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="ai-base-url" className="text-xs text-muted-foreground">
-              {t("ai.baseUrlLabel")}
-            </label>
-            <input
-              id="ai-base-url"
-              type="url"
-              required
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              className={fieldClass}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="ai-model" className="text-xs text-muted-foreground">
-              {t("ai.modelLabel")}
-            </label>
-            <input
-              id="ai-model"
-              type="text"
-              required
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className={fieldClass}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="ai-api-key" className="text-xs text-muted-foreground">
-              {t("ai.apiKeyLabel")}
-            </label>
-            <input
-              id="ai-api-key"
-              type="password"
-              autoComplete="off"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              className={fieldClass}
-            />
-            {config && (
-              <p className="text-xs text-muted-foreground">
-                {config.hasApiKey ? t("ai.apiKeySaved") : t("ai.apiKeyNone")}
-              </p>
-            )}
-          </div>
-
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={redactPii}
-              onChange={(e) => setRedactPii(e.target.checked)}
-            />
-            <span className="text-xs">{t("ai.redactPiiLabel")}</span>
-          </label>
-
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={saving || testing}
-              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-            >
-              {saving ? t("ai.saving") : t("ai.saveConfigBtn")}
-            </button>
-            <button
-              type="button"
-              disabled={saving || testing}
-              onClick={() => void handleTestConnection()}
-              className={secondaryButtonClass}
-            >
-              {testing ? t("ai.testing") : t("ai.testConnectionBtn")}
-            </button>
-          </div>
-
-          {connStatus && (
-            <p
-              role={connStatus.ok ? "status" : "alert"}
-              className={`rounded-lg px-3 py-2 text-xs ${
-                connStatus.ok ? "bg-positive/10 text-positive" : "bg-danger/10 text-danger"
-              }`}
-            >
-              {connStatus.text}
-            </p>
-          )}
-        </form>
-      )}
-    </Dialog>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

@@ -60,7 +60,6 @@ export const records: Record<keyof typeof source, string> = {
   "rules.invalidInput": "Ingrese un nombre y montos válidos.",
   "rules.dayValue": "Día {day}",
   "rules.col.name": "Nombre",
-  "rules.col.cycle": "Ciclo",
   "rules.col.net": "Neto esperado",
   "rules.col.reserve": "Reserva",
   "rules.col.release": "Liberación",

@@ -1,0 +1,57 @@
+import type { ProposalPayload, VirtualTentativeMovementView } from "../../lib/api";
+
+export interface Movement {
+  date?: string;
+  accountId?: string;
+  counterpartyId?: string | null;
+  category?: string;
+  amountCents?: number;
+  description?: string;
+}
+
+export interface FieldRow {
+  label: string;
+  value: string;
+  numeric?: boolean;
+}
+
+export function movementOfPayload(payload: ProposalPayload | undefined): Movement {
+  if (!payload) return {};
+  switch (payload.action) {
+    case "create_transaction":
+      return {
+        date: payload.data.occurredOn,
+        accountId: payload.data.accountId,
+        counterpartyId: payload.data.counterpartyAccountId,
+        category: payload.data.category,
+        amountCents: payload.data.amountCents,
+        description: payload.data.description,
+      };
+    case "pay_obligation":
+      return {
+        date: payload.data.paidOn,
+        accountId: payload.data.accountId,
+        counterpartyId: payload.data.counterpartyAccountId,
+        amountCents: payload.data.actualCents,
+        description: payload.data.notes,
+      };
+    case "reconcile_credit_card":
+      return {
+        date: payload.data.statementClosingDate,
+        accountId: payload.data.accountId,
+        amountCents: payload.data.actualStatementDebtCents,
+        description: payload.data.notes,
+      };
+  }
+}
+
+export function movementOfVirtual(item: VirtualTentativeMovementView): Movement {
+  return {
+    date: item.dueDate,
+    accountId: item.accountId,
+    counterpartyId: item.counterpartyAccountId,
+    category: item.category,
+    amountCents: item.expectedCents,
+    description: item.name,
+  };
+}
