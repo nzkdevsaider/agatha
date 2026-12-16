@@ -178,6 +178,8 @@ export const MobileCaptureInputSchema = z.object({
 
 export type MobileCaptureInput = z.infer<typeof MobileCaptureInputSchema>;
 
+export const NO_BANK_FILTER = "__none__";
+
 export const QueryTransactionsFilterSchema = z.object({
   payCycleId: PayCycleIdSchema.optional(),
   accountId: z.string().optional(),
@@ -189,6 +191,7 @@ export const QueryTransactionsFilterSchema = z.object({
   cardId: z.string().min(1).optional(),
   subscriptionId: z.string().min(1).optional(),
   category: CategoryNameSchema.optional(),
+  bank: z.string().trim().min(1).max(80).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(25),
   offset: z.coerce.number().int().nonnegative().default(0),
 });
@@ -459,6 +462,10 @@ export const SetCategoryBodySchema = SetTransactionCategoryInputSchema.pick({ ca
 export const BankNameSchema = z.string().trim().min(1).max(80);
 
 export const CreateBankInputSchema = z.object({ name: BankNameSchema });
+
+export const DeleteBankInputSchema = z.object({
+  migrateToBankId: z.string().min(1).optional(),
+});
 
 export const UpdateBankInputSchema = z.object({
   name: BankNameSchema.optional(),

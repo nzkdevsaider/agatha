@@ -33,6 +33,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { OfxImportModal } from "../components/OfxImportModal";
+import { BankFilter } from "./banks/BankFilter";
 import { useCategories } from "./categories/CategorySelect";
 import { ChangeCategoryDialog } from "./ledger/ChangeCategoryDialog";
 import { FilterSelect } from "./ledger/FilterSelect";
@@ -56,6 +57,7 @@ function initialLinkFilters() {
   return {
     accountId: params.get("accountId"),
     category: params.get("category"),
+    bank: params.get("bank"),
     obligationTypeId: cardId ? CARDS_TYPE_ID : subscriptionId ? SUBSCRIPTIONS_TYPE_ID : null,
     cardId,
     subscriptionId,
@@ -80,6 +82,7 @@ export function TabularLedger({
   const [filterType, setFilterType] = useState<TransactionRowView["type"] | null>(null);
   const [filterAccount, setFilterAccount] = useState<string | null>(linkFilters.accountId);
   const [filterCategory, setFilterCategory] = useState<string | null>(linkFilters.category);
+  const [filterBank, setFilterBank] = useState<string | null>(linkFilters.bank);
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [searchInput, setSearchInput] = useState("");
@@ -139,6 +142,7 @@ export function TabularLedger({
           type: filterType ?? undefined,
           accountId: filterAccount ?? undefined,
           category: filterCategory ?? undefined,
+          bank: filterBank ?? undefined,
           from: filterFrom,
           to: filterTo,
           q: searchQuery,
@@ -162,6 +166,7 @@ export function TabularLedger({
       filterType,
       filterAccount,
       filterCategory,
+      filterBank,
       filterFrom,
       filterTo,
       searchQuery,
@@ -353,6 +358,7 @@ export function TabularLedger({
               onChange={setFilterAccount}
               items={accountItems}
             />
+            <BankFilter id={`${id}-bank`} value={filterBank} onChange={setFilterBank} />
             <FilterSelect
               id={`${id}-category`}
               label={t("categories.filter")}

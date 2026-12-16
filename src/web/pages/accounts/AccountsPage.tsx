@@ -24,6 +24,7 @@ import { type AccountView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, Landmark, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { BankFilter, matchesBankFilter } from "../banks/BankFilter";
 import { AccountDialog, type AccountDialogTarget } from "./AccountDialog";
 
 interface AccountsPageProps {
@@ -35,6 +36,7 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
   const [accounts, setAccounts] = useState<AccountView[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogTarget, setDialogTarget] = useState<AccountDialogTarget | null>(null);
+  const [bankFilter, setBankFilter] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -50,9 +52,14 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
     void load();
   }, [load]);
 
+  const visibleAccounts = useMemo(
+    () => (accounts ?? []).filter((account) => matchesBankFilter(account.bank, bankFilter)),
+    [accounts, bankFilter],
+  );
+
   const total = useMemo(
-    () => (accounts ?? []).reduce((sum, account) => sum + account.balanceCents, 0),
-    [accounts],
+    () => visibleAccounts.reduce((sum, account) => sum + account.balanceCents, 0),
+    [visibleAccounts],
   );
 
   const columns = useMemo<ColumnDef<DataTableFeatures, AccountView>[]>(
@@ -184,18 +191,23 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
             </EmptyContent>
           </Empty>
         ) : (
-          <DataTable
-            columns={columns}
-            data={accounts}
-            getRowId={(row) => row.id}
-            empty={null}
-            pageSize={20}
-            footer={
-              <span className="font-medium tabular-nums">
-                {t("accounts.total", { amount: money(total) })}
-              </span>
-            }
-          />
+          <>
+            <div className="max-w-xs">
+              <BankFilter id="accounts-bank-filter" value={bankFilter} onChange={setBankFilter} />
+            </div>
+            <DataTable
+              columns={columns}
+              data={visibleAccounts}
+              getRowId={(row) => row.id}
+              empty={<p className="p-4 text-muted-foreground text-sm">{t("banks.filter.empty")}</p>}
+              pageSize={20}
+              footer={
+                <span className="font-medium tabular-nums">
+                  {t("accounts.total", { amount: money(total) })}
+                </span>
+              }
+            />
+          </>
         ))}
 
       <AccountDialog

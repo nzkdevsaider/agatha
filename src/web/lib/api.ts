@@ -334,11 +334,21 @@ export interface CategoryView {
   createdAt: string;
 }
 
+export interface DeletedBankView {
+  id: string;
+  name: string;
+  migratedTo: string | null;
+  accounts: number;
+  cards: number;
+}
+
 export interface BankView {
   id: string;
   name: string;
   isActive: boolean;
   usageCount: number;
+  accountCount: number;
+  cardCount: number;
   createdAt: string;
 }
 
@@ -570,6 +580,12 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
+  deleteBank: (id: string, migrateToBankId?: string) =>
+    requestJson<DeletedBankView>(`/api/banks/${id}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(migrateToBankId ? { migrateToBankId } : {}),
+    }),
   getCategories: () => requestJson<{ items: CategoryView[] }>("/api/categories"),
   createCategory: (name: string) =>
     requestJson<CategoryView>("/api/categories", {
@@ -741,6 +757,7 @@ export const api = {
     type?: string;
     accountId?: string;
     category?: string;
+    bank?: string;
     from?: string;
     to?: string;
     q?: string;

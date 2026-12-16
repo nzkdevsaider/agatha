@@ -28,6 +28,7 @@ import {
   CreateSubscriptionInputSchema,
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
+  DeleteBankInputSchema,
   MobileCaptureInputSchema,
   NotificationIdSchema,
   ObligationHistoryQuerySchema,
@@ -409,6 +410,12 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   app.patch("/api/banks/:id", async (c) => {
     const body = UpdateBankInputSchema.parse(await c.req.json());
     return c.json(bankService.update(c.req.param("id"), body, "user:ui"));
+  });
+
+  app.delete("/api/banks/:id", async (c) => {
+    const raw = await c.req.text();
+    const body = DeleteBankInputSchema.parse(raw.trim() === "" ? {} : JSON.parse(raw));
+    return c.json(bankService.delete(c.req.param("id"), body.migrateToBankId, "user:ui"));
   });
   app.patch("/api/transactions/:id/category", async (c) => {
     const body = SetCategoryBodySchema.parse(await c.req.json());

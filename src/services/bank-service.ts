@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { cardLabel } from "../core/credit-card";
-import { conflict, notFound } from "../core/errors";
+import { conflict, invalid, notFound } from "../core/errors";
 import type { AgathaDbHandle } from "../db/client";
 import { accounts, banks, cards } from "../db/schema";
 import type { AuditService } from "./audit-service";
@@ -11,7 +11,17 @@ export interface BankView {
   name: string;
   isActive: boolean;
   usageCount: number;
+  accountCount: number;
+  cardCount: number;
   createdAt: string;
+}
+
+export interface DeletedBank {
+  id: string;
+  name: string;
+  migratedTo: string | null;
+  accounts: number;
+  cards: number;
 }
 
 export interface EnsuredBank {
@@ -50,7 +60,8 @@ export function resolveBankName(
 const matchesBank = (column: typeof accounts.bank | typeof cards.bank, name: string) =>
   sql`trim(${column}) = ${name} collate nocase`;
 
-const usageCount = sql<number>`(select count(*) from accounts a where trim(a.bank) = banks.name collate nocase) + (select count(*) from cards c where trim(c.bank) = banks.name collate nocase)`;
+const accountCount = sql<number>`(select count(*) from accounts a where trim(a.bank) = banks.name collate nocase)`;
+const cardCount = sql<number>`(select count(*) from cards c where trim(c.bank) = banks.name collate nocase)`;
 
 export class BankService {
   constructor(
@@ -69,11 +80,13 @@ export class BankService {
         name: banks.name,
         isActive: banks.isActive,
         createdAt: banks.createdAt,
-        usageCount,
+        accountCount,
+        cardCount,
       })
       .from(banks)
       .orderBy(sql`${banks.name} collate nocase`)
-      .all();
+      .all()
+      .map((bank) => ({ ...bank, usageCount: bank.accountCount + bank.cardCount }));
   }
 
   get(id: string): BankView {
@@ -134,21 +147,80 @@ export class BankService {
     if (taken) {
       throw conflict("BANK_NAME_TAKEN", `Bank ${nextName} already exists`, { name: nextName });
     }
-    this.refreshDerivedCardAccountNames(existing.name, nextName);
     this.db.update(banks).set({ name: nextName }).where(eq(banks.id, existing.id)).run();
+    this.reassignInTx(existing.name, nextName);
+  }
+
+  delete(id: string, migrateToBankId: string | undefined, actor: string): DeletedBank {
+    const result = this.handle.sqlite
+      .transaction((): DeletedBank => {
+        const existing = this.get(id);
+        const target =
+          migrateToBankId === undefined ? null : this.targetFor(existing, migrateToBankId);
+        const reassigned = this.reassignInTx(existing.name, target?.name ?? null);
+        this.db.delete(banks).where(eq(banks.id, existing.id)).run();
+        return {
+          id: existing.id,
+          name: existing.name,
+          migratedTo: target?.name ?? null,
+          ...reassigned,
+        };
+      })
+      .immediate();
+    this.audit?.record({
+      actor,
+      action: "bank:delete",
+      outcome: "ok",
+      entityType: "bank",
+      entityId: result.id,
+      details: {
+        name: result.name,
+        migratedTo: result.migratedTo,
+        accounts: result.accounts,
+        cards: result.cards,
+      },
+    });
+    return result;
+  }
+
+  private targetFor(existing: BankView, targetId: string) {
+    const target = this.list().find((bank) => bank.id === targetId);
+    if (!target || target.id === existing.id) {
+      throw invalid("BANK_MIGRATE_TARGET_INVALID", "Choose another existing bank to migrate to", {
+        migrateToBankId: targetId,
+      });
+    }
+    return target;
+  }
+
+  private reassignInTx(currentName: string, nextName: string | null) {
+    this.refreshDerivedCardAccountNames(currentName, nextName);
+    const accountCount = this.countUsing(accounts, accounts.bank, currentName);
+    const cardCount = this.countUsing(cards, cards.bank, currentName);
     this.db
       .update(accounts)
       .set({ bank: nextName })
-      .where(matchesBank(accounts.bank, existing.name))
+      .where(matchesBank(accounts.bank, currentName))
       .run();
-    this.db
-      .update(cards)
-      .set({ bank: nextName })
-      .where(matchesBank(cards.bank, existing.name))
-      .run();
+    this.db.update(cards).set({ bank: nextName }).where(matchesBank(cards.bank, currentName)).run();
+    return { accounts: accountCount, cards: cardCount };
   }
 
-  private refreshDerivedCardAccountNames(currentName: string, nextName: string) {
+  private countUsing(
+    table: typeof accounts | typeof cards,
+    column: typeof accounts.bank | typeof cards.bank,
+    name: string,
+  ) {
+    return (
+      this.db
+        .select({ count: sql<number>`count(*)` })
+        .from(table)
+        .where(matchesBank(column, name))
+        .get()?.count ?? 0
+    );
+  }
+
+  private refreshDerivedCardAccountNames(currentName: string, nextName: string | null) {
     const creditCards = this.db
       .select({
         accountId: cards.accountId,

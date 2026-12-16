@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { NO_BANK_FILTER } from "../../src/core/schemas";
 import { seedAgathaDb } from "../../src/db/seed";
 import { AuditService } from "../../src/services/audit-service";
 import { type TestEnv, createTestApp, createTestEnv } from "../helpers/test-env";
@@ -202,5 +203,194 @@ describe("banks on account and card writes", () => {
     const { send, list } = setup();
     await send("POST", "/api/accounts", { name: "Cash", type: "Checking", bank: "  " });
     expect(await list()).toHaveLength(1);
+  });
+});
+
+interface Totals {
+  count: number;
+  sum: number;
+}
+
+function transactionTotals(current: TestEnv): Totals {
+  return current.handle.sqlite
+    .query<Totals, []>(
+      "SELECT count(*) AS count, coalesce(sum(amount_cents), 0) AS sum FROM transactions",
+    )
+    .get() as Totals;
+}
+
+function bankColumns(current: TestEnv) {
+  const accounts = current.handle.sqlite
+    .query<{ id: string; name: string; bank: string | null }, []>(
+      "SELECT id, name, bank FROM accounts ORDER BY id",
+    )
+    .all();
+  const cards = current.handle.sqlite
+    .query<{ id: string; bank: string | null }, []>("SELECT id, bank FROM cards ORDER BY id")
+    .all();
+  return { accounts, cards };
+}
+
+describe("deleting a bank", () => {
+  test("migrating moves accounts, cards and derived credit card names to the target", async () => {
+    const { env: current, send, list, creditCard } = setup();
+    await creditCard("Panama Bank", "1234");
+    await send("POST", "/api/banks", { name: "Banco General" });
+    await send("POST", "/api/transactions", {
+      accountId: "acc-checking",
+      type: "RealExpense",
+      amountCents: 500,
+      category: "Food",
+      description: "Lunch",
+      occurredOn: "2026-12-16",
+    });
+    const banks = await list();
+    const source = banks.find((bank) => bank.name === "Panama Bank");
+    const target = banks.find((bank) => bank.name === "Banco General");
+    const totalsBefore = transactionTotals(current);
+    const before = bankColumns(current);
+
+    const res = await send("DELETE", `/api/banks/${source?.id}`, { migrateToBankId: target?.id });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      name: "Panama Bank",
+      migratedTo: "Banco General",
+      accounts: 3,
+      cards: 2,
+    });
+
+    const after = bankColumns(current);
+    expect(after.accounts).toHaveLength(before.accounts.length);
+    expect(after.cards).toHaveLength(before.cards.length);
+    expect(after.accounts.filter((row) => row.bank === "Banco General")).toHaveLength(3);
+    expect(
+      after.accounts.find((row) => row.id !== "acc-credit" && row.name.includes("1234")),
+    ).toMatchObject({
+      name: "Banco General •••• 1234",
+    });
+    expect(after.accounts.find((row) => row.id === "acc-credit")?.name).toBe("Credit Card");
+    expect(after.cards.every((row) => row.bank === "Banco General")).toBe(true);
+    expect((await list()).map((bank) => bank.name)).toEqual(["Banco General"]);
+    expect(transactionTotals(current)).toEqual(totalsBefore);
+
+    const audit = new AuditService(current.handle, current.ledgerService).query({
+      actionPrefix: "bank:delete",
+    });
+    expect(audit.items[0]).toMatchObject({ outcome: "ok", entityId: source?.id });
+    expect(JSON.stringify(audit.items[0])).toContain("Banco General");
+  });
+
+  test("without a target the bank is cleared from accounts and cards and nothing else is deleted", async () => {
+    const { env: current, send, list, creditCard } = setup();
+    await creditCard("Panama Bank", "1234");
+    const source = (await list())[0];
+    const totalsBefore = transactionTotals(current);
+    const before = bankColumns(current);
+
+    const res = await send("DELETE", `/api/banks/${source?.id}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      name: "Panama Bank",
+      migratedTo: null,
+      accounts: 3,
+      cards: 2,
+    });
+
+    const after = bankColumns(current);
+    expect(after.accounts).toHaveLength(before.accounts.length);
+    expect(after.cards).toHaveLength(before.cards.length);
+    expect(after.accounts.every((row) => row.bank === null)).toBe(true);
+    expect(after.cards.every((row) => row.bank === null)).toBe(true);
+    expect(after.accounts.find((row) => row.name.includes("1234"))?.name).toBe("•••• 1234");
+    expect(await list()).toEqual([]);
+    expect(transactionTotals(current)).toEqual(totalsBefore);
+
+    const cardsRes = await send("GET", "/api/cards");
+    expect(cardsRes.status).toBe(200);
+    const items = (
+      (await cardsRes.json()) as {
+        items: Array<{ bank: string | null; label: string }>;
+      }
+    ).items;
+    expect(items).toHaveLength(before.cards.length);
+    expect(items.every((card) => card.bank === null)).toBe(true);
+  });
+
+  test("a bank without usage is deleted even with no body", async () => {
+    const { send, list } = setup();
+    const created = (await (await send("POST", "/api/banks", { name: "Banistmo" })).json()) as {
+      id: string;
+    };
+    expect((await send("DELETE", `/api/banks/${created.id}`)).status).toBe(200);
+    expect((await list()).map((bank) => bank.name)).toEqual(["Panama Bank"]);
+  });
+
+  test("migrating to itself or to an unknown bank is rejected and changes nothing", async () => {
+    const { env: current, send, list } = setup();
+    const source = (await list())[0];
+    const before = bankColumns(current);
+    for (const target of [source?.id, "bank-missing"]) {
+      const res = await send("DELETE", `/api/banks/${source?.id}`, { migrateToBankId: target });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "BANK_MIGRATE_TARGET_INVALID" });
+    }
+    expect(await list()).toHaveLength(1);
+    expect(bankColumns(current)).toEqual(before);
+  });
+
+  test("deleting an unknown bank is a 404", async () => {
+    const { send } = setup();
+    expect((await send("DELETE", "/api/banks/bank-missing")).status).toBe(404);
+  });
+});
+
+describe("bank filter on transactions", () => {
+  async function seedMovements() {
+    const context = setup();
+    const { send } = context;
+    await send("POST", "/api/accounts", { name: "Cash", type: "Checking" });
+    await send("POST", "/api/accounts", {
+      name: "Payroll",
+      type: "Checking",
+      bank: "Banco General",
+    });
+    const accountIds = context.env.handle.sqlite
+      .query<{ id: string; name: string }, []>("SELECT id, name FROM accounts")
+      .all();
+    const idOf = (name: string) => accountIds.find((row) => row.name === name)?.id;
+    for (const [name, description] of [
+      ["Cash", "Cash lunch"],
+      ["Payroll", "Payroll lunch"],
+      ["Checking / Visa Debit", "Debit lunch"],
+    ] as const) {
+      await send("POST", "/api/transactions", {
+        accountId: idOf(name),
+        type: "RealExpense",
+        amountCents: 500,
+        category: "Food",
+        description,
+        occurredOn: "2026-12-16",
+      });
+    }
+    const descriptions = async (query: string) =>
+      (
+        (await (await send("GET", `/api/transactions?${query}`)).json()) as {
+          items: Array<{ description: string }>;
+        }
+      ).items
+        .map((item) => item.description)
+        .sort();
+    return { descriptions };
+  }
+
+  test("filters by the bank of the movement's account, ignoring case", async () => {
+    const { descriptions } = await seedMovements();
+    expect(await descriptions("bank=banco%20general")).toEqual(["Payroll lunch"]);
+    expect(await descriptions("bank=Panama%20Bank")).toEqual(["Debit lunch"]);
+  });
+
+  test("the none sentinel returns movements whose account has no bank", async () => {
+    const { descriptions } = await seedMovements();
+    expect(await descriptions(`bank=${NO_BANK_FILTER}`)).toEqual(["Cash lunch"]);
   });
 });

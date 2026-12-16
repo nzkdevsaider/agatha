@@ -28,7 +28,11 @@ import {
 } from "../core/cycles";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
 import { type Cents, cents, formatUsd, sumCents } from "../core/money";
-import type { ObligationHistoryQuery, QueryTransactionsFilter } from "../core/schemas";
+import {
+  NO_BANK_FILTER,
+  type ObligationHistoryQuery,
+  type QueryTransactionsFilter,
+} from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
@@ -546,6 +550,12 @@ export class QueryProjectionService {
     };
   }
 
+  private bankFilter(bank: string) {
+    return bank === NO_BANK_FILTER
+      ? sql`${transactions.accountId} in (select id from accounts where bank is null or trim(bank) = '')`
+      : sql`${transactions.accountId} in (select id from accounts where trim(bank) = ${bank} collate nocase)`;
+  }
+
   queryTransactions(filter: QueryTransactionsFilter) {
     const pattern = filter.q ? `%${filter.q.replace(/[!%_]/g, "!$&")}%` : null;
     const where = and(
@@ -562,6 +572,7 @@ export class QueryProjectionService {
       filter.category
         ? sql`${transactions.category} = ${filter.category} collate nocase`
         : undefined,
+      filter.bank ? this.bankFilter(filter.bank) : undefined,
       pattern
         ? sql`(${transactions.description} like ${pattern} escape '!' or ${transactions.category} like ${pattern} escape '!')`
         : undefined,

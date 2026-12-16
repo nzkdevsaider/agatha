@@ -7,6 +7,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -25,12 +26,14 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Building2, EllipsisVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BankDialog, type BankDialogTarget } from "./BankDialog";
+import { DeleteBankDialog } from "./DeleteBankDialog";
 
 export function BanksPage() {
   const { t } = useI18n();
   const [banks, setBanks] = useState<BankView[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogTarget, setDialogTarget] = useState<BankDialogTarget | null>(null);
+  const [deleting, setDeleting] = useState<BankView | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -118,6 +121,12 @@ export function BanksPage() {
                       {t(bank.isActive ? "banks.deactivate" : "banks.activate")}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem variant="destructive" onClick={() => setDeleting(bank)}>
+                      {t("banks.delete")}
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -176,6 +185,17 @@ export function BanksPage() {
             pageSize={20}
           />
         ))}
+
+      <DeleteBankDialog
+        key={deleting?.id ?? "closed"}
+        bank={deleting}
+        banks={banks ?? []}
+        onClose={() => setDeleting(null)}
+        onDeleted={async () => {
+          setDeleting(null);
+          await load();
+        }}
+      />
 
       <BankDialog
         target={dialogTarget}

@@ -57,6 +57,7 @@ import {
 import { cn } from "@/lib/utils";
 import { CreditCard as CreditCardIcon, EllipsisVertical, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { BankFilter, matchesBankFilter } from "../banks/BankFilter";
 import { CardDialog, type CardDialogTarget } from "./CardDialog";
 import { ReconcileDialog } from "./ReconcileDialog";
 
@@ -242,6 +243,7 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
   const [dialogTarget, setDialogTarget] = useState<CardDialogTarget | null>(null);
   const [reconciling, setReconciling] = useState<CardView | null>(null);
   const [deactivating, setDeactivating] = useState<CardView | null>(null);
+  const [bankFilter, setBankFilter] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -274,6 +276,8 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
       });
     }
   }
+
+  const visibleCards = (cards ?? []).filter((card) => matchesBankFilter(card.bank, bankFilter));
 
   const statusFor = (card: CardView) =>
     dashboard.creditCards.find((status) => status.accountId === card.accountId);
@@ -325,8 +329,18 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
       )}
 
       {cards && cards.length > 0 && (
+        <div className="max-w-xs">
+          <BankFilter id="cards-bank-filter" value={bankFilter} onChange={setBankFilter} />
+        </div>
+      )}
+
+      {cards && cards.length > 0 && visibleCards.length === 0 && (
+        <p className="text-muted-foreground text-sm">{t("banks.filter.empty")}</p>
+      )}
+
+      {cards && visibleCards.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[...cards]
+          {[...visibleCards]
             .sort((a, b) => Number(b.isActive) - Number(a.isActive))
             .map((card) => (
               <CardTile

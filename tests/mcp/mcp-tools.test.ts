@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { NO_BANK_FILTER } from "../../src/core/schemas";
 import { createAgathaMcpServer } from "../../src/mcp/server";
 import { AuditService } from "../../src/services/audit-service";
 import { type TestEnv, createTestEnv } from "../helpers/test-env";
@@ -256,5 +257,29 @@ describe("MCP tools", () => {
       usageCount: number;
     }>;
     expect(categories.map((category) => category.name)).toContain("Household");
+  });
+
+  test("query_transactions filters by bank and by the no-bank option", async () => {
+    const { client } = await connect();
+    env?.ledgerService.commitTransaction({
+      accountId: "acc-checking",
+      type: "RealExpense",
+      amountCents: 700,
+      category: "Discretionary",
+      description: "Debit lunch",
+      occurredOn: "2026-12-16",
+    });
+    const named = await client.callTool({
+      name: "query_transactions",
+      arguments: { bank: "panama bank" },
+    });
+    expect(named.isError).toBeFalsy();
+    expect(JSON.parse(textOf(named)).data.items).toHaveLength(1);
+    const none = await client.callTool({
+      name: "query_transactions",
+      arguments: { bank: NO_BANK_FILTER },
+    });
+    expect(none.isError).toBeFalsy();
+    expect(JSON.parse(textOf(none)).data.items).toHaveLength(0);
   });
 });
