@@ -205,3 +205,9 @@ export const subscriptions = sqliteTable("subscriptions", {
     .references(() => recurringTemplates.id, { onDelete: "restrict" }),
   createdAt: text("created_at").notNull(),
 });
+
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  valueJson: text("value_json").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});

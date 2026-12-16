@@ -32,6 +32,7 @@ import {
   ProposalListQuerySchema,
   QueryTransactionsFilterSchema,
   ReconcileCreditCardInputSchema,
+  SettingUpdateSchema,
   UpdateAccountInputSchema,
   UpdateCardInputSchema,
   UpdateRuleCarryoverInputSchema,
@@ -39,6 +40,7 @@ import {
   UpdateTemplateInputSchema,
 } from "../core/schemas";
 import { type AgathaDbHandle, runIntegrityCheck } from "../db/client";
+import { moduleSettingDefinitions } from "../modules/registry";
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
@@ -46,6 +48,7 @@ import { ImportService } from "../services/import-service";
 import type { LedgerService } from "../services/ledger-service";
 import type { ProposalService } from "../services/proposal-service";
 import type { QueryProjectionService } from "../services/query-projection-service";
+import { SettingsService } from "../services/settings-service";
 import { type AutoBackupScheduler, createAtomicBackup } from "../storage/backup";
 import type { ReceiptStore } from "../storage/receipts";
 import { createAuthGuard } from "./auth-guard";
@@ -81,6 +84,7 @@ export interface AgathaAppDeps {
   catalogService?: CatalogService;
   importService?: ImportService;
   aiChatService?: AiChatService;
+  settingsService?: SettingsService;
   autoBackup?: AutoBackupScheduler;
   dataDir: string;
   backupDir: string;
@@ -91,10 +95,11 @@ export interface AgathaAppDeps {
 
 export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const app = new Hono();
-  const redactPii = deps.redactAiPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
   const auditService = deps.auditService ?? new AuditService(deps.handle, deps.ledgerService);
   const forAi = <T>(data: T) =>
     toAiPayload(data, { redactPii: aiChat.getPublicConfig().redactPii });
+  const settingsService =
+    deps.settingsService ?? new SettingsService(deps.handle, moduleSettingDefinitions());
   const catalog =
     deps.catalogService ?? new CatalogService(deps.handle, deps.ledgerService, auditService);
   const aiChat =
@@ -105,8 +110,9 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
         proposalService: deps.proposalService,
         catalogService: catalog,
         auditService,
+        settingsService,
       },
-      { redactPii },
+      deps.redactAiPii === undefined ? undefined : { redactPii: deps.redactAiPii },
     );
   const importer =
     deps.importService ?? new ImportService(deps.handle, deps.ledgerService, auditService);
@@ -402,6 +408,22 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const body = MobileCaptureInputSchema.parse(await c.req.json());
     const res = deps.proposalService.createCaptureProposal(body, formatCivilDate(new Date()));
     return c.json(res, res.created ? 201 : 200);
+  });
+
+  app.get("/api/settings", (c) => c.json({ items: settingsService.list() }));
+
+  app.patch("/api/settings", async (c) => {
+    const body = SettingUpdateSchema.parse(await c.req.json());
+    const item = settingsService.set(body.key, body.value);
+    auditService.record({
+      actor: "user:ui",
+      action: "settings:update",
+      outcome: "ok",
+      entityType: "setting",
+      entityId: body.key,
+      details: { value: item.value },
+    });
+    return c.json({ item });
   });
 
   // AI Chat & Connection Config

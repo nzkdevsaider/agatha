@@ -368,7 +368,12 @@ export const OfxCommitRequestSchema = z.object({
 
 export type OfxCommitRequest = z.infer<typeof OfxCommitRequestSchema>;
 
+export const AiProviderSchema = z.enum(["ollama", "gemini", "custom"]);
+
+export type AiProvider = z.infer<typeof AiProviderSchema>;
+
 export const AiConfigUpdateSchema = z.object({
+  provider: AiProviderSchema.optional(),
   baseUrl: z.string().url().optional(),
   model: z.string().min(1).max(120).optional(),
   apiKey: z.string().max(256).optional(),
@@ -388,3 +393,8 @@ export const AiChatRequestSchema = z.object({
 });
 
 export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;
+
+export const SettingUpdateSchema = z.object({
+  key: z.string().min(1).max(80),
+  value: z.unknown(),
+});

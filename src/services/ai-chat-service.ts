@@ -7,6 +7,7 @@ import { cents, formatUsd } from "../core/money";
 import {
   type AiChatRequest,
   type AiConfigUpdate,
+  type AiProvider,
   CreateProposalInputSchema,
   QueryTransactionsFilterSchema,
 } from "../core/schemas";
@@ -15,6 +16,7 @@ import type { ModuleDeps, ModuleTool } from "../modules/types";
 import type { AuditService } from "./audit-service";
 import type { ProposalService } from "./proposal-service";
 import type { QueryProjectionService } from "./query-projection-service";
+import type { SettingsService } from "./settings-service";
 
 export interface AiRuntimeConfig {
   baseUrl: string;
@@ -23,7 +25,23 @@ export interface AiRuntimeConfig {
   redactPii: boolean;
 }
 
+interface AiProfile {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
+
+interface StoredAiConnection {
+  provider: AiProvider;
+  redactPii: boolean;
+  profiles: Partial<Record<AiProvider, AiProfile>>;
+}
+
+const AI_CONNECTION_KEY = "ai.connection";
+
 export interface AiPublicConfig {
+  provider: AiProvider;
+  profiles: Partial<Record<AiProvider, { baseUrl: string; model: string; hasApiKey: boolean }>>;
   baseUrl: string;
   model: string;
   hasApiKey: boolean;
@@ -103,6 +121,9 @@ export class AiChatService {
   private readonly queryService: QueryProjectionService;
   private readonly proposalService: ProposalService;
   private readonly auditService: AuditService;
+  private readonly settingsService: SettingsService;
+  private provider: AiProvider;
+  private profiles: Partial<Record<AiProvider, AiProfile>>;
 
   constructor(
     deps: ModuleDeps,
@@ -112,6 +133,7 @@ export class AiChatService {
     this.queryService = deps.queryService;
     this.proposalService = deps.proposalService;
     this.auditService = deps.auditService;
+    this.settingsService = deps.settingsService;
     this.readTools = createModuleTools(deps);
     this.toolDefinitions = [
       ...this.readTools.map((tool) => ({
@@ -127,15 +149,23 @@ export class AiChatService {
       })),
       PROPOSE_MUTATION_TOOL,
     ];
+    const stored = deps.settingsService.read(AI_CONNECTION_KEY) as StoredAiConnection | undefined;
+    const active = stored?.profiles[stored.provider];
+    this.provider = stored?.provider ?? (process.env.AGATHA_AI_BASE_URL ? "custom" : "ollama");
+    this.profiles = stored?.profiles ?? {};
     this.config = {
       baseUrl: (
         initialConfig?.baseUrl ??
+        active?.baseUrl ??
         process.env.AGATHA_AI_BASE_URL ??
         "http://127.0.0.1:11434/v1"
       ).replace(/\/+$/, ""),
-      model: initialConfig?.model ?? process.env.AGATHA_AI_MODEL ?? "qwen2.5:7b",
-      apiKey: initialConfig?.apiKey ?? process.env.AGATHA_AI_API_KEY ?? "",
-      redactPii: initialConfig?.redactPii ?? process.env.AGATHA_AI_REDACT_PII !== "false",
+      model: initialConfig?.model ?? active?.model ?? process.env.AGATHA_AI_MODEL ?? "qwen2.5:7b",
+      apiKey: initialConfig?.apiKey ?? active?.apiKey ?? process.env.AGATHA_AI_API_KEY ?? "",
+      redactPii:
+        initialConfig?.redactPii ??
+        stored?.redactPii ??
+        process.env.AGATHA_AI_REDACT_PII !== "false",
     };
   }
 
@@ -145,6 +175,13 @@ export class AiChatService {
 
   getPublicConfig(): AiPublicConfig {
     return {
+      provider: this.provider,
+      profiles: Object.fromEntries(
+        Object.entries(this.profiles).map(([provider, profile]) => [
+          provider,
+          { baseUrl: profile.baseUrl, model: profile.model, hasApiKey: profile.apiKey.length > 0 },
+        ]),
+      ),
       baseUrl: this.config.baseUrl,
       model: this.config.model,
       hasApiKey: this.config.apiKey.length > 0,
@@ -153,6 +190,13 @@ export class AiChatService {
   }
 
   updateConfig(patch: AiConfigUpdate): AiPublicConfig {
+    if (patch.provider !== undefined && patch.provider !== this.provider) {
+      this.provider = patch.provider;
+      const saved = this.profiles[patch.provider];
+      this.config.baseUrl = saved?.baseUrl ?? this.config.baseUrl;
+      this.config.model = saved?.model ?? this.config.model;
+      this.config.apiKey = saved?.apiKey ?? "";
+    }
     if (patch.baseUrl !== undefined) {
       this.config.baseUrl = patch.baseUrl.replace(/\/+$/, "");
     }
@@ -165,6 +209,16 @@ export class AiChatService {
     if (patch.redactPii !== undefined) {
       this.config.redactPii = patch.redactPii;
     }
+    this.profiles[this.provider] = {
+      baseUrl: this.config.baseUrl,
+      model: this.config.model,
+      apiKey: this.config.apiKey,
+    };
+    this.settingsService.write(AI_CONNECTION_KEY, {
+      provider: this.provider,
+      redactPii: this.config.redactPii,
+      profiles: this.profiles,
+    } satisfies StoredAiConnection);
     return this.getPublicConfig();
   }
 

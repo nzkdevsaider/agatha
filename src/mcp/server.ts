@@ -7,13 +7,14 @@ import { cents } from "../core/money";
 import { CreateProposalRequestSchema } from "../core/schemas";
 import { openAgathaDb } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
-import { createModuleTools } from "../modules/registry";
+import { createModuleTools, moduleSettingDefinitions } from "../modules/registry";
 import type { ModuleDeps } from "../modules/types";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
+import { SettingsService } from "../services/settings-service";
 
 export function createAgathaMcpServer(deps: ModuleDeps & { redactPii?: boolean }): McpServer {
   const redactPii = deps.redactPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
@@ -109,6 +110,7 @@ if (import.meta.main) {
     proposalService,
     catalogService,
     auditService,
+    settingsService: new SettingsService(handle, moduleSettingDefinitions()),
   });
   const transport = new StdioServerTransport();
   await server.connect(transport);

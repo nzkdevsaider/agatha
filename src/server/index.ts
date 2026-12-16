@@ -1,12 +1,14 @@
 import { cents } from "../core/money";
 import { openAgathaDb, runIntegrityCheck } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
+import { moduleSettingDefinitions } from "../modules/registry";
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
+import { SettingsService } from "../services/settings-service";
 import { AutoBackupScheduler } from "../storage/backup";
 import { ReceiptStore } from "../storage/receipts";
 import { createAgathaApp } from "./routes";
@@ -34,11 +36,13 @@ export function startAgathaServer() {
   const receiptStore = new ReceiptStore(handle, dataDir);
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
+  const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const aiChatService = new AiChatService({
     queryService,
     proposalService,
     catalogService,
     auditService,
+    settingsService,
   });
   const autoBackup = new AutoBackupScheduler({
     handle,

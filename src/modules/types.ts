@@ -5,12 +5,14 @@ import type { AuditService } from "../services/audit-service";
 import type { CatalogService } from "../services/catalog-service";
 import type { ProposalService } from "../services/proposal-service";
 import type { QueryProjectionService } from "../services/query-projection-service";
+import type { SettingDefinition, SettingsService } from "../services/settings-service";
 
 export interface ModuleDeps {
   queryService: QueryProjectionService;
   proposalService: ProposalService;
   catalogService: CatalogService;
   auditService: AuditService;
+  settingsService: SettingsService;
 }
 
 export interface ModuleTool {
@@ -23,6 +25,7 @@ export interface ModuleTool {
 export interface AgathaModule {
   id: string;
   tools: (deps: ModuleDeps) => ModuleTool[];
+  settings?: SettingDefinition[];
 }
 
 export function moduleTool<S extends z.ZodRawShape>(

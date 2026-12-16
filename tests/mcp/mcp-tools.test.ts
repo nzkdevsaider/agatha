@@ -19,6 +19,7 @@ async function connect() {
     queryService: env.queryService,
     proposalService: env.proposalService,
     catalogService: env.catalogService,
+    settingsService: env.settingsService,
     auditService: audit,
     redactPii: true,
   });
@@ -96,6 +97,7 @@ describe("MCP tools", () => {
       "list_obligations",
       "list_proposals",
       "list_rules",
+      "list_settings",
       "list_subscriptions",
       "list_templates",
       "propose_mutation",
@@ -118,6 +120,7 @@ describe("MCP tools", () => {
       "list_cards",
       "list_subscriptions",
       "list_audit_events",
+      "list_settings",
     ]) {
       const result = await client.callTool({ name, arguments: { today: "2026-12-16" } });
       expect({ name, isError: result.isError ?? false }).toEqual({ name, isError: false });

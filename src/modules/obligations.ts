@@ -3,6 +3,10 @@ import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
 
 export const obligationsModule: AgathaModule = {
   id: "obligations",
+  settings: [
+    { key: "obligations.prepareLeadDays", type: "number", default: 3, min: 0, max: 15 },
+    { key: "obligations.expiringLeadDays", type: "number", default: 1, min: 0, max: 10 },
+  ],
   tools: ({ queryService, catalogService }) => [
     moduleTool(
       "list_obligations",
