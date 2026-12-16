@@ -149,15 +149,13 @@ export function MissionControl({ dashboard }: { dashboard: DashboardView }) {
                 value={money(checking?.balanceCents ?? 0)}
               />
               <BalanceRow label={t("mission.savings")} value={money(savings?.balanceCents ?? 0)} />
-              <BalanceRow
-                label={t("mission.quarantine")}
-                value={money(summary.quarantinedCents)}
-                note={
-                  carryover
-                    ? t("mission.quarantineUntil", { releaseDate: date(carryover.releaseDate) })
-                    : undefined
-                }
-              />
+              {carryover && (
+                <BalanceRow
+                  label={t("mission.quarantine")}
+                  value={money(summary.quarantinedCents)}
+                  note={t("mission.quarantineUntil", { releaseDate: date(carryover.releaseDate) })}
+                />
+              )}
               {carryover && carryover.surplusCents > 0 && (
                 <BalanceRow label={t("mission.surplus")} value={money(carryover.surplusCents)} />
               )}
