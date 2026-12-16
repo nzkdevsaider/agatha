@@ -10,6 +10,30 @@ import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
 import { DashboardService } from "../services/dashboard-service";
 import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
 
+const assistantObligation = (obligation: {
+  id: string;
+  name: string;
+  category: string;
+  status: string;
+  expectedCents: number;
+  actualCents: number | null;
+  dueDate: string;
+  paidOn: string | null;
+  hasReceipt: boolean;
+  obligationTypeName: string | null;
+}) => ({
+  id: obligation.id,
+  name: obligation.name,
+  category: obligation.category,
+  status: obligation.status,
+  expectedCents: obligation.expectedCents,
+  actualCents: obligation.actualCents,
+  dueDate: obligation.dueDate,
+  paidOn: obligation.paidOn,
+  hasReceipt: obligation.hasReceipt,
+  obligationTypeName: obligation.obligationTypeName,
+});
+
 export const missionModule: AgathaModule = {
   id: "mission",
   tools: ({ queryService, settingsService }) => {
@@ -19,12 +43,18 @@ export const missionModule: AgathaModule = {
         "describe_dashboard",
         "Returns what the dashboard shows right now: every widget in order with its kind, title, whether its formula is verified, and an explanation (formula with real values substituted, meaning of each symbol, data sources and items). Call it whenever the user asks what something on the dashboard is or where a number comes from, and before changing the layout.",
         { today: CivilDateSchema.optional() },
-        ({ today }) =>
-          dashboardService.describe((today ?? formatCivilDate(new Date())) as CivilDate),
+        ({ today }) => ({
+          ...dashboardService.describe((today ?? formatCivilDate(new Date())) as CivilDate),
+          catalog: {
+            metrics: describeMetricCatalog(),
+            datasets: describeDatasetCatalog(),
+            sections: [...SECTION_IDS],
+          },
+        }),
       ),
       moduleTool(
         "set_dashboard_layout",
-        `Replaces the whole dashboard layout (applied immediately, the user can undo). Widgets render in order on a 12-column grid; span is the width (1-12). Kinds: metric {id, kind:"metric", metric, span} with metric one of:\n${describeMetricCatalog()}\nchart {id, kind:"chart", title?, dataset, spec, span, height 120-600} where spec is a Vega-Lite spec WITHOUT data, datasets, url or href (rows come from the dataset; money fields are USD numbers), datasets:\n${describeDatasetCatalog()}\nsection {id, kind:"section", section, span} with section one of ${SECTION_IDS.join(", ")}. Ids: lowercase letters, digits, dashes, unique. Call describe_dashboard first and keep the widgets the user did not ask to change. Write chart titles in the user's language.`,
+        "Replaces the whole dashboard layout (applied immediately, the user can restore earlier versions). Widgets render in order on a 12-column grid; span is the width (1-12). Kinds: metric, chart (a Vega-Lite spec WITHOUT data, datasets, url or href: rows come from the chosen dataset, money fields are USD numbers) and section. Call describe_dashboard first: it returns the current widgets and the catalog of metrics, datasets with their fields, and sections. Keep the widgets the user did not ask to change and write chart titles in the user's language.",
         { widgets: z.array(DashboardWidgetSchema).min(1).max(24) },
         (layout) => dashboardService.setLayout(layout, "ai"),
       ),
@@ -47,8 +77,11 @@ export const missionModule: AgathaModule = {
             today: args.today as CivilDate | undefined,
             forAi: true,
           });
+          const { creditCard: _duplicateOfFirstCard, ...rest } = data;
           return {
-            ...data,
+            ...rest,
+            obligations: data.obligations.map(assistantObligation),
+            pendingPreviousObligations: data.pendingPreviousObligations.map(assistantObligation),
             formattedUsd: {
               freeCash: usd(data.summary.freeCashCents),
               availableChecking: usd(data.summary.availableCheckingCents),

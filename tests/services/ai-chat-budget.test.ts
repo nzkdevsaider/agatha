@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createModuleTools } from "../../src/modules/registry";
+import { AiChatService } from "../../src/services/ai-chat-service";
+import { type TestEnv, createTestEnv } from "../helpers/test-env";
+
+function completion(message: Record<string, unknown>, finishReason = "stop") {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { role: "assistant", ...message }, finish_reason: finishReason }],
+    }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+}
+
+describe("AI chat token budget", () => {
+  let env: TestEnv;
+
+  beforeEach(() => {
+    env = createTestEnv();
+  });
+
+  afterEach(() => {
+    env.cleanup();
+  });
+
+  test("every completion request caps the reply length", async () => {
+    const bodies: Array<{ max_tokens?: number }> = [];
+    const mockFetch = (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return completion({ content: "Hola" });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
+
+    expect(bodies[0]?.max_tokens).toBe(1024);
+  });
+
+  test("a reply cut by the length cap ends with an ellipsis", async () => {
+    const mockFetch = (async (_url: string, _init?: RequestInit) =>
+      completion({ content: "Una respuesta muy larga" }, "length")) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    const res = await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
+
+    expect(res.reply).toBe("Una respuesta muy larga…");
+  });
+
+  test("the dashboard catalog travels in describe_dashboard, not in every tool definition", () => {
+    const tools = createModuleTools(env as never);
+    const setLayout = tools.find((tool) => tool.name === "set_dashboard_layout");
+    expect(setLayout?.description).not.toContain("projectedFree");
+    const described = tools.find((tool) => tool.name === "describe_dashboard")?.execute({}) as {
+      catalog: { metrics: string; datasets: string; sections: string[] };
+    };
+    expect(described.catalog.metrics).toContain("freeCash");
+    expect(described.catalog.datasets).toContain("projectedFree = income − committed");
+    expect(described.catalog.sections).toEqual(["balances", "leaks", "forecast"]);
+  });
+
+  test("get_cycle_summary sends only the obligation fields the assistant uses", () => {
+    const tools = createModuleTools(env as never);
+    const summary = tools.find((tool) => tool.name === "get_cycle_summary")?.execute({}) as {
+      obligations: Array<Record<string, unknown>>;
+      creditCard?: unknown;
+      creditCards: unknown[];
+    };
+    expect(Object.keys(summary.obligations[0] ?? {}).sort()).toEqual([
+      "actualCents",
+      "category",
+      "dueDate",
+      "expectedCents",
+      "hasReceipt",
+      "id",
+      "name",
+      "obligationTypeName",
+      "paidOn",
+      "status",
+    ]);
+    expect(summary.creditCard).toBeUndefined();
+    expect(summary.creditCards.length).toBeGreaterThan(0);
+  });
+});

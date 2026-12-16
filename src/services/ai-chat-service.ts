@@ -41,6 +41,8 @@ const AI_CONNECTION_KEY = "ai.connection";
 
 const MAX_TOOL_STEPS = 10;
 
+const MAX_REPLY_TOKENS = 1024;
+
 const CHAT_DIRECT_WRITE_TOOLS = new Set(["create_category", "set_transaction_category"]);
 
 export interface StagedProposal {
@@ -546,6 +548,7 @@ export class AiChatService {
         tools: this.toolDefinitions,
         tool_choice: toolChoice,
         temperature: 0.2,
+        max_tokens: MAX_REPLY_TOKENS,
       }),
     });
 
@@ -555,13 +558,17 @@ export class AiChatService {
     }
 
     const json = (await res.json()) as {
-      choices?: Array<{ message?: OpenAiMessage }>;
+      choices?: Array<{ message?: OpenAiMessage; finish_reason?: string }>;
     };
-    const assistantMsg = json.choices?.[0]?.message;
+    const choice = json.choices?.[0];
+    const assistantMsg = choice?.message;
     if (!assistantMsg) {
       throw new Error("AI provider returned an empty response");
     }
     signal?.throwIfAborted();
+    if (choice.finish_reason === "length" && typeof assistantMsg.content === "string") {
+      return { ...assistantMsg, content: `${assistantMsg.content.trimEnd()}…` };
+    }
     return assistantMsg;
   }
 
