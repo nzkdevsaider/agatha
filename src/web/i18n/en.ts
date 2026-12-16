@@ -1,3 +1,4 @@
+import { accounts } from "./en/accounts";
 import { assistant } from "./en/assistant";
 import { cards } from "./en/cards";
 import { common } from "./en/common";
@@ -15,6 +16,7 @@ export const en = {
   ...records,
   ...assistant,
   ...cards,
+  ...accounts,
   ...subscriptions,
   ...settings,
   ...notifications,

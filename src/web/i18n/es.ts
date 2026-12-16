@@ -1,4 +1,5 @@
 import type { TranslationKey } from "./en";
+import { accounts } from "./es/accounts";
 import { assistant } from "./es/assistant";
 import { cards } from "./es/cards";
 import { common } from "./es/common";
@@ -16,6 +17,7 @@ export const es: Record<TranslationKey, string> = {
   ...records,
   ...assistant,
   ...cards,
+  ...accounts,
   ...subscriptions,
   ...settings,
   ...notifications,

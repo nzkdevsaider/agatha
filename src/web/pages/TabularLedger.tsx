@@ -45,6 +45,7 @@ function initialLinkFilters() {
   const cardId = params.get("cardId");
   const subscriptionId = params.get("subscriptionId");
   return {
+    accountId: params.get("accountId"),
     obligationTypeId: cardId ? CARDS_TYPE_ID : subscriptionId ? SUBSCRIPTIONS_TYPE_ID : null,
     cardId,
     subscriptionId,
@@ -67,7 +68,7 @@ export function TabularLedger({
   const [loadingRows, setLoadingRows] = useState(false);
   const [rowsError, setRowsError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<TransactionRowView["type"] | null>(null);
-  const [filterAccount, setFilterAccount] = useState<string | null>(null);
+  const [filterAccount, setFilterAccount] = useState<string | null>(linkFilters.accountId);
   const [filterFrom, setFilterFrom] = useState("");
   const [filterTo, setFilterTo] = useState("");
   const [searchInput, setSearchInput] = useState("");

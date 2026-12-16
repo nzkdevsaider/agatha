@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeftRight,
   CreditCard,
+  Landmark,
   LayoutDashboard,
   ListChecks,
   Repeat,
@@ -16,6 +17,7 @@ import { CycleObligations } from "../pages/CycleObligations";
 import { MissionControl } from "../pages/MissionControl";
 import { RulesPage } from "../pages/RulesPage";
 import { TabularLedger } from "../pages/TabularLedger";
+import { AccountsPage } from "../pages/accounts/AccountsPage";
 import { CardsPage } from "../pages/cards/CardsPage";
 import { SubscriptionsPage } from "../pages/subscriptions/SubscriptionsPage";
 
@@ -74,6 +76,13 @@ export const webModules: WebModule[] = [
     path: "movements",
     Screen: TabularLedger,
     aliases: ["ledger"],
+  },
+  {
+    id: "accounts",
+    labelKey: "nav.accounts",
+    icon: Landmark,
+    path: "accounts",
+    Screen: AccountsPage,
   },
   {
     id: "rules",
