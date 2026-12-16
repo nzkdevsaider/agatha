@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -29,13 +29,45 @@ import {
   type TemplateView,
   api,
 } from "@/lib/api";
-import { type FormEvent, useId, useState } from "react";
+import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
+import { useState } from "react";
+import { z } from "zod";
 import { OBLIGATION_KINDS } from "./ObligationKindDialog";
 import { localizeTypeName } from "./form";
 
 interface Option {
   value: string;
   label: string;
+}
+
+type ChangeTypeMode = "card" | "account" | "subscription" | "plain";
+
+function changeTypeSchema(mode: ChangeTypeMode) {
+  return z
+    .object({
+      typeId: fv.choice(),
+      cardId: z.string(),
+      payFromId: z.string(),
+      destinationId: z.string(),
+      paysWith: z.string(),
+    })
+    .superRefine((values, ctx) => {
+      const requireChoice = (field: "cardId" | "payFromId" | "destinationId" | "paysWith") => {
+        if (!values[field]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: "validation.choose",
+          });
+        }
+      };
+      if (mode === "card") requireChoice("cardId");
+      if (mode === "account") {
+        requireChoice("payFromId");
+        requireChoice("destinationId");
+      }
+      if (mode === "subscription") requireChoice("paysWith");
+    });
 }
 
 interface ChangeTypeDialogProps {
@@ -48,21 +80,32 @@ interface ChangeTypeDialogProps {
 }
 
 function OptionSelect({
-  id,
+  form,
+  name,
+  placeholder,
   value,
   onChange,
   groups,
 }: {
-  id: string;
+  form: ZodForm;
+  name: string;
+  placeholder: string;
   value: string | null;
   onChange: (value: string | null) => void;
   groups: { label?: string; items: Option[] }[];
 }) {
   const items = groups.flatMap((group) => group.items);
   return (
-    <Select items={items} value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue />
+    <Select
+      items={items}
+      value={value}
+      onValueChange={(next) => {
+        form.edit(name);
+        onChange(next);
+      }}
+    >
+      <SelectTrigger {...form.field(name)} className="w-full">
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {groups
@@ -110,7 +153,6 @@ function ChangeTypeForm({
   onChanged,
 }: Omit<ChangeTypeDialogProps, "template" | "onClose"> & { template: TemplateView }) {
   const { t } = useI18n();
-  const id = useId();
   const cashAccounts = accounts.filter((account) => account.type !== "CreditCard");
   const activeCards = cards.filter((card) => card.isActive);
   const orderedTypes = OBLIGATION_KINDS.flatMap((kind) => {
@@ -162,42 +204,55 @@ function ChangeTypeForm({
     }
   }
 
-  function buildBody(): ChangeTemplateTypeInput | null {
-    if (!typeId) return null;
+  const mode: ChangeTypeMode = isCards
+    ? "card"
+    : isAccounts
+      ? "account"
+      : isSubscriptions
+        ? "subscription"
+        : "plain";
+  const form = useZodForm(changeTypeSchema(mode), {
+    typeId: typeId ?? "",
+    cardId: cardId ?? "",
+    payFromId: payFromId ?? "",
+    destinationId: destinationId ?? "",
+    paysWith: paysWith ?? "",
+  });
+
+  function buildBody(
+    values: z.output<ReturnType<typeof changeTypeSchema>>,
+  ): ChangeTemplateTypeInput {
+    const obligationTypeId = values.typeId;
     if (isCards) {
-      if (!cardId) return null;
       return {
-        obligationTypeId: typeId,
-        cardId,
-        ...(selectedCard?.kind === "credit" && payFromId ? { accountId: payFromId } : {}),
+        obligationTypeId,
+        cardId: values.cardId,
+        ...(selectedCard?.kind === "credit" && values.payFromId
+          ? { accountId: values.payFromId }
+          : {}),
       };
     }
     if (isAccounts) {
-      if (!payFromId || !destinationId) return null;
       return {
-        obligationTypeId: typeId,
-        accountId: payFromId,
-        counterpartyAccountId: destinationId,
+        obligationTypeId,
+        accountId: values.payFromId,
+        counterpartyAccountId: values.destinationId,
       };
     }
     if (isSubscriptions) {
-      const [kind, targetId = ""] = (paysWith ?? "").split(":");
+      const [kind, targetId = ""] = values.paysWith.split(":");
       return kind === "card"
-        ? { obligationTypeId: typeId, cardId: targetId }
-        : { obligationTypeId: typeId, cardId: null, accountId: targetId };
+        ? { obligationTypeId, cardId: targetId }
+        : { obligationTypeId, cardId: null, accountId: targetId };
     }
-    return { obligationTypeId: typeId };
+    return { obligationTypeId };
   }
 
-  const body = buildBody();
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!body) return;
+  async function submit(values: z.output<ReturnType<typeof changeTypeSchema>>) {
     setPending(true);
     setError(null);
     try {
-      const result = await api.changeTemplateType(template.id, body);
+      const result = await api.changeTemplateType(template.id, buildBody(values));
       await onChanged(result.relinkedTransactions);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("obligations.changeTypeFailed"));
@@ -206,24 +261,38 @@ function ChangeTypeForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-type`}>{t("obligations.field.newType")}</FieldLabel>
+        <Field data-invalid={form.invalid("typeId")}>
+          <FieldLabel htmlFor={form.field("typeId").id}>
+            {t("obligations.field.newType")}
+          </FieldLabel>
           <OptionSelect
-            id={`${id}-type`}
+            form={form}
+            name="typeId"
+            placeholder={t("obligations.placeholder.type")}
             value={typeId}
             onChange={setTypeId}
             groups={[{ items: typeItems }]}
           />
+          <FieldError id={form.errorId("typeId")}>{form.error("typeId")}</FieldError>
         </Field>
         {isCards && (
           <>
-            <Field>
-              <FieldLabel htmlFor={`${id}-card`}>{t("obligations.field.card")}</FieldLabel>
+            <Field data-invalid={form.invalid("cardId")}>
+              <FieldLabel htmlFor={form.field("cardId").id}>
+                {t("obligations.field.card")}
+              </FieldLabel>
               {cardItems.length > 0 ? (
                 <OptionSelect
-                  id={`${id}-card`}
+                  form={form}
+                  name="cardId"
+                  placeholder={t("obligations.placeholder.card")}
                   value={cardId}
                   onChange={setCardId}
                   groups={[{ items: cardItems }]}
@@ -233,38 +302,51 @@ function ChangeTypeForm({
                   {t("obligations.noCards")} <a href="#/cards">{t("nav.cards")}</a>
                 </FieldDescription>
               )}
+              <FieldError id={form.errorId("cardId")}>{form.error("cardId")}</FieldError>
             </Field>
             {selectedCard?.kind === "credit" && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-from`}>{t("obligations.field.payFrom")}</FieldLabel>
+              <Field data-invalid={form.invalid("payFromId")}>
+                <FieldLabel htmlFor={form.field("payFromId").id}>
+                  {t("obligations.field.payFrom")}
+                </FieldLabel>
                 <OptionSelect
-                  id={`${id}-from`}
+                  form={form}
+                  name="payFromId"
+                  placeholder={t("obligations.placeholder.account")}
                   value={payFromId}
                   onChange={setPayFromId}
                   groups={[{ items: accountItems }]}
                 />
+                <FieldError id={form.errorId("payFromId")}>{form.error("payFromId")}</FieldError>
               </Field>
             )}
           </>
         )}
         {isAccounts && (
           <>
-            <Field>
-              <FieldLabel htmlFor={`${id}-from`}>{t("obligations.field.payFrom")}</FieldLabel>
+            <Field data-invalid={form.invalid("payFromId")}>
+              <FieldLabel htmlFor={form.field("payFromId").id}>
+                {t("obligations.field.payFrom")}
+              </FieldLabel>
               <OptionSelect
-                id={`${id}-from`}
+                form={form}
+                name="payFromId"
+                placeholder={t("obligations.placeholder.account")}
                 value={payFromId}
                 onChange={changePayFrom}
                 groups={[{ items: accountItems }]}
               />
+              <FieldError id={form.errorId("payFromId")}>{form.error("payFromId")}</FieldError>
             </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-destination`}>
+            <Field data-invalid={form.invalid("destinationId")}>
+              <FieldLabel htmlFor={form.field("destinationId").id}>
                 {t("obligations.field.destination")}
               </FieldLabel>
               {destinationItems.length > 0 ? (
                 <OptionSelect
-                  id={`${id}-destination`}
+                  form={form}
+                  name="destinationId"
+                  placeholder={t("obligations.placeholder.account")}
                   value={destinationId}
                   onChange={setDestinationId}
                   groups={[{ items: destinationItems }]}
@@ -272,14 +354,21 @@ function ChangeTypeForm({
               ) : (
                 <FieldDescription>{t("obligations.noDestination")}</FieldDescription>
               )}
+              <FieldError id={form.errorId("destinationId")}>
+                {form.error("destinationId")}
+              </FieldError>
             </Field>
           </>
         )}
         {isSubscriptions && (
-          <Field>
-            <FieldLabel htmlFor={`${id}-pays`}>{t("obligations.field.paysWith")}</FieldLabel>
+          <Field data-invalid={form.invalid("paysWith")}>
+            <FieldLabel htmlFor={form.field("paysWith").id}>
+              {t("obligations.field.paysWith")}
+            </FieldLabel>
             <OptionSelect
-              id={`${id}-pays`}
+              form={form}
+              name="paysWith"
+              placeholder={t("obligations.placeholder.paysWith")}
               value={paysWith}
               onChange={setPaysWith}
               groups={[
@@ -293,6 +382,7 @@ function ChangeTypeForm({
                 },
               ]}
             />
+            <FieldError id={form.errorId("paysWith")}>{form.error("paysWith")}</FieldError>
           </Field>
         )}
       </FieldGroup>
@@ -307,7 +397,7 @@ function ChangeTypeForm({
         <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("obligations.cancel")}
         </DialogClose>
-        <Button type="submit" disabled={pending || !body}>
+        <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending ? t("obligations.changeTypeSaving") : t("obligations.changeTypeConfirm")}
         </Button>

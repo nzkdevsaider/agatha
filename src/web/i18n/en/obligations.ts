@@ -33,7 +33,6 @@ export const obligations = {
   "obligations.payConfirm": "Pay {amount}",
   "obligations.paying": "Paying…",
   "obligations.payFailed": "Could not record the payment.",
-  "obligations.invalidPayAmount": "Enter an amount greater than 0.",
   "obligations.cancel": "Cancel",
   "obligations.templatesTitle": "Recurring obligations",
   "obligations.templatesEmpty": "No recurring obligations yet.",
@@ -51,7 +50,6 @@ export const obligations = {
   "obligations.saved": "Changes saved.",
   "obligations.saveFailed": "Could not save the changes.",
   "obligations.loadFailed": "Could not load recurring obligations.",
-  "obligations.invalidExpected": "Enter an amount of 0 or more.",
   "obligations.deactivateTitle": "Deactivate {name}?",
   "obligations.deactivateBody":
     "It will no longer appear in new cycles. You can activate it again.",
@@ -141,4 +139,12 @@ export const obligations = {
   "obligations.changeTypeDone": "Type changed. {count} past movements were re-linked.",
   "obligations.changeTypeFailed": "Could not change the type.",
   "obligations.field.newType": "New type",
+  "obligations.placeholder.name": "e.g. Electricity…",
+  "obligations.placeholder.amount": "e.g. 125.00…",
+  "obligations.placeholder.grace": "e.g. 0…",
+  "obligations.placeholder.account": "Choose an account…",
+  "obligations.placeholder.card": "Choose a card…",
+  "obligations.placeholder.type": "Choose a type…",
+  "obligations.placeholder.month": "Choose a month…",
+  "obligations.placeholder.paysWith": "Choose a payment method…",
 } as const;

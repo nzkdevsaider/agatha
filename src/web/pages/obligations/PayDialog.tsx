@@ -8,7 +8,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -21,9 +28,18 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type AccountView, type ObligationView, api } from "@/lib/api";
-import { dollarsToCents } from "@/lib/utils";
-import { type FormEvent, useId, useState } from "react";
+import { fv, useZodForm } from "@/lib/zod-form";
+import { useState } from "react";
+import { z } from "zod";
 import type { AttachedReceipt } from "./ObligationTable";
+
+const payAmountSchema = fv.money({ allowZero: false });
+
+const paySchema = z.object({
+  amount: payAmountSchema,
+  paidOn: fv.date(),
+  accountId: fv.choice(),
+});
 
 interface PayDialogProps {
   obligation: ObligationView | null;
@@ -60,7 +76,6 @@ function PayForm({
   onPaid,
 }: Omit<PayDialogProps, "obligation" | "onClose"> & { obligation: ObligationView }) {
   const { t, money } = useI18n();
-  const id = useId();
   const [amount, setAmount] = useState((obligation.expectedCents / 100).toFixed(2));
   const [paidOn, setPaidOn] = useState(today);
   const [accountId, setAccountId] = useState<string | null>(obligation.accountId);
@@ -68,22 +83,18 @@ function PayForm({
   const [error, setError] = useState<string | null>(null);
   const accountItems = accounts.map((account) => ({ value: account.id, label: account.name }));
 
-  const cents = dollarsToCents(amount);
-  const validCents = cents !== null && cents > 0 ? cents : null;
+  const form = useZodForm(paySchema, { amount, paidOn, accountId: accountId ?? "" });
+  const parsedAmount = payAmountSchema.safeParse(amount);
+  const validCents = parsedAmount.success ? parsedAmount.data : null;
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (validCents === null) {
-      setError(t("obligations.invalidPayAmount"));
-      return;
-    }
+  async function submit(values: z.output<typeof paySchema>) {
     setPending(true);
     setError(null);
     try {
       await api.payObligation(obligation.id, {
-        actualCents: validCents,
-        paidOn,
-        accountId: accountId ?? obligation.accountId,
+        actualCents: values.amount,
+        paidOn: values.paidOn,
+        accountId: values.accountId,
         counterpartyAccountId: obligation.counterpartyAccountId ?? undefined,
         receiptId: receipt?.id,
       });
@@ -95,41 +106,54 @@ function PayForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
         <div className="grid grid-cols-2 gap-4">
-          <Field>
-            <FieldLabel htmlFor={`${id}-amount`}>{t("obligations.payAmount")}</FieldLabel>
+          <Field data-invalid={form.invalid("amount")}>
+            <FieldLabel htmlFor={form.field("amount").id}>{t("obligations.payAmount")}</FieldLabel>
             <Input
-              id={`${id}-amount`}
-              type="number"
-              step="0.01"
-              min="0.01"
+              {...form.field("amount")}
+              type="text"
               inputMode="decimal"
               required
               autoFocus
               className="tabular-nums"
+              placeholder={t("obligations.placeholder.amount")}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
             />
+            <FieldError id={form.errorId("amount")}>{form.error("amount")}</FieldError>
           </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-date`}>{t("obligations.paidOn")}</FieldLabel>
+          <Field data-invalid={form.invalid("paidOn")}>
+            <FieldLabel htmlFor={form.field("paidOn").id}>{t("obligations.paidOn")}</FieldLabel>
             <Input
-              id={`${id}-date`}
+              {...form.field("paidOn")}
               type="date"
               required
               className="tabular-nums"
               value={paidOn}
               onChange={(event) => setPaidOn(event.target.value)}
             />
+            <FieldError id={form.errorId("paidOn")}>{form.error("paidOn")}</FieldError>
           </Field>
         </div>
-        <Field>
-          <FieldLabel htmlFor={`${id}-account`}>{t("obligations.paidFrom")}</FieldLabel>
-          <Select items={accountItems} value={accountId} onValueChange={setAccountId}>
-            <SelectTrigger id={`${id}-account`} className="w-full">
-              <SelectValue />
+        <Field data-invalid={form.invalid("accountId")}>
+          <FieldLabel htmlFor={form.field("accountId").id}>{t("obligations.paidFrom")}</FieldLabel>
+          <Select
+            items={accountItems}
+            value={accountId}
+            onValueChange={(next) => {
+              form.edit("accountId");
+              setAccountId(next);
+            }}
+          >
+            <SelectTrigger {...form.field("accountId")} className="w-full">
+              <SelectValue placeholder={t("obligations.placeholder.account")} />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
@@ -141,6 +165,7 @@ function PayForm({
               </SelectGroup>
             </SelectContent>
           </Select>
+          <FieldError id={form.errorId("accountId")}>{form.error("accountId")}</FieldError>
         </Field>
         <Field>
           <FieldTitle>{t("obligations.payReceipt")}</FieldTitle>

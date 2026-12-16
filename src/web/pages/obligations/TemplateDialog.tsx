@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -29,8 +29,9 @@ import {
   type TemplateView,
   api,
 } from "@/lib/api";
-import { dollarsToCents } from "@/lib/utils";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
+import { type ReactNode, useId, useState } from "react";
+import { z } from "zod";
 import { CategorySelect } from "../categories/CategorySelect";
 import { DueDayField, dueDayForCycle } from "./DueDayField";
 import { localizeTypeName } from "./form";
@@ -40,6 +41,43 @@ type Cadence = "semi_monthly" | "monthly" | "annual";
 
 const CYCLES: Cycle[] = ["Q15", "Q30"];
 const CADENCES: Cadence[] = ["monthly", "semi_monthly", "annual"];
+
+type TemplateMode = "edit" | "card" | "creditCard" | "account" | "payment";
+
+function templateSchema(mode: TemplateMode) {
+  return z
+    .object({
+      name: fv.text(100),
+      expected: fv.money(),
+      dueDay: fv.integer(1, 31),
+      maxGraceDays: fv.optionalInteger(0, 30),
+      cadence: z.enum(CADENCES as [Cadence, ...Cadence[]]),
+      dueMonth: z.string(),
+      cardId: z.string(),
+      payFromId: z.string(),
+      destinationId: z.string(),
+      paysWith: z.string(),
+    })
+    .superRefine((values, ctx) => {
+      const requireChoice = (
+        field: "dueMonth" | "cardId" | "payFromId" | "destinationId" | "paysWith",
+      ) => {
+        if (!values[field]) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: "validation.choose",
+          });
+        }
+      };
+      if (mode === "edit") return;
+      if (values.cadence === "annual") requireChoice("dueMonth");
+      if (mode === "card" || mode === "creditCard") requireChoice("cardId");
+      if (mode === "creditCard" || mode === "account") requireChoice("payFromId");
+      if (mode === "account") requireChoice("destinationId");
+      if (mode === "payment") requireChoice("paysWith");
+    });
+}
 
 export type TemplateTarget = { createWithType: string } | TemplateView;
 
@@ -61,21 +99,32 @@ interface Option {
 }
 
 function OptionSelect({
-  id,
+  form,
+  name,
+  placeholder,
   value,
   onChange,
   groups,
 }: {
-  id: string;
+  form: ZodForm;
+  name: string;
+  placeholder: string;
   value: string | null;
   onChange: (value: string | null) => void;
   groups: { label?: string; items: Option[] }[];
 }) {
   const items = groups.flatMap((group) => group.items);
   return (
-    <Select items={items} value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue />
+    <Select
+      items={items}
+      value={value}
+      onValueChange={(next) => {
+        form.edit(name);
+        onChange(next);
+      }}
+    >
+      <SelectTrigger {...form.field(name)} className="w-full">
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {groups
@@ -249,19 +298,35 @@ function TemplateForm({
     };
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const expectedCents = dollarsToCents(expected);
-    if (expectedCents === null || expectedCents < 0) {
-      setError(t("obligations.invalidExpected"));
-      return;
-    }
+  const mode: TemplateMode = editing
+    ? "edit"
+    : isCardType
+      ? selectedCard?.kind === "credit"
+        ? "creditCard"
+        : "card"
+      : isAccountType
+        ? "account"
+        : "payment";
+  const form = useZodForm(templateSchema(mode), {
+    name,
+    expected,
+    dueDay: dueDayForCycle(assignedCycle, dueDay),
+    maxGraceDays,
+    cadence,
+    dueMonth: dueMonth ?? "",
+    cardId: cardId ?? "",
+    payFromId: payFromId ?? "",
+    destinationId: destinationId ?? "",
+    paysWith: paysWith ?? "",
+  });
+
+  async function submit(values: z.output<ReturnType<typeof templateSchema>>) {
     const common = {
-      name: name.trim(),
-      expectedCents,
+      name: values.name,
+      expectedCents: values.expected,
       assignedCycle,
-      dueDay: Number(dueDayForCycle(assignedCycle, dueDay)),
-      maxGraceDays: Math.min(30, Math.max(0, Number(maxGraceDays) || 0)),
+      dueDay: values.dueDay,
+      maxGraceDays: values.maxGraceDays ?? 0,
     };
     setPending(true);
     setError(null);
@@ -273,7 +338,7 @@ function TemplateForm({
           ...common,
           obligationTypeId: obligationTypeId ?? undefined,
           cadence,
-          dueMonth: cadence === "annual" ? Number(dueMonth) : null,
+          dueMonth: cadence === "annual" ? Number(values.dueMonth) : null,
           ...paymentFields(),
         });
       }
@@ -283,9 +348,6 @@ function TemplateForm({
       setPending(false);
     }
   }
-
-  const missingCard = !editing && isCardType && !cardId;
-  const missingDestination = !editing && isAccountType && (!payFromId || !destinationId);
 
   function changePayFrom(next: string | null) {
     setPayFromId(next);
@@ -300,33 +362,42 @@ function TemplateForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-name`}>{t("obligations.field.name")}</FieldLabel>
+        <Field data-invalid={form.invalid("name")}>
+          <FieldLabel htmlFor={form.field("name").id}>{t("obligations.field.name")}</FieldLabel>
           <Input
-            id={`${id}-name`}
+            {...form.field("name")}
             required
             maxLength={100}
             autoComplete="off"
+            placeholder={t("obligations.placeholder.name")}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+          <FieldError id={form.errorId("name")}>{form.error("name")}</FieldError>
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field>
-            <FieldLabel htmlFor={`${id}-expected`}>{t("obligations.field.expected")}</FieldLabel>
+          <Field data-invalid={form.invalid("expected")}>
+            <FieldLabel htmlFor={form.field("expected").id}>
+              {t("obligations.field.expected")}
+            </FieldLabel>
             <Input
-              id={`${id}-expected`}
-              type="number"
-              step="0.01"
-              min="0"
+              {...form.field("expected")}
+              type="text"
               inputMode="decimal"
               required
               className="tabular-nums"
+              placeholder={t("obligations.placeholder.amount")}
               value={expected}
               onChange={(event) => setExpected(event.target.value)}
             />
+            <FieldError id={form.errorId("expected")}>{form.error("expected")}</FieldError>
           </Field>
           <Field>
             <FieldLabel id={`${id}-cycle`}>{t("obligations.field.cycle")}</FieldLabel>
@@ -346,18 +417,20 @@ function TemplateForm({
             value={dueDay}
             onChange={setDueDay}
           />
-          <Field>
-            <FieldLabel htmlFor={`${id}-grace`}>{t("obligations.field.grace")}</FieldLabel>
+          <Field data-invalid={form.invalid("maxGraceDays")}>
+            <FieldLabel htmlFor={form.field("maxGraceDays").id}>
+              {t("obligations.field.grace")}
+            </FieldLabel>
             <Input
-              id={`${id}-grace`}
-              type="number"
+              {...form.field("maxGraceDays")}
+              type="text"
               inputMode="numeric"
-              min="0"
-              max="30"
               className="tabular-nums"
+              placeholder={t("obligations.placeholder.grace")}
               value={maxGraceDays}
               onChange={(event) => setMaxGraceDays(event.target.value)}
             />
+            <FieldError id={form.errorId("maxGraceDays")}>{form.error("maxGraceDays")}</FieldError>
           </Field>
         </div>
         {!editing && (
@@ -373,34 +446,46 @@ function TemplateForm({
               />
             </Field>
             {cadence === "annual" && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-month`}>{t("obligations.field.dueMonth")}</FieldLabel>
+              <Field data-invalid={form.invalid("dueMonth")}>
+                <FieldLabel htmlFor={form.field("dueMonth").id}>
+                  {t("obligations.field.dueMonth")}
+                </FieldLabel>
                 <OptionSelect
-                  id={`${id}-month`}
+                  form={form}
+                  name="dueMonth"
+                  placeholder={t("obligations.placeholder.month")}
                   value={dueMonth}
                   onChange={setDueMonth}
                   groups={[{ items: monthItems }]}
                 />
+                <FieldError id={form.errorId("dueMonth")}>{form.error("dueMonth")}</FieldError>
               </Field>
             )}
             {isAccountType ? (
               <>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-from`}>{t("obligations.field.payFrom")}</FieldLabel>
+                <Field data-invalid={form.invalid("payFromId")}>
+                  <FieldLabel htmlFor={form.field("payFromId").id}>
+                    {t("obligations.field.payFrom")}
+                  </FieldLabel>
                   <OptionSelect
-                    id={`${id}-from`}
+                    form={form}
+                    name="payFromId"
+                    placeholder={t("obligations.placeholder.account")}
                     value={payFromId}
                     onChange={changePayFrom}
                     groups={[{ items: accountItems }]}
                   />
+                  <FieldError id={form.errorId("payFromId")}>{form.error("payFromId")}</FieldError>
                 </Field>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-destination`}>
+                <Field data-invalid={form.invalid("destinationId")}>
+                  <FieldLabel htmlFor={form.field("destinationId").id}>
                     {t("obligations.field.destination")}
                   </FieldLabel>
                   {destinationItems.length > 0 ? (
                     <OptionSelect
-                      id={`${id}-destination`}
+                      form={form}
+                      name="destinationId"
+                      placeholder={t("obligations.placeholder.account")}
                       value={destinationId}
                       onChange={setDestinationId}
                       groups={[{ items: destinationItems }]}
@@ -408,6 +493,9 @@ function TemplateForm({
                   ) : (
                     <FieldDescription>{t("obligations.noDestination")}</FieldDescription>
                   )}
+                  <FieldError id={form.errorId("destinationId")}>
+                    {form.error("destinationId")}
+                  </FieldError>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={`${id}-category`}>
@@ -418,11 +506,15 @@ function TemplateForm({
               </>
             ) : isCardType ? (
               <>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-card`}>{t("obligations.field.card")}</FieldLabel>
+                <Field data-invalid={form.invalid("cardId")}>
+                  <FieldLabel htmlFor={form.field("cardId").id}>
+                    {t("obligations.field.card")}
+                  </FieldLabel>
                   {cardItems.length > 0 ? (
                     <OptionSelect
-                      id={`${id}-card`}
+                      form={form}
+                      name="cardId"
+                      placeholder={t("obligations.placeholder.card")}
                       value={cardId}
                       onChange={setCardId}
                       groups={[{ items: cardItems }]}
@@ -432,25 +524,37 @@ function TemplateForm({
                       {t("obligations.noCards")} <a href="#/cards">{t("nav.cards")}</a>
                     </FieldDescription>
                   )}
+                  <FieldError id={form.errorId("cardId")}>{form.error("cardId")}</FieldError>
                 </Field>
                 {selectedCard?.kind === "credit" && (
-                  <Field>
-                    <FieldLabel htmlFor={`${id}-from`}>{t("obligations.field.payFrom")}</FieldLabel>
+                  <Field data-invalid={form.invalid("payFromId")}>
+                    <FieldLabel htmlFor={form.field("payFromId").id}>
+                      {t("obligations.field.payFrom")}
+                    </FieldLabel>
                     <OptionSelect
-                      id={`${id}-from`}
+                      form={form}
+                      name="payFromId"
+                      placeholder={t("obligations.placeholder.account")}
                       value={payFromId}
                       onChange={setPayFromId}
                       groups={[{ items: accountItems }]}
                     />
+                    <FieldError id={form.errorId("payFromId")}>
+                      {form.error("payFromId")}
+                    </FieldError>
                   </Field>
                 )}
               </>
             ) : (
               <>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-pays`}>{t("obligations.field.paysWith")}</FieldLabel>
+                <Field data-invalid={form.invalid("paysWith")}>
+                  <FieldLabel htmlFor={form.field("paysWith").id}>
+                    {t("obligations.field.paysWith")}
+                  </FieldLabel>
                   <OptionSelect
-                    id={`${id}-pays`}
+                    form={form}
+                    name="paysWith"
+                    placeholder={t("obligations.placeholder.paysWith")}
                     value={paysWith}
                     onChange={setPaysWith}
                     groups={[
@@ -467,6 +571,7 @@ function TemplateForm({
                       },
                     ]}
                   />
+                  <FieldError id={form.errorId("paysWith")}>{form.error("paysWith")}</FieldError>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={`${id}-category`}>
@@ -490,7 +595,7 @@ function TemplateForm({
         <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("obligations.cancel")}
         </DialogClose>
-        <Button type="submit" disabled={pending || missingCard || missingDestination}>
+        <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending
             ? t("obligations.saving")

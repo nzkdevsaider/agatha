@@ -35,7 +35,6 @@ export const obligations: Record<keyof typeof source, string> = {
   "obligations.payConfirm": "Pagar {amount}",
   "obligations.paying": "Pagando…",
   "obligations.payFailed": "No se pudo registrar el pago.",
-  "obligations.invalidPayAmount": "Ingrese un monto mayor que 0.",
   "obligations.cancel": "Cancelar",
   "obligations.templatesTitle": "Obligaciones recurrentes",
   "obligations.templatesEmpty": "Aún no hay obligaciones recurrentes.",
@@ -53,7 +52,6 @@ export const obligations: Record<keyof typeof source, string> = {
   "obligations.saved": "Cambios guardados.",
   "obligations.saveFailed": "No se pudieron guardar los cambios.",
   "obligations.loadFailed": "No se pudieron cargar las obligaciones recurrentes.",
-  "obligations.invalidExpected": "Ingrese un monto de 0 o más.",
   "obligations.deactivateTitle": "¿Desactivar {name}?",
   "obligations.deactivateBody":
     "Dejará de aparecer en los ciclos nuevos. Se puede activar de nuevo.",
@@ -143,4 +141,12 @@ export const obligations: Record<keyof typeof source, string> = {
   "obligations.changeTypeDone": "Tipo cambiado. Se vincularon {count} movimientos pasados.",
   "obligations.changeTypeFailed": "No se pudo cambiar el tipo.",
   "obligations.field.newType": "Nuevo tipo",
+  "obligations.placeholder.name": "Ej.: Luz eléctrica…",
+  "obligations.placeholder.amount": "Ej.: 125.00…",
+  "obligations.placeholder.grace": "Ej.: 0…",
+  "obligations.placeholder.account": "Elegir cuenta…",
+  "obligations.placeholder.card": "Elegir tarjeta…",
+  "obligations.placeholder.type": "Elegir tipo…",
+  "obligations.placeholder.month": "Elegir mes…",
+  "obligations.placeholder.paysWith": "Elegir medio de pago…",
 };
