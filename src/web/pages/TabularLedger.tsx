@@ -325,6 +325,8 @@ export function TabularLedger({
               <Input
                 id={`${id}-search`}
                 type="search"
+                autoComplete="off"
+                placeholder={t("ledger.filterSearchPlaceholder")}
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
               />

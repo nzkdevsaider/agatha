@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -22,12 +22,23 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
 import { type CarryoverRuleView, api } from "@/lib/api";
-import { type FormEvent, useId, useState } from "react";
+import { fv, useZodForm } from "@/lib/zod-form";
+import { useState } from "react";
+import { z } from "zod";
 import { useMonthNames } from "./monthNames";
 
 type TargetHalf = "Q15" | "Q30";
 
 const TARGET_HALVES: TargetHalf[] = ["Q15", "Q30"];
+
+const ruleSchema = z.object({
+  name: fv.text(120),
+  targetMonth: fv.integer(1, 12),
+  targetHalf: z.enum(["Q15", "Q30"]),
+  expectedCurrentCycleNetCents: fv.money(),
+  expectedNextCycleReserveCents: fv.money(),
+  releaseDay: fv.integer(1, 31),
+});
 
 interface RuleDialogProps {
   open: boolean;
@@ -63,7 +74,6 @@ function RuleForm({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useI18n();
-  const id = useId();
   const monthNames = useMonthNames();
   const monthItems = monthNames.map((label, index) => ({ value: String(index + 1), label }));
   const [name, setName] = useState(rule?.name ?? "");
@@ -79,25 +89,19 @@ function RuleForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const currentCents = Math.round(Number(currentNetDollars) * 100);
-    const reserveCents = Math.round(Number(reserveDollars) * 100);
-    if (!name.trim() || !Number.isFinite(currentCents) || !Number.isFinite(reserveCents)) {
-      setError(t("rules.invalidInput"));
-      return;
-    }
+  const form = useZodForm(ruleSchema, {
+    name,
+    targetHalf,
+    targetMonth,
+    releaseDay,
+    expectedCurrentCycleNetCents: currentNetDollars,
+    expectedNextCycleReserveCents: reserveDollars,
+  });
+
+  async function submit(values: z.output<typeof ruleSchema>) {
     setPending(true);
     setError(null);
     try {
-      const values = {
-        name: name.trim(),
-        targetMonth: Number(targetMonth) || 12,
-        targetHalf,
-        expectedCurrentCycleNetCents: currentCents,
-        expectedNextCycleReserveCents: reserveCents,
-        releaseDay: Number(releaseDay) || 30,
-      };
       if (rule) {
         const changes = Object.fromEntries(
           Object.entries(values).filter(
@@ -116,23 +120,32 @@ function RuleForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-name`}>{t("rules.nameLabel")}</FieldLabel>
+        <Field data-invalid={form.invalid("name")}>
+          <FieldLabel htmlFor={form.field("name").id}>{t("rules.nameLabel")}</FieldLabel>
           <Input
-            id={`${id}-name`}
+            {...form.field("name")}
             required
+            maxLength={120}
             autoComplete="off"
             placeholder={t("rules.namePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+          <FieldError id={form.errorId("name")}>{form.error("name")}</FieldError>
         </Field>
         <Field>
-          <FieldLabel id={`${id}-half`}>{t("rules.halfLabel")}</FieldLabel>
+          <FieldLabel id={`${form.field("targetHalf").id}-label`}>
+            {t("rules.halfLabel")}
+          </FieldLabel>
           <ToggleGroup
-            aria-labelledby={`${id}-half`}
+            aria-labelledby={`${form.field("targetHalf").id}-label`}
             variant="outline"
             value={[targetHalf]}
             onValueChange={(values) => {
@@ -150,15 +163,19 @@ function RuleForm({
           </ToggleGroup>
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field>
-            <FieldLabel htmlFor={`${id}-month`}>{t("rules.monthLabel")}</FieldLabel>
+          <Field data-invalid={form.invalid("targetMonth")}>
+            <FieldLabel htmlFor={form.field("targetMonth").id}>{t("rules.monthLabel")}</FieldLabel>
             <Select
               items={monthItems}
               value={targetMonth}
-              onValueChange={(value) => value && setTargetMonth(value)}
+              onValueChange={(value) => {
+                if (!value) return;
+                form.edit("targetMonth");
+                setTargetMonth(value);
+              }}
             >
-              <SelectTrigger id={`${id}-month`} className="w-full">
-                <SelectValue />
+              <SelectTrigger {...form.field("targetMonth")} className="w-full">
+                <SelectValue placeholder={t("rules.monthPlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -170,46 +187,57 @@ function RuleForm({
                 </SelectGroup>
               </SelectContent>
             </Select>
+            <FieldError id={form.errorId("targetMonth")}>{form.error("targetMonth")}</FieldError>
           </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-day`}>{t("rules.releaseDayLabel")}</FieldLabel>
+          <Field data-invalid={form.invalid("releaseDay")}>
+            <FieldLabel htmlFor={form.field("releaseDay").id}>
+              {t("rules.releaseDayLabel")}
+            </FieldLabel>
             <Input
-              id={`${id}-day`}
-              type="number"
+              {...form.field("releaseDay")}
+              type="text"
               inputMode="numeric"
-              min={1}
-              max={31}
               className="tabular-nums"
+              placeholder={t("rules.releaseDayPlaceholder")}
               value={releaseDay}
               onChange={(event) => setReleaseDay(event.target.value)}
             />
+            <FieldError id={form.errorId("releaseDay")}>{form.error("releaseDay")}</FieldError>
           </Field>
         </div>
-        <Field>
-          <FieldLabel htmlFor={`${id}-net`}>{t("rules.currentNetLabel")}</FieldLabel>
+        <Field data-invalid={form.invalid("expectedCurrentCycleNetCents")}>
+          <FieldLabel htmlFor={form.field("expectedCurrentCycleNetCents").id}>
+            {t("rules.currentNetLabel")}
+          </FieldLabel>
           <Input
-            id={`${id}-net`}
-            type="number"
+            {...form.field("expectedCurrentCycleNetCents")}
+            type="text"
             inputMode="decimal"
-            step="0.01"
-            min={0}
             className="tabular-nums"
+            placeholder={t("rules.currentNetPlaceholder")}
             value={currentNetDollars}
             onChange={(event) => setCurrentNetDollars(event.target.value)}
           />
+          <FieldError id={form.errorId("expectedCurrentCycleNetCents")}>
+            {form.error("expectedCurrentCycleNetCents")}
+          </FieldError>
         </Field>
-        <Field>
-          <FieldLabel htmlFor={`${id}-reserve`}>{t("rules.reserveLabel")}</FieldLabel>
+        <Field data-invalid={form.invalid("expectedNextCycleReserveCents")}>
+          <FieldLabel htmlFor={form.field("expectedNextCycleReserveCents").id}>
+            {t("rules.reserveLabel")}
+          </FieldLabel>
           <Input
-            id={`${id}-reserve`}
-            type="number"
+            {...form.field("expectedNextCycleReserveCents")}
+            type="text"
             inputMode="decimal"
-            step="0.01"
-            min={0}
             className="tabular-nums"
+            placeholder={t("rules.reservePlaceholder")}
             value={reserveDollars}
             onChange={(event) => setReserveDollars(event.target.value)}
           />
+          <FieldError id={form.errorId("expectedNextCycleReserveCents")}>
+            {form.error("expectedNextCycleReserveCents")}
+          </FieldError>
         </Field>
       </FieldGroup>
 

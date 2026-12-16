@@ -279,6 +279,7 @@ export function OfxImportModal({
                 label={t("ofx.row.typeLabel", { memo })}
                 value={current.type}
                 options={typeOptions}
+                placeholder={t("records.ofx.typePlaceholder")}
                 disabled={committing}
                 onChange={(next) => setTypes((prev) => ({ ...prev, [fitId]: next as TxType }))}
               />
@@ -287,7 +288,7 @@ export function OfxImportModal({
                   label={t("ofx.row.counterpartyLabel", { memo })}
                   value={current.counterpartyId || null}
                   options={accountOptions}
-                  placeholder={t("ofx.counterpartyNone")}
+                  placeholder={t("records.ofx.counterpartyPlaceholder")}
                   disabled={committing}
                   onChange={(next) => setCounterparties((prev) => ({ ...prev, [fitId]: next }))}
                 />
@@ -296,6 +297,7 @@ export function OfxImportModal({
                 label={t("ofx.row.actionLabel", { memo })}
                 value={current.decision}
                 options={decisionOptions(current)}
+                placeholder={t("records.ofx.actionPlaceholder")}
                 disabled={committing}
                 onChange={(next) =>
                   setDecisions((prev) => ({ ...prev, [fitId]: next as Decision }))
@@ -330,6 +332,7 @@ export function OfxImportModal({
                 label={t("ofx.accountLabel")}
                 value={accountId}
                 options={accountOptions}
+                placeholder={t("records.ofx.accountPlaceholder")}
                 disabled={busy}
                 onChange={(next) => {
                   setAccountId(next);
