@@ -39,6 +39,9 @@ import {
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SubscriptionDialog } from "../subscriptions/SubscriptionDialog";
+import { ChangeTypeDialog } from "./ChangeTypeDialog";
+import { type ObligationKind, ObligationKindDialog } from "./ObligationKindDialog";
 import { TemplateDialog, type TemplateTarget } from "./TemplateDialog";
 import { localizeTypeName } from "./form";
 
@@ -55,6 +58,9 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
   const [loadError, setLoadError] = useState<string | null>(null);
   const [target, setTarget] = useState<TemplateTarget | null>(null);
   const [deactivating, setDeactivating] = useState<TemplateView | null>(null);
+  const [choosingKind, setChoosingKind] = useState(false);
+  const [creatingSubscription, setCreatingSubscription] = useState(false);
+  const [changingType, setChangingType] = useState<TemplateView | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -92,12 +98,17 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
     [load, onMutated, t],
   );
 
-  const subscriptionTypeIds = new Set(
-    obligationTypes.filter((type) => type.slug === "subscriptions").map((type) => type.id),
-  );
-  const visible = templates
-    .filter((template) => !subscriptionTypeIds.has(template.obligationTypeId ?? ""))
-    .sort((a, b) => Number(b.isActive) - Number(a.isActive));
+  const visible = [...templates].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+
+  function pickKind(kind: ObligationKind) {
+    setChoosingKind(false);
+    if (kind === "subscriptions") {
+      setCreatingSubscription(true);
+      return;
+    }
+    const type = obligationTypes.find((item) => item.slug === kind);
+    if (type) setTarget({ createWithType: type.id });
+  }
 
   const columns = useMemo<ColumnDef<DataTableFeatures, TemplateView>[]>(
     () => [
@@ -168,6 +179,9 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
                     <DropdownMenuItem onClick={() => setTarget(template)}>
                       {t("obligations.edit")}
                     </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setChangingType(template)}>
+                      {t("obligations.changeType")}
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                       variant={template.isActive ? "destructive" : "default"}
                       onClick={() =>
@@ -197,7 +211,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         </CardTitle>
         <CardDescription>{t("obligations.templatesNote")}</CardDescription>
         <CardAction>
-          <Button size="sm" onClick={() => setTarget("create")}>
+          <Button size="sm" onClick={() => setChoosingKind(true)}>
             <Plus data-icon="inline-start" aria-hidden="true" />
             {t("obligations.newObligation")}
           </Button>
@@ -231,6 +245,37 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
           setTarget(null);
           await Promise.all([load(), onMutated()]);
           toast.add({ title: t("obligations.saved"), type: "success" });
+        }}
+      />
+
+      <ObligationKindDialog
+        open={choosingKind}
+        onClose={() => setChoosingKind(false)}
+        onPick={pickKind}
+      />
+
+      <SubscriptionDialog
+        target={creatingSubscription ? "create" : null}
+        cards={cards}
+        accounts={accounts}
+        onClose={() => setCreatingSubscription(false)}
+        onSaved={async () => {
+          setCreatingSubscription(false);
+          await Promise.all([load(), onMutated()]);
+          toast.add({ title: t("obligations.saved"), type: "success" });
+        }}
+      />
+
+      <ChangeTypeDialog
+        template={changingType}
+        obligationTypes={obligationTypes}
+        accounts={accounts}
+        cards={cards}
+        onClose={() => setChangingType(null)}
+        onChanged={async (count) => {
+          setChangingType(null);
+          await Promise.all([load(), onMutated()]);
+          toast.add({ title: t("obligations.changeTypeDone", { count }), type: "success" });
         }}
       />
 

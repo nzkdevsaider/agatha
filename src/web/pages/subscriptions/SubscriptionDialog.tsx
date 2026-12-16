@@ -26,6 +26,7 @@ import type { AccountView, CardView, SubscriptionInput, SubscriptionView } from 
 import { api } from "@/lib/api";
 import { dollarsToCents } from "@/lib/utils";
 import { type FormEvent, useId, useState } from "react";
+import { DueDayField, dueDayForCycle } from "../obligations/DueDayField";
 
 export type SubscriptionDialogTarget = "create" | SubscriptionView;
 
@@ -98,7 +99,9 @@ function SubscriptionForm({
   );
   const [cadence, setCadence] = useState<Cadence>(subscription?.cadence ?? "monthly");
   const [cycle, setCycle] = useState<Cycle>(subscription?.assignedCycle ?? "Q15");
-  const [dueDay, setDueDay] = useState(subscription?.dueDay.toString() ?? "");
+  const [dueDay, setDueDay] = useState(
+    dueDayForCycle(subscription?.assignedCycle ?? "Q15", subscription?.dueDay.toString() ?? "15"),
+  );
   const [dueMonth, setDueMonth] = useState<string | null>(
     subscription?.dueMonth?.toString() ?? "1",
   );
@@ -141,7 +144,7 @@ function SubscriptionForm({
       expectedCents,
       cadence,
       assignedCycle: cycle,
-      dueDay: Number(dueDay),
+      dueDay: Number(dueDayForCycle(cycle, dueDay)),
       dueMonth: cadence === "annual" ? Number(dueMonth) : null,
       ...payment,
     };
@@ -186,20 +189,14 @@ function SubscriptionForm({
               onChange={(event) => setAmount(event.target.value)}
             />
           </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-day`}>{t("subscriptions.field.dueDay")}</FieldLabel>
-            <Input
-              id={`${id}-day`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={31}
-              required
-              className="tabular-nums"
-              value={dueDay}
-              onChange={(event) => setDueDay(event.target.value)}
-            />
-          </Field>
+          <DueDayField
+            id={`${id}-day`}
+            label={t("subscriptions.field.dueDay")}
+            hint={t("subscriptions.dueDayHint")}
+            cycle={cycle}
+            value={dueDay}
+            onChange={setDueDay}
+          />
         </div>
         <Field>
           <FieldLabel id={`${id}-cadence`}>{t("subscriptions.field.cadence")}</FieldLabel>
@@ -247,7 +244,10 @@ function SubscriptionForm({
               value={[cycle]}
               onValueChange={(values) => {
                 const next = CYCLES.find((value) => values.includes(value) && value !== cycle);
-                if (next) setCycle(next);
+                if (next) {
+                  setCycle(next);
+                  setDueDay((current) => dueDayForCycle(next, current));
+                }
               }}
             >
               {CYCLES.map((value) => (

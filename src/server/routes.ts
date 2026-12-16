@@ -17,6 +17,7 @@ import {
   ApproveProposalBodySchema,
   AttachObligationReceiptInputSchema,
   AuditQuerySchema,
+  ChangeTemplateTypeInputSchema,
   CivilDateSchema,
   CreateAccountInputSchema,
   CreateCardInputSchema,
@@ -339,6 +340,11 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   app.patch("/api/templates/:id", async (c) => {
     const body = UpdateTemplateInputSchema.parse(await c.req.json());
     return c.json(catalog.updateTemplate(c.req.param("id"), body));
+  });
+
+  app.patch("/api/templates/:id/type", async (c) => {
+    const body = ChangeTemplateTypeInputSchema.parse(await c.req.json());
+    return c.json(catalog.changeTemplateType(c.req.param("id"), body));
   });
 
   app.get("/api/rules", (c) => c.json({ carryoverRules: catalog.listCarryoverRules() }));

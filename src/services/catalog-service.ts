@@ -1,10 +1,16 @@
 import crypto from "node:crypto";
-import { and, eq, gte, isNull } from "drizzle-orm";
-import { type PayCycleId, formatCivilDate, getPayCycleForDate } from "../core/calendar";
+import { and, eq, gte, inArray, isNull } from "drizzle-orm";
+import {
+  type PayCycleHalf,
+  type PayCycleId,
+  formatCivilDate,
+  getPayCycleForDate,
+} from "../core/calendar";
 import { cardLabel, isCardExpired } from "../core/credit-card";
-import { isObligationPaid, resolveDueDateInCycle } from "../core/cycles";
+import { allowedDueDays, isObligationPaid, resolveDueDateInCycle } from "../core/cycles";
 import { DomainError, conflict, invalid, notFound } from "../core/errors";
 import type {
+  ChangeTemplateTypeInput,
   CreateAccountInput,
   CreateCardInput,
   CreateRuleCarryoverInput,
@@ -25,6 +31,7 @@ import {
   obligationTypes,
   recurringTemplates,
   subscriptions,
+  transactions,
 } from "../db/schema";
 import type { AuditService } from "./audit-service";
 import type { LedgerService } from "./ledger-service";
@@ -32,13 +39,34 @@ import type { LedgerService } from "./ledger-service";
 type AccountRow = typeof accounts.$inferSelect;
 type CardRow = typeof cards.$inferSelect;
 type TemplateRow = typeof recurringTemplates.$inferSelect;
+type ObligationTypeRow = typeof obligationTypes.$inferSelect;
 type CardAccountPatch = NonNullable<UpdateTemplateInput["cardAccount"]>;
 
 const DEFAULT_OBLIGATION_TYPE_ID = "type-services";
 const SUBSCRIPTION_TYPE_ID = "type-subscriptions";
-const DEBIT_CARD_ACCOUNT_TYPES = new Set(["Checking", "Savings"]);
+const ACCOUNT_HANDLER_KIND = "account";
+const BANK_ACCOUNT_TYPES = new Set(["Checking", "Savings"]);
+const TRANSACTION_UPDATE_CHUNK = 500;
 
 const pick = <T>(next: T | undefined, current: T): T => (next !== undefined ? next : current);
+
+function assertDueDayInCycle(cycle: PayCycleHalf, dueDay: number) {
+  if (!allowedDueDays(cycle).includes(dueDay)) {
+    throw invalid("DUE_DAY_OUT_OF_CYCLE", `Due day ${dueDay} is outside the ${cycle} cycle`, {
+      cycle,
+      dueDay,
+      allowed: allowedDueDays(cycle),
+    });
+  }
+}
+
+function chunked<T>(items: readonly T[]): T[][] {
+  const groups: T[][] = [];
+  for (let start = 0; start < items.length; start += TRANSACTION_UPDATE_CHUNK) {
+    groups.push(items.slice(start, start + TRANSACTION_UPDATE_CHUNK));
+  }
+  return groups;
+}
 
 export class CatalogService {
   constructor(
@@ -248,7 +276,7 @@ export class CatalogService {
       }
       const account = this.findAccount(input.accountId);
       if (!account) throw notFound("NOT_FOUND", `Account ${input.accountId} not found`);
-      if (!DEBIT_CARD_ACCOUNT_TYPES.has(account.type)) {
+      if (!BANK_ACCOUNT_TYPES.has(account.type)) {
         throw invalid(
           "DEBIT_CARD_ACCOUNT_INVALID",
           "A debit card must draw from a checking or savings account",
@@ -430,6 +458,33 @@ export class CatalogService {
     return type;
   }
 
+  private requireTemplate(id: string) {
+    const template = this.db
+      .select()
+      .from(recurringTemplates)
+      .where(eq(recurringTemplates.id, id))
+      .get();
+    if (!template) throw notFound("NOT_FOUND", `Template ${id} not found`);
+    return template;
+  }
+
+  private requireBankTransfer(sourceAccountId: string, destinationAccountId: string | null) {
+    if (!destinationAccountId) {
+      throw invalid(
+        "ACCOUNT_COUNTERPARTY_REQUIRED",
+        "Choose the bank account that receives this obligation's payment",
+      );
+    }
+    const destination = this.findAccount(destinationAccountId);
+    if (!destination) throw notFound("NOT_FOUND", `Account ${destinationAccountId} not found`);
+    if (destination.id === sourceAccountId || !BANK_ACCOUNT_TYPES.has(destination.type)) {
+      throw invalid(
+        "ACCOUNT_COUNTERPARTY_INVALID",
+        "The destination must be a checking or savings account different from the paying account",
+      );
+    }
+  }
+
   private requireLinkedAccount(id: string) {
     const linked = this.findAccount(id);
     if (!linked) throw notFound("NOT_FOUND", `LINKED_ACCOUNT_NOT_FOUND:${id}`);
@@ -439,6 +494,7 @@ export class CatalogService {
   createTemplate(input: CreateTemplateInput, actor = "user:ui") {
     const obligationTypeId = input.obligationTypeId ?? DEFAULT_OBLIGATION_TYPE_ID;
     const obType = this.requireObligationType(obligationTypeId);
+    assertDueDayInCycle(input.assignedCycle, input.dueDay);
 
     const tx = this.handle.sqlite.transaction(() => {
       let resolvedType = input.type;
@@ -505,6 +561,13 @@ export class CatalogService {
         }
       }
 
+      const isBankAccountKind = obType.handlerKind === ACCOUNT_HANDLER_KIND;
+      if (isBankAccountKind) {
+        resolvedType = "Transfer";
+        resolvedCounterpartyId = input.counterpartyAccountId ?? null;
+        this.requireBankTransfer(resolvedAccountId, resolvedCounterpartyId);
+      }
+
       const record = {
         id: `tpl-${crypto.randomUUID().slice(0, 8)}`,
         name: input.name,
@@ -518,11 +581,13 @@ export class CatalogService {
         accountId: resolvedAccountId,
         counterpartyAccountId: resolvedCounterpartyId,
         obligationTypeId,
-        cardId:
-          resolvedCardId ??
-          (obligationTypeId === DEFAULT_OBLIGATION_TYPE_ID
-            ? null
-            : (this.creditCardForAccount(resolvedCounterpartyId ?? resolvedAccountId)?.id ?? null)),
+        cardId: isBankAccountKind
+          ? null
+          : (resolvedCardId ??
+            (obligationTypeId === DEFAULT_OBLIGATION_TYPE_ID
+              ? null
+              : (this.creditCardForAccount(resolvedCounterpartyId ?? resolvedAccountId)?.id ??
+                null))),
         maxGraceDays: input.maxGraceDays,
         validFrom: input.validFrom ?? this.today(),
         validTo: null,
@@ -608,91 +673,97 @@ export class CatalogService {
     }
   }
 
-  updateTemplate(id: string, input: UpdateTemplateInput, actor = "user:ui") {
-    const existing = this.db
-      .select()
-      .from(recurringTemplates)
-      .where(eq(recurringTemplates.id, id))
-      .get();
-    if (!existing) throw notFound("NOT_FOUND", `Template ${id} not found`);
-
+  private updateTemplateInTx(existing: TemplateRow, input: UpdateTemplateInput) {
+    const id = existing.id;
     const nextTypeId =
       input.obligationTypeId ?? existing.obligationTypeId ?? DEFAULT_OBLIGATION_TYPE_ID;
     const obType = this.requireObligationType(nextTypeId);
-
-    const tx = this.handle.sqlite.transaction(() => {
-      let resolvedType = input.type ?? existing.type;
-      let resolvedAccountId = input.accountId ?? existing.accountId;
-      let resolvedCounterpartyId = pick(
-        input.counterpartyAccountId,
-        existing.counterpartyAccountId,
-      );
-
-      let resolvedCardId = pick(input.cardId, existing.cardId);
-      if (input.cardId) {
-        const card = this.requireCard(input.cardId);
-        if (obType.handlerKind !== "card") {
-          resolvedAccountId = card.accountId;
-        } else if (card.kind === "credit") {
-          resolvedType = "Transfer";
-          resolvedAccountId =
-            input.accountId ?? (existing.type === "Transfer" ? existing.accountId : "acc-checking");
-          resolvedCounterpartyId = card.accountId;
-        } else {
-          resolvedType = "RealExpense";
-          resolvedAccountId = card.accountId;
-          resolvedCounterpartyId = null;
-        }
-      } else if (obType.handlerKind === "card") {
-        const targetAccId = input.linkedAccountId ?? resolvedCounterpartyId;
-        if (input.linkedAccountId) {
-          const linked = this.requireLinkedAccount(input.linkedAccountId);
-          if (linked.type === "CreditCard") {
-            resolvedType = "Transfer";
-            resolvedCounterpartyId = linked.id;
-            resolvedCardId = this.creditCardForAccount(linked.id)?.id ?? resolvedCardId;
-          } else {
-            resolvedType = "RealExpense";
-            resolvedAccountId = linked.id;
-            resolvedCounterpartyId = null;
-          }
-        }
-        if (input.cardAccount && targetAccId) {
-          this.patchCardAccount(targetAccId, input.cardAccount);
-        }
-      }
-
-      this.db
-        .update(recurringTemplates)
-        .set({
-          name: input.name ?? existing.name,
-          type: resolvedType,
-          category: input.category ?? existing.category,
-          expectedCents: input.expectedCents ?? existing.expectedCents,
-          assignedCycle: input.assignedCycle ?? existing.assignedCycle,
-          dueDay: input.dueDay ?? existing.dueDay,
-          cadence: input.cadence ?? existing.cadence,
-          dueMonth: pick(input.dueMonth, existing.dueMonth),
-          accountId: resolvedAccountId,
-          counterpartyAccountId: resolvedCounterpartyId,
-          obligationTypeId: nextTypeId,
-          cardId: resolvedCardId,
-          maxGraceDays: input.maxGraceDays ?? existing.maxGraceDays,
-          isActive: input.isActive ?? existing.isActive,
-        })
-        .where(eq(recurringTemplates.id, id))
-        .run();
-
-      this.syncUnpaidObligations(
-        id,
-        input.expectedCents ?? existing.expectedCents,
+    if (input.assignedCycle !== undefined || input.dueDay !== undefined) {
+      assertDueDayInCycle(
+        (input.assignedCycle ?? existing.assignedCycle) as PayCycleHalf,
         input.dueDay ?? existing.dueDay,
       );
+    }
 
-      return this.db.select().from(recurringTemplates).where(eq(recurringTemplates.id, id)).get();
-    });
+    let resolvedType = input.type ?? existing.type;
+    let resolvedAccountId = input.accountId ?? existing.accountId;
+    let resolvedCounterpartyId = pick(input.counterpartyAccountId, existing.counterpartyAccountId);
 
-    const updated = tx.immediate();
+    let resolvedCardId = pick(input.cardId, existing.cardId);
+    if (input.cardId) {
+      const card = this.requireCard(input.cardId);
+      if (obType.handlerKind !== "card") {
+        resolvedAccountId = card.accountId;
+      } else if (card.kind === "credit") {
+        resolvedType = "Transfer";
+        resolvedAccountId =
+          input.accountId ?? (existing.type === "Transfer" ? existing.accountId : "acc-checking");
+        resolvedCounterpartyId = card.accountId;
+      } else {
+        resolvedType = "RealExpense";
+        resolvedAccountId = card.accountId;
+        resolvedCounterpartyId = null;
+      }
+    } else if (obType.handlerKind === "card") {
+      const targetAccId = input.linkedAccountId ?? resolvedCounterpartyId;
+      if (input.linkedAccountId) {
+        const linked = this.requireLinkedAccount(input.linkedAccountId);
+        if (linked.type === "CreditCard") {
+          resolvedType = "Transfer";
+          resolvedCounterpartyId = linked.id;
+          resolvedCardId = this.creditCardForAccount(linked.id)?.id ?? resolvedCardId;
+        } else {
+          resolvedType = "RealExpense";
+          resolvedAccountId = linked.id;
+          resolvedCounterpartyId = null;
+        }
+      }
+      if (input.cardAccount && targetAccId) {
+        this.patchCardAccount(targetAccId, input.cardAccount);
+      }
+    }
+
+    if (obType.handlerKind === ACCOUNT_HANDLER_KIND) {
+      resolvedType = "Transfer";
+      resolvedCardId = null;
+      this.requireBankTransfer(resolvedAccountId, resolvedCounterpartyId);
+    }
+
+    this.db
+      .update(recurringTemplates)
+      .set({
+        name: input.name ?? existing.name,
+        type: resolvedType,
+        category: input.category ?? existing.category,
+        expectedCents: input.expectedCents ?? existing.expectedCents,
+        assignedCycle: input.assignedCycle ?? existing.assignedCycle,
+        dueDay: input.dueDay ?? existing.dueDay,
+        cadence: input.cadence ?? existing.cadence,
+        dueMonth: pick(input.dueMonth, existing.dueMonth),
+        accountId: resolvedAccountId,
+        counterpartyAccountId: resolvedCounterpartyId,
+        obligationTypeId: nextTypeId,
+        cardId: resolvedCardId,
+        maxGraceDays: input.maxGraceDays ?? existing.maxGraceDays,
+        isActive: input.isActive ?? existing.isActive,
+      })
+      .where(eq(recurringTemplates.id, id))
+      .run();
+
+    this.syncUnpaidObligations(
+      id,
+      input.expectedCents ?? existing.expectedCents,
+      input.dueDay ?? existing.dueDay,
+    );
+
+    return this.requireTemplate(id);
+  }
+
+  updateTemplate(id: string, input: UpdateTemplateInput, actor = "user:ui") {
+    const existing = this.requireTemplate(id);
+    const updated = this.handle.sqlite
+      .transaction(() => this.updateTemplateInTx(existing, input))
+      .immediate();
     this.audit?.record({
       actor,
       action: "template:update",
@@ -702,6 +773,128 @@ export class CatalogService {
       details: input,
     });
     return updated;
+  }
+
+  private typeChangePatch(
+    target: ObligationTypeRow,
+    input: ChangeTemplateTypeInput,
+  ): UpdateTemplateInput {
+    const base = { obligationTypeId: target.id, accountId: input.accountId };
+    if (target.handlerKind === "card") {
+      if (!input.cardId) throw invalid("CARD_REQUIRED", "Choose the card this obligation pays");
+      return { ...base, cardId: input.cardId };
+    }
+    if (target.handlerKind === ACCOUNT_HANDLER_KIND) {
+      return {
+        ...base,
+        type: "Transfer",
+        cardId: null,
+        counterpartyAccountId: input.counterpartyAccountId ?? undefined,
+      };
+    }
+    if (target.id === SUBSCRIPTION_TYPE_ID) {
+      return {
+        ...base,
+        type: "RealExpense",
+        counterpartyAccountId: null,
+        cardId: input.cardId ?? null,
+      };
+    }
+    return { ...base, cardId: null };
+  }
+
+  private paidTransactionIds(templateId: string, subscriptionId: string | null) {
+    const paid = this.db
+      .select({ id: transactions.id, transferGroupId: transactions.transferGroupId })
+      .from(cycleObligations)
+      .innerJoin(transactions, eq(transactions.id, cycleObligations.transactionId))
+      .where(eq(cycleObligations.recurringTemplateId, templateId))
+      .all();
+    const ids = new Set(paid.map((row) => row.id));
+    const groups = paid.flatMap((row) => (row.transferGroupId ? [row.transferGroupId] : []));
+    for (const group of chunked(groups)) {
+      for (const leg of this.db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(inArray(transactions.transferGroupId, group))
+        .all()) {
+        ids.add(leg.id);
+      }
+    }
+    if (subscriptionId) {
+      for (const linked of this.db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(eq(transactions.subscriptionId, subscriptionId))
+        .all()) {
+        ids.add(linked.id);
+      }
+    }
+    return [...ids];
+  }
+
+  changeTemplateType(id: string, input: ChangeTemplateTypeInput, actor = "user:ui") {
+    const existing = this.requireTemplate(id);
+    const target = this.requireObligationType(input.obligationTypeId);
+    const patch = this.typeChangePatch(target, input);
+
+    const result = this.handle.sqlite
+      .transaction(() => {
+        const updated = this.updateTemplateInTx(existing, patch);
+        const wrapper = this.db
+          .select()
+          .from(subscriptions)
+          .where(eq(subscriptions.recurringTemplateId, id))
+          .get();
+        const keepsSubscription = target.id === SUBSCRIPTION_TYPE_ID;
+        const subscriptionId = keepsSubscription
+          ? (wrapper?.id ?? `sub-${crypto.randomUUID().slice(0, 8)}`)
+          : null;
+        if (keepsSubscription && !wrapper && subscriptionId) {
+          this.db
+            .insert(subscriptions)
+            .values({
+              id: subscriptionId,
+              recurringTemplateId: id,
+              createdAt: this.now().toISOString(),
+            })
+            .run();
+        }
+        const relinked = this.paidTransactionIds(id, wrapper?.id ?? null);
+        for (const group of chunked(relinked)) {
+          this.db
+            .update(transactions)
+            .set({ obligationTypeId: target.id, cardId: updated.cardId, subscriptionId })
+            .where(inArray(transactions.id, group))
+            .run();
+        }
+        if (wrapper && !keepsSubscription) {
+          this.db
+            .update(transactions)
+            .set({ subscriptionId: null })
+            .where(eq(transactions.subscriptionId, wrapper.id))
+            .run();
+          this.db.delete(subscriptions).where(eq(subscriptions.id, wrapper.id)).run();
+        }
+        return { updated, relinkedTransactions: relinked.length };
+      })
+      .immediate();
+
+    this.audit?.record({
+      actor,
+      action: "template:change_type",
+      outcome: "ok",
+      entityType: "template",
+      entityId: id,
+      details: {
+        from: existing.obligationTypeId,
+        to: target.id,
+        cardId: result.updated.cardId,
+        counterpartyAccountId: result.updated.counterpartyAccountId,
+        relinkedTransactions: result.relinkedTransactions,
+      },
+    });
+    return { ...result.updated, relinkedTransactions: result.relinkedTransactions };
   }
 
   deactivateTemplate(id: string, actor = "user:ui") {

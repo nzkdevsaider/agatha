@@ -305,6 +305,15 @@ export const UpdateTemplateInputSchema = z.object({
 
 export type UpdateTemplateInput = z.infer<typeof UpdateTemplateInputSchema>;
 
+export const ChangeTemplateTypeInputSchema = z.object({
+  obligationTypeId: z.string().min(1),
+  cardId: z.string().min(1).nullable().optional(),
+  counterpartyAccountId: z.string().min(1).nullable().optional(),
+  accountId: z.string().min(1).optional(),
+});
+
+export type ChangeTemplateTypeInput = z.infer<typeof ChangeTemplateTypeInputSchema>;
+
 const Last4Schema = z.string().regex(/^\d{4}$/, "last4 must be 4 digits");
 const DayOfMonthSchema = z.number().int().min(1).max(31);
 

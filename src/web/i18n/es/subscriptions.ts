@@ -44,4 +44,5 @@ export const subscriptions: Record<keyof typeof source, string> = {
   "subscriptions.saveFailed": "No se pudo guardar la suscripción.",
   "subscriptions.loadFailed": "No se pudieron cargar las suscripciones.",
   "subscriptions.invalidAmount": "Ingrese un monto mayor que cero.",
+  "subscriptions.dueDayHint": "Si el mes tiene menos días, vence el último día del mes",
 };

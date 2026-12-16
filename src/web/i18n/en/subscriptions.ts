@@ -42,4 +42,5 @@ export const subscriptions = {
   "subscriptions.saveFailed": "Couldn't save the subscription.",
   "subscriptions.loadFailed": "Couldn't load subscriptions.",
   "subscriptions.invalidAmount": "Enter an amount greater than zero.",
+  "subscriptions.dueDayHint": "If the month is shorter, it is due on its last day",
 } as const;

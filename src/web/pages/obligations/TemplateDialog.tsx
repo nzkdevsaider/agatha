@@ -31,6 +31,7 @@ import {
 } from "@/lib/api";
 import { dollarsToCents } from "@/lib/utils";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { DueDayField, dueDayForCycle } from "./DueDayField";
 import { localizeTypeName } from "./form";
 
 type Cycle = TemplateView["assignedCycle"];
@@ -39,7 +40,10 @@ type Cadence = "semi_monthly" | "monthly" | "annual";
 const CYCLES: Cycle[] = ["Q15", "Q30"];
 const CADENCES: Cadence[] = ["monthly", "semi_monthly", "annual"];
 
-export type TemplateTarget = "create" | TemplateView;
+export type TemplateTarget = { createWithType: string } | TemplateView;
+
+const isEditingTarget = (target: TemplateTarget | null): target is TemplateView =>
+  target !== null && "id" in target;
 
 interface TemplateDialogProps {
   target: TemplateTarget | null;
@@ -124,7 +128,13 @@ function ChoiceGroup<T extends string>({
 
 export function TemplateDialog({ target, onClose, ...formProps }: TemplateDialogProps) {
   const { t } = useI18n();
-  const editing = target !== null && target !== "create" ? target : null;
+  const editing = isEditingTarget(target) ? target : null;
+  const creatingType =
+    target !== null && !editing
+      ? formProps.obligationTypes.find(
+          (type) => type.id === (target as { createWithType: string }).createWithType,
+        )
+      : undefined;
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
@@ -135,11 +145,20 @@ export function TemplateDialog({ target, onClose, ...formProps }: TemplateDialog
           <DialogTitle>
             {editing
               ? t("obligations.editTitle", { name: editing.name })
-              : t("obligations.createTitle")}
+              : creatingType
+                ? t("obligations.createTitleKind", {
+                    kind: localizeTypeName(t, creatingType.slug, creatingType.name),
+                  })
+                : t("obligations.createTitle")}
           </DialogTitle>
         </DialogHeader>
         {target !== null && (
-          <TemplateForm key={editing?.id ?? "create"} editing={editing} {...formProps} />
+          <TemplateForm
+            key={editing?.id ?? "create"}
+            editing={editing}
+            createWithType={creatingType?.id ?? null}
+            {...formProps}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -152,45 +171,52 @@ function TemplateForm({
   accounts,
   cards,
   onSaved,
-}: Omit<TemplateDialogProps, "target" | "onClose"> & { editing: TemplateView | null }) {
+  createWithType,
+}: Omit<TemplateDialogProps, "target" | "onClose"> & {
+  editing: TemplateView | null;
+  createWithType: string | null;
+}) {
   const { t, locale } = useI18n();
   const id = useId();
   const cashAccounts = accounts.filter((account) => account.type !== "CreditCard");
   const activeCards = cards.filter((card) => card.isActive);
 
   const [name, setName] = useState(editing?.name ?? "");
-  const [obligationTypeId, setObligationTypeId] = useState<string | null>(
+  const obligationTypeId =
     editing?.obligationTypeId ??
-      obligationTypes.find((type) => type.slug === "services")?.id ??
-      obligationTypes[0]?.id ??
-      null,
-  );
+    createWithType ??
+    obligationTypes.find((type) => type.slug === "services")?.id ??
+    null;
   const [assignedCycle, setAssignedCycle] = useState<Cycle>(editing?.assignedCycle ?? "Q15");
   const [expected, setExpected] = useState(editing ? (editing.expectedCents / 100).toFixed(2) : "");
-  const [dueDay, setDueDay] = useState(String(editing?.dueDay ?? 15));
+  const [dueDay, setDueDay] = useState(
+    dueDayForCycle(assignedCycle, String(editing?.dueDay ?? 15)),
+  );
   const [maxGraceDays, setMaxGraceDays] = useState(String(editing?.maxGraceDays ?? 0));
   const [cadence, setCadence] = useState<Cadence>("monthly");
   const [dueMonth, setDueMonth] = useState<string | null>("1");
-  const [category, setCategory] = useState("Utilities");
+  const handlerKind = obligationTypes.find((type) => type.id === obligationTypeId)?.handlerKind;
+  const isAccountType = handlerKind === "account";
+  const [category, setCategory] = useState(isAccountType ? "Transfers" : "Utilities");
   const [paysWith, setPaysWith] = useState<string | null>(
     cashAccounts[0] ? `account:${cashAccounts[0].id}` : null,
   );
   const [cardId, setCardId] = useState<string | null>(activeCards[0]?.id ?? null);
   const [payFromId, setPayFromId] = useState<string | null>(cashAccounts[0]?.id ?? null);
+  const [destinationId, setDestinationId] = useState<string | null>(
+    cashAccounts.find((account) => account.id !== cashAccounts[0]?.id)?.id ?? null,
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isCardType =
-    obligationTypes.find((type) => type.id === obligationTypeId)?.handlerKind === "card";
+  const isCardType = handlerKind === "card";
   const selectedCard = activeCards.find((card) => card.id === cardId);
-  const typeItems = obligationTypes
-    .filter((type) => type.slug !== "subscriptions")
-    .map((type) => ({ value: type.id, label: localizeTypeName(t, type.slug, type.name) }));
   const cardItems = activeCards.map((card) => ({
     value: card.id,
     label: card.label,
   }));
   const accountItems = cashAccounts.map((account) => ({ value: account.id, label: account.name }));
+  const destinationItems = accountItems.filter((item) => item.value !== payFromId);
   const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
   const monthItems = Array.from({ length: 12 }, (_, index) => ({
     value: String(index + 1),
@@ -204,6 +230,14 @@ function TemplateForm({
         category: "Debt",
         cardId: cardId ?? undefined,
         accountId: payFromId ?? undefined,
+      };
+    }
+    if (isAccountType) {
+      return {
+        type: "Transfer" as const,
+        category: category.trim() || "Transfers",
+        accountId: payFromId ?? undefined,
+        counterpartyAccountId: destinationId,
       };
     }
     const [kind, targetId = ""] = (paysWith ?? "").split(":");
@@ -225,7 +259,7 @@ function TemplateForm({
       name: name.trim(),
       expectedCents,
       assignedCycle,
-      dueDay: Number(dueDay) || 15,
+      dueDay: Number(dueDayForCycle(assignedCycle, dueDay)),
       maxGraceDays: Math.min(30, Math.max(0, Number(maxGraceDays) || 0)),
     };
     setPending(true);
@@ -250,6 +284,19 @@ function TemplateForm({
   }
 
   const missingCard = !editing && isCardType && !cardId;
+  const missingDestination = !editing && isAccountType && (!payFromId || !destinationId);
+
+  function changePayFrom(next: string | null) {
+    setPayFromId(next);
+    if (next === destinationId) {
+      setDestinationId(cashAccounts.find((account) => account.id !== next)?.id ?? null);
+    }
+  }
+
+  function changeCycle(next: Cycle) {
+    setAssignedCycle(next);
+    setDueDay((current) => dueDayForCycle(next, current));
+  }
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
@@ -265,17 +312,6 @@ function TemplateForm({
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
-        {!editing && (
-          <Field>
-            <FieldLabel htmlFor={`${id}-type`}>{t("obligations.field.type")}</FieldLabel>
-            <OptionSelect
-              id={`${id}-type`}
-              value={obligationTypeId}
-              onChange={setObligationTypeId}
-              groups={[{ items: typeItems }]}
-            />
-          </Field>
-        )}
         <div className="grid grid-cols-2 gap-4">
           <Field>
             <FieldLabel htmlFor={`${id}-expected`}>{t("obligations.field.expected")}</FieldLabel>
@@ -292,29 +328,23 @@ function TemplateForm({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor={`${id}-day`}>{t("obligations.field.dueDay")}</FieldLabel>
-            <Input
-              id={`${id}-day`}
-              type="number"
-              inputMode="numeric"
-              min="1"
-              max="31"
-              required
-              className="tabular-nums"
-              value={dueDay}
-              onChange={(event) => setDueDay(event.target.value)}
-            />
-          </Field>
-          <Field>
             <FieldLabel id={`${id}-cycle`}>{t("obligations.field.cycle")}</FieldLabel>
             <ChoiceGroup
               labelId={`${id}-cycle`}
               value={assignedCycle}
               options={CYCLES}
-              onChange={setAssignedCycle}
+              onChange={changeCycle}
               render={(value) => value}
             />
           </Field>
+          <DueDayField
+            id={`${id}-day`}
+            label={t("obligations.field.dueDay")}
+            hint={t("obligations.dueDayHint")}
+            cycle={assignedCycle}
+            value={dueDay}
+            onChange={setDueDay}
+          />
           <Field>
             <FieldLabel htmlFor={`${id}-grace`}>{t("obligations.field.grace")}</FieldLabel>
             <Input
@@ -352,7 +382,45 @@ function TemplateForm({
                 />
               </Field>
             )}
-            {isCardType ? (
+            {isAccountType ? (
+              <>
+                <Field>
+                  <FieldLabel htmlFor={`${id}-from`}>{t("obligations.field.payFrom")}</FieldLabel>
+                  <OptionSelect
+                    id={`${id}-from`}
+                    value={payFromId}
+                    onChange={changePayFrom}
+                    groups={[{ items: accountItems }]}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${id}-destination`}>
+                    {t("obligations.field.destination")}
+                  </FieldLabel>
+                  {destinationItems.length > 0 ? (
+                    <OptionSelect
+                      id={`${id}-destination`}
+                      value={destinationId}
+                      onChange={setDestinationId}
+                      groups={[{ items: destinationItems }]}
+                    />
+                  ) : (
+                    <FieldDescription>{t("obligations.noDestination")}</FieldDescription>
+                  )}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${id}-category`}>
+                    {t("obligations.field.category")}
+                  </FieldLabel>
+                  <Input
+                    id={`${id}-category`}
+                    maxLength={64}
+                    value={category}
+                    onChange={(event) => setCategory(event.target.value)}
+                  />
+                </Field>
+              </>
+            ) : isCardType ? (
               <>
                 <Field>
                   <FieldLabel htmlFor={`${id}-card`}>{t("obligations.field.card")}</FieldLabel>
@@ -431,7 +499,7 @@ function TemplateForm({
         <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("obligations.cancel")}
         </DialogClose>
-        <Button type="submit" disabled={pending || missingCard}>
+        <Button type="submit" disabled={pending || missingCard || missingDestination}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending
             ? t("obligations.saving")

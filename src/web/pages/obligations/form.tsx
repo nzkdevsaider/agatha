@@ -4,6 +4,7 @@ const SYSTEM_TYPE_KEYS: Record<string, TranslationKey> = {
   services: "obligations.typeSystem.services",
   subscriptions: "obligations.typeSystem.subscriptions",
   cards: "obligations.typeSystem.cards",
+  accounts: "obligations.typeSystem.accounts",
 };
 
 export function localizeTypeName(

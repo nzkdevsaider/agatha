@@ -152,6 +152,7 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
         items: Array<{ id: string }>;
       };
       expect(typesAfter.items.map((type) => type.id).sort()).toEqual([
+        "type-accounts",
         "type-cards",
         "type-services",
         "type-subscriptions",

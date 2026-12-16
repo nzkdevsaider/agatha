@@ -71,6 +71,13 @@ export function loadSeedConfig(dataDir: string): SeedConfig {
   return DEFAULT_SEED_CONFIG;
 }
 
+function baselineTypeId(tpl: { id: string; type: string; category: string }): string {
+  if (tpl.category === "Subscriptions" || tpl.id === "tpl-smartfit") return "type-subscriptions";
+  if (tpl.category === "Savings" && tpl.type === "Transfer") return "type-accounts";
+  if (tpl.category === "Debt" || tpl.category === "BankFees") return "type-cards";
+  return "type-services";
+}
+
 export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void {
   const dataDir = process.env.AGATHA_DATA_DIR ?? "./data";
   const cfg = config ?? loadSeedConfig(dataDir);
@@ -98,6 +105,14 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
       slug: "cards",
       name: "Cards",
       handlerKind: "card",
+      isSystem: true,
+      createdAt: now,
+    },
+    {
+      id: "type-accounts",
+      slug: "accounts",
+      name: "Bank accounts",
+      handlerKind: "account",
       isSystem: true,
       createdAt: now,
     },
@@ -343,14 +358,9 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
   ];
 
   for (const tpl of baselineTemplates) {
-    const obligationTypeId =
-      tpl.category === "Subscriptions"
-        ? "type-subscriptions"
-        : tpl.category === "Debt" || tpl.category === "BankFees"
-          ? "type-cards"
-          : "type-services";
+    const obligationTypeId = baselineTypeId(tpl);
     const cardId =
-      obligationTypeId === "type-services"
+      obligationTypeId === "type-services" || obligationTypeId === "type-accounts"
         ? null
         : (creditCardIdByAccount.get(tpl.counterpartyAccountId ?? "") ??
           creditCardIdByAccount.get(tpl.accountId) ??

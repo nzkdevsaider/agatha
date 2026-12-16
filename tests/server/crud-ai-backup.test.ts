@@ -65,7 +65,7 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
         category: "Utilities",
         expectedCents: 2500,
         assignedCycle: "Q30",
-        dueDay: 28,
+        dueDay: 30,
         cadence: "monthly",
         accountId: "acc-checking",
       }),

@@ -149,6 +149,17 @@ export interface CycleSummary {
   dailyAllowanceCents: Cents;
 }
 
+const Q15_DUE_DAYS: readonly number[] = Array.from({ length: 17 }, (_, index) => 15 + index);
+const Q30_DUE_DAYS: readonly number[] = [
+  30,
+  31,
+  ...Array.from({ length: 14 }, (_, index) => 1 + index),
+];
+
+export function allowedDueDays(cycle: PayCycleHalf): readonly number[] {
+  return cycle === "Q15" ? Q15_DUE_DAYS : Q30_DUE_DAYS;
+}
+
 export function resolveDueDateInCycle(payCycleId: PayCycleId, dueDay: number): CivilDate {
   const { year, month, half } = parsePayCycleId(payCycleId);
   if (half === "Q30" && dueDay < 15) {

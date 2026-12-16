@@ -77,7 +77,7 @@ const NEW_SUBSCRIPTION = {
   expectedCents: 1099,
   cadence: "monthly",
   assignedCycle: "Q15",
-  dueDay: 10,
+  dueDay: 20,
   validFrom: "2026-12-01",
 };
 

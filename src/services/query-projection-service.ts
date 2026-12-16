@@ -53,7 +53,7 @@ export interface EnrichedObligation extends MaterializedObligation {
   obligationTypeId: string;
   obligationTypeSlug: string;
   obligationTypeName: string;
-  handlerKind: "standard" | "card";
+  handlerKind: "standard" | "card" | "account";
   tentativeDismissed: boolean;
 }
 
@@ -151,7 +151,9 @@ export class QueryProjectionService {
       obligationTypeId: obType?.id ?? "type-services",
       obligationTypeSlug: obType?.slug ?? "services",
       obligationTypeName: obType?.name ?? "Services",
-      handlerKind: (obType?.handlerKind === "card" ? "card" : "standard") as "standard" | "card",
+      handlerKind: (obType?.handlerKind === "card" || obType?.handlerKind === "account"
+        ? obType.handlerKind
+        : "standard") as EnrichedObligation["handlerKind"],
       tentativeDismissed: Boolean(row.tentativeDismissed),
     };
   }

@@ -16,7 +16,7 @@ export interface ObligationTypeView {
   id: string;
   slug: string;
   name: string;
-  handlerKind: "standard" | "card";
+  handlerKind: "standard" | "card" | "account";
   isSystem: boolean;
   createdAt: string;
 }
@@ -137,6 +137,13 @@ export interface TemplateView {
   isActive: boolean;
 }
 
+export interface ChangeTemplateTypeInput {
+  obligationTypeId: string;
+  cardId?: string | null;
+  counterpartyAccountId?: string | null;
+  accountId?: string;
+}
+
 export interface AutoBackupStatusView {
   enabled: boolean;
   intervalMs: number;
@@ -177,7 +184,7 @@ export interface ObligationView {
   obligationTypeId: string;
   obligationTypeSlug: string;
   obligationTypeName: string;
-  handlerKind: "standard" | "card";
+  handlerKind: "standard" | "card" | "account";
   tentativeDismissed: boolean;
 }
 
@@ -610,6 +617,12 @@ export const api = {
     },
   ) =>
     requestJson<TemplateView>(`/api/templates/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  changeTemplateType: (id: string, body: ChangeTemplateTypeInput) =>
+    requestJson<TemplateView & { relinkedTransactions: number }>(`/api/templates/${id}/type`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

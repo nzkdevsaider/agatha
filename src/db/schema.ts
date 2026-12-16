@@ -59,7 +59,7 @@ export const obligationTypes = sqliteTable("obligation_types", {
   id: text("id").primaryKey(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
-  handlerKind: text("handler_kind").notNull().default("standard"), // standard | card
+  handlerKind: text("handler_kind").notNull().default("standard"), // standard | card | account
   isSystem: integer("is_system", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull(),
 });
