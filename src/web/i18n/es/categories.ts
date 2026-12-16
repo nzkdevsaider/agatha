@@ -23,6 +23,7 @@ export const categories: Record<keyof typeof source, string> = {
   "categories.createTitle": "Nueva categoría",
   "categories.editTitle": "Renombrar {name}",
   "categories.field.name": "Nombre",
+  "categories.field.namePlaceholder": "Ej.: Supermercado…",
   "categories.renameHint":
     "Al renombrarla se actualizan todos los movimientos y obligaciones que la usan.",
   "categories.cancel": "Cancelar",

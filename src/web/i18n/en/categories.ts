@@ -21,6 +21,7 @@ export const categories = {
   "categories.createTitle": "New category",
   "categories.editTitle": "Rename {name}",
   "categories.field.name": "Name",
+  "categories.field.namePlaceholder": "e.g. Groceries…",
   "categories.renameHint": "Renaming updates every movement and obligation that uses it.",
   "categories.cancel": "Cancel",
   "categories.create": "Create category",
