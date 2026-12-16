@@ -397,6 +397,8 @@ export const AiChatRequestSchema = z.object({
 
 export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;
 
+export const NotificationIdSchema = z.string().min(1).max(200);
+
 export const SettingUpdateSchema = z.object({
   key: z.string().min(1).max(80),
   value: z.unknown(),

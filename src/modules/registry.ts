@@ -1,13 +1,16 @@
+import type { AgathaDbHandle } from "../db/client";
+import { NotificationService, type NotificationSource } from "../services/notification-service";
 import type { ModuleSettingDefinition } from "../services/settings-service";
 import { accountsModule } from "./accounts";
 import { auditModule } from "./audit";
 import { missionModule } from "./mission";
 import { movementsModule } from "./movements";
+import { notificationsModule } from "./notifications";
 import { obligationsModule } from "./obligations";
 import { proposalsModule } from "./proposals";
 import { rulesModule } from "./rules";
 import { settingsModule } from "./settings";
-import type { AgathaModule, ModuleDeps, ModuleTool } from "./types";
+import type { AgathaModule, ModuleDeps, ModuleTool, NotificationDeps } from "./types";
 
 export const agathaModules: AgathaModule[] = [
   missionModule,
@@ -17,6 +20,7 @@ export const agathaModules: AgathaModule[] = [
   rulesModule,
   proposalsModule,
   auditModule,
+  notificationsModule,
   settingsModule,
 ];
 
@@ -28,4 +32,17 @@ export function moduleSettingDefinitions(): ModuleSettingDefinition[] {
   return agathaModules.flatMap((module) =>
     (module.settings ?? []).map((definition) => ({ ...definition, module: module.id })),
   );
+}
+
+export function createNotificationSources(deps: NotificationDeps): NotificationSource[] {
+  return agathaModules.flatMap((module) =>
+    module.notifications ? [module.notifications(deps)] : [],
+  );
+}
+
+export function createNotificationService(
+  handle: AgathaDbHandle,
+  deps: NotificationDeps,
+): NotificationService {
+  return new NotificationService(handle, createNotificationSources(deps));
 }

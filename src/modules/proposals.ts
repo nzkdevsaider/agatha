@@ -1,8 +1,13 @@
 import { z } from "zod";
+import { buildProposalNotifications } from "../core/notifications";
 import { type AgathaModule, moduleTool } from "./types";
 
 export const proposalsModule: AgathaModule = {
   id: "proposals",
+  notifications:
+    ({ proposalService }) =>
+    () =>
+      buildProposalNotifications(proposalService.listProposals("pending", 50)),
   tools: ({ proposalService }) => [
     moduleTool(
       "list_proposals",

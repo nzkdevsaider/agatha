@@ -7,7 +7,11 @@ import { cents } from "../core/money";
 import { CreateProposalRequestSchema } from "../core/schemas";
 import { openAgathaDb } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
-import { createModuleTools, moduleSettingDefinitions } from "../modules/registry";
+import {
+  createModuleTools,
+  createNotificationService,
+  moduleSettingDefinitions,
+} from "../modules/registry";
 import type { ModuleDeps } from "../modules/types";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
@@ -105,12 +109,20 @@ if (import.meta.main) {
 
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
+  const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const server = createAgathaMcpServer({
     queryService,
     proposalService,
     catalogService,
     auditService,
-    settingsService: new SettingsService(handle, moduleSettingDefinitions()),
+    settingsService,
+    notificationService: createNotificationService(handle, {
+      queryService,
+      proposalService,
+      catalogService,
+      auditService,
+      settingsService,
+    }),
   });
   const transport = new StdioServerTransport();
   await server.connect(transport);

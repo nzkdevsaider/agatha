@@ -20,6 +20,7 @@ async function connect() {
     proposalService: env.proposalService,
     catalogService: env.catalogService,
     settingsService: env.settingsService,
+    notificationService: env.notificationService,
     auditService: audit,
     redactPii: true,
   });
@@ -94,6 +95,7 @@ describe("MCP tools", () => {
       "list_accounts",
       "list_audit_events",
       "list_cards",
+      "list_notifications",
       "list_obligations",
       "list_proposals",
       "list_rules",
@@ -120,6 +122,7 @@ describe("MCP tools", () => {
       "list_cards",
       "list_subscriptions",
       "list_audit_events",
+      "list_notifications",
       "list_settings",
     ]) {
       const result = await client.callTool({ name, arguments: { today: "2026-12-16" } });

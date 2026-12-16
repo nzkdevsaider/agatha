@@ -3,11 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { type AgathaDbHandle, openAgathaDb } from "../../src/db/client";
 import { seedAgathaDb } from "../../src/db/seed";
-import { moduleSettingDefinitions } from "../../src/modules/registry";
+import { createNotificationService, moduleSettingDefinitions } from "../../src/modules/registry";
 import { type AgathaAppDeps, createAgathaApp } from "../../src/server/routes";
 import { AuditService } from "../../src/services/audit-service";
 import { CatalogService } from "../../src/services/catalog-service";
 import { LedgerService } from "../../src/services/ledger-service";
+import type { NotificationService } from "../../src/services/notification-service";
 import { ProposalService } from "../../src/services/proposal-service";
 import { QueryProjectionService } from "../../src/services/query-projection-service";
 import { SettingsService } from "../../src/services/settings-service";
@@ -25,6 +26,7 @@ export interface TestEnv {
   catalogService: CatalogService;
   auditService: AuditService;
   settingsService: SettingsService;
+  notificationService: NotificationService;
   cleanup: () => void;
 }
 
@@ -48,6 +50,13 @@ export function createTestEnv(): TestEnv {
   const catalogService = new CatalogService(handle, ledgerService);
   const auditService = new AuditService(handle, ledgerService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
+  const notificationService = createNotificationService(handle, {
+    queryService,
+    proposalService,
+    catalogService,
+    auditService,
+    settingsService,
+  });
 
   return {
     tempDir,
@@ -61,6 +70,7 @@ export function createTestEnv(): TestEnv {
     catalogService,
     auditService,
     settingsService,
+    notificationService,
     cleanup: () => {
       handle.close();
       try {

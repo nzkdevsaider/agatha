@@ -235,6 +235,23 @@ export interface CreditCardStatusView {
   };
 }
 
+export type NotificationSeverity = "info" | "warning" | "critical";
+
+export interface AppNotificationView {
+  id: string;
+  module: string;
+  kind: string;
+  severity: NotificationSeverity;
+  on: string;
+  entityType: string;
+  entityId: string;
+  params: Record<string, string | number>;
+  action?:
+    | { type: "pay_obligation"; obligationId: string }
+    | { type: "review_proposal"; proposalId: string }
+    | { type: "open_card"; cardId: string };
+}
+
 export interface DashboardView {
   today: string;
   payCycleId: string;
@@ -275,6 +292,7 @@ export interface DashboardView {
   leaks: LeakView[];
   pendingProposals: number;
   pendingTentativeCount: number;
+  notificationCount: number;
   forecast: ForecastRowView[];
   autoBackup: AutoBackupStatusView | null;
 }
@@ -571,6 +589,14 @@ export const api = {
       `/api/obligations/${obligationId}/dismiss-tentative`,
       { method: "POST" },
     ),
+  getNotifications: (today?: string) =>
+    requestJson<{ today: string; items: AppNotificationView[] }>(
+      `/api/notifications${today ? `?today=${encodeURIComponent(today)}` : ""}`,
+    ),
+  dismissNotification: (id: string) =>
+    requestJson<{ id: string }>(`/api/notifications/${encodeURIComponent(id)}/dismiss`, {
+      method: "POST",
+    }),
   getTentativeMovements: (today?: string) =>
     requestJson<{
       today: string;

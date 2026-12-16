@@ -36,6 +36,7 @@ describe("E2E round-trip: HTTP capture + obligation pay + proposal approval + MC
       proposalService: env.proposalService,
       catalogService: env.catalogService,
       settingsService: env.settingsService,
+      notificationService: env.notificationService,
       auditService: new AuditService(env.handle, env.ledgerService),
       redactPii: true,
     });

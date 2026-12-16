@@ -224,7 +224,7 @@ export function App() {
               </Button>
               {dashboard && (
                 <NotificationBell
-                  badgeCount={dashboard.pendingTentativeCount}
+                  badgeCount={dashboard.notificationCount}
                   today={dashboard.today}
                   onMutated={loadDashboard}
                 />

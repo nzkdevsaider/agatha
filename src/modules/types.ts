@@ -3,6 +3,7 @@ import { cents, formatUsd } from "../core/money";
 import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
 import type { AuditService } from "../services/audit-service";
 import type { CatalogService } from "../services/catalog-service";
+import type { NotificationService, NotificationSource } from "../services/notification-service";
 import type { ProposalService } from "../services/proposal-service";
 import type { QueryProjectionService } from "../services/query-projection-service";
 import type { SettingDefinition, SettingsService } from "../services/settings-service";
@@ -13,7 +14,10 @@ export interface ModuleDeps {
   catalogService: CatalogService;
   auditService: AuditService;
   settingsService: SettingsService;
+  notificationService: NotificationService;
 }
+
+export type NotificationDeps = Omit<ModuleDeps, "notificationService">;
 
 export interface ModuleTool {
   name: string;
@@ -26,6 +30,7 @@ export interface AgathaModule {
   id: string;
   tools: (deps: ModuleDeps) => ModuleTool[];
   settings?: SettingDefinition[];
+  notifications?: (deps: NotificationDeps) => NotificationSource;
 }
 
 export function moduleTool<S extends z.ZodRawShape>(

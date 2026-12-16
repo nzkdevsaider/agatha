@@ -3,6 +3,7 @@ import { assistant } from "./es/assistant";
 import { cards } from "./es/cards";
 import { common } from "./es/common";
 import { mission } from "./es/mission";
+import { notifications } from "./es/notifications";
 import { obligations } from "./es/obligations";
 import { records } from "./es/records";
 import { settings } from "./es/settings";
@@ -17,4 +18,5 @@ export const es: Record<TranslationKey, string> = {
   ...cards,
   ...subscriptions,
   ...settings,
+  ...notifications,
 };

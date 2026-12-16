@@ -212,3 +212,8 @@ export const settings = sqliteTable("settings", {
   valueJson: text("value_json").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
+
+export const notificationDismissals = sqliteTable("notification_dismissals", {
+  id: text("id").primaryKey(),
+  dismissedAt: text("dismissed_at").notNull(),
+});

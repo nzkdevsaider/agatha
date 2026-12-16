@@ -1,4 +1,6 @@
-import type { CivilDate, PayCycleId } from "../core/calendar";
+import { type CivilDate, type PayCycleId, getPayCycleForDate } from "../core/calendar";
+import { isUnpaidObligationStatus } from "../core/cycles";
+import { buildCardNotifications, buildObligationNotifications } from "../core/notifications";
 import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
 
 export const obligationsModule: AgathaModule = {
@@ -7,6 +9,25 @@ export const obligationsModule: AgathaModule = {
     { key: "obligations.prepareLeadDays", type: "number", default: 3, min: 0, max: 15 },
     { key: "obligations.expiringLeadDays", type: "number", default: 1, min: 0, max: 10 },
   ],
+  notifications:
+    ({ queryService, catalogService, settingsService }) =>
+    (today) => {
+      const payCycleId = getPayCycleForDate(today);
+      const unpaid = [
+        ...queryService.ensureCycleObligations(payCycleId, today),
+        ...queryService.getPendingPreviousObligations(payCycleId, today, 200).items,
+      ].filter((obligation) => isUnpaidObligationStatus(obligation.status));
+      return [
+        ...buildObligationNotifications({
+          today,
+          prepareLeadDays: settingsService.get<number>("obligations.prepareLeadDays"),
+          expiringLeadDays: settingsService.get<number>("obligations.expiringLeadDays"),
+          obligations: unpaid,
+          tentativeMovements: queryService.getPendingTentativeMovements(today, 200),
+        }),
+        ...buildCardNotifications(today, catalogService.listCards()),
+      ];
+    },
   tools: ({ queryService, catalogService }) => [
     moduleTool(
       "list_obligations",

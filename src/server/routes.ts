@@ -25,6 +25,7 @@ import {
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
   MobileCaptureInputSchema,
+  NotificationIdSchema,
   OfxCommitRequestSchema,
   PayCycleIdSchema,
   PayObligationInputSchema,
@@ -40,12 +41,13 @@ import {
   UpdateTemplateInputSchema,
 } from "../core/schemas";
 import { type AgathaDbHandle, runIntegrityCheck } from "../db/client";
-import { moduleSettingDefinitions } from "../modules/registry";
+import { createNotificationService, moduleSettingDefinitions } from "../modules/registry";
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
 import { ImportService } from "../services/import-service";
 import type { LedgerService } from "../services/ledger-service";
+import type { NotificationService } from "../services/notification-service";
 import type { ProposalService } from "../services/proposal-service";
 import type { QueryProjectionService } from "../services/query-projection-service";
 import { SettingsService } from "../services/settings-service";
@@ -85,6 +87,7 @@ export interface AgathaAppDeps {
   importService?: ImportService;
   aiChatService?: AiChatService;
   settingsService?: SettingsService;
+  notificationService?: NotificationService;
   autoBackup?: AutoBackupScheduler;
   dataDir: string;
   backupDir: string;
@@ -102,6 +105,15 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     deps.settingsService ?? new SettingsService(deps.handle, moduleSettingDefinitions());
   const catalog =
     deps.catalogService ?? new CatalogService(deps.handle, deps.ledgerService, auditService);
+  const notificationService =
+    deps.notificationService ??
+    createNotificationService(deps.handle, {
+      queryService: deps.queryService,
+      proposalService: deps.proposalService,
+      catalogService: catalog,
+      auditService,
+      settingsService,
+    });
   const aiChat =
     deps.aiChatService ??
     new AiChatService(
@@ -111,6 +123,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
         catalogService: catalog,
         auditService,
         settingsService,
+        notificationService,
       },
       deps.redactAiPii === undefined ? undefined : { redactPii: deps.redactAiPii },
     );
@@ -178,6 +191,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json({
       ...cycle,
       forecast: projection.rows,
+      notificationCount: notificationService.list(today).length,
       autoBackup: deps.autoBackup?.getStatus() ?? null,
     });
   });
@@ -227,6 +241,27 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       proposals,
       totalCount: virtualObligations.length + proposals.length,
     });
+  });
+
+  app.get("/api/notifications", (c) => {
+    const todayParam = c.req.query("today");
+    const today = (
+      todayParam ? CivilDateSchema.parse(todayParam) : formatCivilDate(new Date())
+    ) as CivilDate;
+    return c.json({ today, items: notificationService.list(today) });
+  });
+
+  app.post("/api/notifications/:id/dismiss", (c) => {
+    const id = NotificationIdSchema.parse(c.req.param("id"));
+    notificationService.dismiss(id);
+    auditService.record({
+      actor: "user:ui",
+      action: "notification:dismiss",
+      outcome: "ok",
+      entityType: "notification",
+      entityId: id,
+    });
+    return c.json({ id });
   });
 
   app.get("/api/obligation-types", (c) => c.json({ items: catalog.listObligationTypes() }));

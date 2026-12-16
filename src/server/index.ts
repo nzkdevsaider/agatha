@@ -1,7 +1,7 @@
 import { cents } from "../core/money";
 import { openAgathaDb, runIntegrityCheck } from "../db/client";
 import { loadSeedConfig, seedAgathaDb } from "../db/seed";
-import { moduleSettingDefinitions } from "../modules/registry";
+import { createNotificationService, moduleSettingDefinitions } from "../modules/registry";
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
 import { CatalogService } from "../services/catalog-service";
@@ -37,12 +37,20 @@ export function startAgathaServer() {
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
+  const notificationService = createNotificationService(handle, {
+    queryService,
+    proposalService,
+    catalogService,
+    auditService,
+    settingsService,
+  });
   const aiChatService = new AiChatService({
     queryService,
     proposalService,
     catalogService,
     auditService,
     settingsService,
+    notificationService,
   });
   const autoBackup = new AutoBackupScheduler({
     handle,
@@ -69,6 +77,8 @@ export function startAgathaServer() {
     aiChatService,
     auditService,
     catalogService,
+    settingsService,
+    notificationService,
     autoBackup,
     dataDir,
     backupDir,

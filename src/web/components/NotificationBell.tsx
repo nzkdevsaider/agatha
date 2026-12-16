@@ -24,7 +24,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Bell, BellOff, History, Inbox } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { ApiError, type ProposalView, type VirtualTentativeMovementView, api } from "../lib/api";
+import {
+  ApiError,
+  type AppNotificationView,
+  type ProposalView,
+  type VirtualTentativeMovementView,
+  api,
+} from "../lib/api";
+import { AlertNotification } from "./notifications/AlertNotification";
 import { HistoryCard } from "./notifications/HistoryCard";
 import { MovementCard } from "./notifications/MovementCard";
 import {
@@ -41,6 +48,8 @@ type PendingAction =
 
 type Busy = { id: string; kind: "approve" | "reject" } | null;
 
+const MOVEMENT_KINDS = new Set(["obligation.tentative", "proposal.pending"]);
+
 export function NotificationBell({
   badgeCount,
   today,
@@ -56,6 +65,7 @@ export function NotificationBell({
   const [loading, setLoading] = useState(false);
   const [virtualItems, setVirtualItems] = useState<VirtualTentativeMovementView[]>([]);
   const [proposals, setProposals] = useState<ProposalView[]>([]);
+  const [alerts, setAlerts] = useState<AppNotificationView[]>([]);
   const [historyItems, setHistoryItems] = useState<ProposalView[]>([]);
   const [accountNames, setAccountNames] = useState<Map<string, string>>(new Map());
   const [busy, setBusy] = useState<Busy>(null);
@@ -72,10 +82,12 @@ export function NotificationBell({
         const res = await api.getProposals({ limit: 20 });
         setHistoryItems(res.items.filter((p) => p.status !== "pending"));
       } else {
-        const [movements, accounts] = await Promise.all([
+        const [movements, accounts, notifications] = await Promise.all([
           api.getTentativeMovements(today),
           api.getAccounts(),
+          api.getNotifications(today),
         ]);
+        setAlerts(notifications.items.filter((item) => !MOVEMENT_KINDS.has(item.kind)));
         setVirtualItems(movements.virtualObligations);
         setProposals(movements.proposals);
         setAccountNames(new Map(accounts.items.map((a) => [a.id, a.name])));
@@ -107,6 +119,20 @@ export function NotificationBell({
       await loadItems();
     } catch (err) {
       setError(err instanceof Error ? err.message : fallback);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function dismissAlert(id: string) {
+    setBusy({ id, kind: "reject" });
+    setError(null);
+    try {
+      await api.dismissNotification(id);
+      await onMutated();
+      await loadItems();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("notifications.dismissFailed"));
     } finally {
       setBusy(null);
     }
@@ -209,7 +235,8 @@ export function NotificationBell({
     return rows;
   }
 
-  const totalPending = open && !showHistory ? virtualItems.length + proposals.length : badgeCount;
+  const totalPending =
+    open && !showHistory ? alerts.length + virtualItems.length + proposals.length : badgeCount;
 
   const confirmCopy =
     pendingAction?.kind === "reapprove"
@@ -234,7 +261,8 @@ export function NotificationBell({
           destructive: true,
         };
 
-  const hasNoItems = virtualItems.length + proposals.length + historyItems.length === 0;
+  const hasNoItems =
+    alerts.length + virtualItems.length + proposals.length + historyItems.length === 0;
 
   function handleOpenChange(next: boolean) {
     if (!next && pendingAction !== null) return;
@@ -274,7 +302,7 @@ export function NotificationBell({
         </ul>
       );
     }
-    if (virtualItems.length === 0 && proposals.length === 0) {
+    if (alerts.length === 0 && virtualItems.length === 0 && proposals.length === 0) {
       return (
         <Empty>
           <EmptyHeader>
@@ -288,6 +316,15 @@ export function NotificationBell({
     }
     return (
       <ul className="flex flex-col gap-3">
+        {alerts.map((notification) => (
+          <li key={notification.id}>
+            <AlertNotification
+              notification={notification}
+              disabled={busy?.id === notification.id}
+              onDismiss={() => void dismissAlert(notification.id)}
+            />
+          </li>
+        ))}
         {virtualItems.map((item) => (
           <li key={item.id}>
             <MovementCard
