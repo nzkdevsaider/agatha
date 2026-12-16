@@ -410,6 +410,13 @@ export type ProposalPayload =
       };
     };
 
+export interface ProposalChangeView {
+  kind: "rename" | "assign" | "balance";
+  subject: string;
+  before: string;
+  after: string;
+}
+
 export interface StagedProposalView {
   id: string;
   summary: string;
@@ -872,6 +879,8 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(expectedRevision !== undefined ? { expectedRevision } : {}),
     }),
+  getProposalChanges: (proposalId: string) =>
+    requestJson<{ items: ProposalChangeView[] }>(`/api/proposals/${proposalId}/changes`),
   rejectProposal: (proposalId: string) =>
     requestJson(`/api/proposals/${proposalId}/reject`, { method: "POST" }),
   previewOfxImport: async (file: File, accountId: string): Promise<OfxPreviewResponseView> => {

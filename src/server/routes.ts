@@ -504,6 +504,10 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json({ items: deps.proposalService.listProposals(status, limit) });
   });
 
+  app.get("/api/proposals/:id/changes", (c) =>
+    c.json({ items: deps.proposalService.describeChanges(c.req.param("id")) }),
+  );
+
   app.post("/api/proposals", async (c) => {
     const body = CreateProposalRequestSchema.parse(await c.req.json());
     const res = deps.proposalService.createProposal({ ...body, source: "ai" });

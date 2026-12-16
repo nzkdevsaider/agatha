@@ -15,6 +15,7 @@ import { CheckIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useI18n } from "../../i18n";
 import { Markdown } from "./Markdown";
+import { ProposalDiff } from "./ProposalDiff";
 import type { ChatMsg, ChatProposal } from "./useChatSession";
 
 type Decide = (proposalId: string, decision: "approve" | "reject") => void;
@@ -39,6 +40,7 @@ function ProposalCard({
           {t(`ai.proposalStatus.${proposal.status}`)}
         </Badge>
       </div>
+      {proposal.status === "pending" && <ProposalDiff proposalId={proposal.id} />}
       {actionable ? (
         <div className="flex justify-end gap-2">
           <Button

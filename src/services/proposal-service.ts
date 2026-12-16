@@ -12,7 +12,13 @@ import {
   ProposalPayloadSchema,
 } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
-import { cycleObligations, mutationProposals, recurringTemplates } from "../db/schema";
+import {
+  accounts,
+  cycleObligations,
+  mutationProposals,
+  recurringTemplates,
+  transactions,
+} from "../db/schema";
 import type { CategoryService } from "./category-service";
 import type { LedgerService } from "./ledger-service";
 
@@ -38,6 +44,13 @@ export interface ProposalPreview {
   afterBalances: Record<string, Cents>;
   deltaBalances: Record<string, Cents>;
   invalidReason?: string;
+}
+
+export interface ProposalChange {
+  kind: "rename" | "assign" | "balance";
+  subject: string;
+  before: string;
+  after: string;
 }
 
 export class ProposalService {
@@ -210,6 +223,56 @@ export class ProposalService {
       deltaBalances,
       ...(invalidReason ? { invalidReason } : {}),
     };
+  }
+
+  describeChanges(proposalId: string): ProposalChange[] {
+    const row = this.handle.db
+      .select()
+      .from(mutationProposals)
+      .where(eq(mutationProposals.id, proposalId))
+      .get();
+    if (!row) throw new ProposalError("NOT_FOUND", `Proposal not found: ${proposalId}`);
+    if (row.status !== "pending") return [];
+    const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
+    if (payload.action === "update_categories") {
+      return [
+        ...payload.data.renames.map(({ categoryId, name }) => ({
+          kind: "rename" as const,
+          subject: "",
+          before: this.categoryService.list().find((c) => c.id === categoryId)?.name ?? categoryId,
+          after: name,
+        })),
+        ...payload.data.assignments.map(({ transactionId, category }) => {
+          const tx = this.handle.db
+            .select()
+            .from(transactions)
+            .where(eq(transactions.id, transactionId))
+            .get();
+          return {
+            kind: "assign" as const,
+            subject: tx
+              ? `${tx.occurredOn} · ${tx.description} (${formatUsd(cents(Math.abs(tx.amountCents)))})`
+              : transactionId,
+            before: tx?.category ?? "",
+            after: category,
+          };
+        }),
+      ];
+    }
+    const preview = this.computePreviewForRow(row);
+    const names = new Map(
+      this.handle.db
+        .select({ id: accounts.id, name: accounts.name })
+        .from(accounts)
+        .all()
+        .map((account) => [account.id, account.name]),
+    );
+    return Object.keys(preview.deltaBalances).map((accountId) => ({
+      kind: "balance" as const,
+      subject: names.get(accountId) ?? accountId,
+      before: formatUsd(preview.beforeBalances[accountId] ?? cents(0)),
+      after: formatUsd(preview.afterBalances[accountId] ?? cents(0)),
+    }));
   }
 
   approveProposal(

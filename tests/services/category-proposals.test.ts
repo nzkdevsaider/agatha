@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { cents, formatUsd } from "../../src/core/money";
+import { createAgathaApp } from "../../src/server/routes";
 import { AiChatService } from "../../src/services/ai-chat-service";
 import { type TestEnv, createTestEnv } from "../helpers/test-env";
 
@@ -92,6 +94,80 @@ describe("category changes staged as proposals", () => {
     expect(byId.get(transactionId)).toBe("Salud");
     expect(byId.get(otherId)).toBe("Farmacia");
     expect(env.proposalService.listProposals("approved").map((p) => p.id)).toContain(proposal.id);
+  });
+
+  test("describes each pending change as before and after", () => {
+    const health = env.categoryService.create("Health", "test");
+    const transactionId = seedExpense("Discretionary");
+    const categories = env.proposalService.createProposal({
+      idempotencyKey: "cat-proposal-diff",
+      source: "ai",
+      summary: "Renombrar y reasignar",
+      payload: {
+        action: "update_categories",
+        data: {
+          renames: [{ categoryId: health.id, name: "Salud" }],
+          assignments: [{ transactionId, category: "Farmacia" }],
+        },
+      },
+    });
+    const movement = env.proposalService.createProposal({
+      idempotencyKey: "mov-proposal-diff",
+      source: "ai",
+      summary: "Café",
+      payload: {
+        action: "create_transaction",
+        data: {
+          accountId: "acc-checking",
+          type: "RealExpense",
+          amountCents: 500,
+          category: "Discretionary",
+          description: "Café",
+          occurredOn: "2026-12-15",
+        },
+      },
+    });
+
+    expect(env.proposalService.describeChanges(categories.proposal.id)).toEqual([
+      { kind: "rename", subject: "", before: "Health", after: "Salud" },
+      {
+        kind: "assign",
+        subject: "2026-12-10 · Farmacia ($12.50)",
+        before: "Discretionary",
+        after: "Farmacia",
+      },
+    ]);
+    const balance = env.proposalService.describeChanges(movement.proposal.id);
+    expect(balance).toHaveLength(1);
+    expect(balance[0]?.kind).toBe("balance");
+    const before = env.ledgerService.getAccountBalances()["acc-checking"] ?? 0;
+    expect(balance[0]?.before).toBe(formatUsd(cents(before)));
+    expect(balance[0]?.after).toBe(formatUsd(cents(before - 500)));
+
+    env.proposalService.rejectProposal(movement.proposal.id);
+    expect(env.proposalService.describeChanges(movement.proposal.id)).toEqual([]);
+  });
+
+  test("serves the pending changes over HTTP", async () => {
+    const health = env.categoryService.create("Health", "test");
+    const { proposal } = env.proposalService.createProposal({
+      idempotencyKey: "cat-proposal-http",
+      source: "ai",
+      summary: "Renombrar",
+      payload: {
+        action: "update_categories",
+        data: { renames: [{ categoryId: health.id, name: "Salud" }], assignments: [] },
+      },
+    });
+    const app = createAgathaApp({ ...env });
+
+    const res = await app.request(`/api/proposals/${proposal.id}/changes`);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      items: [{ kind: "rename", subject: "", before: "Health", after: "Salud" }],
+    });
+    expect((await app.request("/api/proposals/prop-missing/changes")).status).toBe(404);
   });
 
   test("rejects a proposal that names an unknown category or transaction", () => {

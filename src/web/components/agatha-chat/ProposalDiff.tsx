@@ -1,0 +1,85 @@
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+import { ChevronDownIcon } from "lucide-react";
+import { useState } from "react";
+import { useI18n } from "../../i18n";
+import { type ProposalChangeView, api } from "../../lib/api";
+
+const KIND_LABEL = {
+  rename: "ai.diff.rename",
+  assign: "ai.diff.assign",
+  balance: "ai.diff.balance",
+} as const;
+
+export function ProposalDiff({ proposalId }: { proposalId: string }) {
+  const { t, tc } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [changes, setChanges] = useState<ProposalChangeView[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const panelId = `diff-${proposalId}`;
+
+  async function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (!next || changes) return;
+    setFailed(false);
+    try {
+      setChanges((await api.getProposalChanges(proposalId)).items);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => void toggle()}
+        className="self-start px-1"
+      >
+        <ChevronDownIcon
+          data-icon="inline-start"
+          aria-hidden="true"
+          className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")}
+        />
+        {open ? t("ai.diff.hide") : t("ai.diff.show")}
+      </Button>
+      {open && (
+        <div id={panelId} className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+          {failed && <p className="text-xs text-destructive">{t("ai.diff.failed")}</p>}
+          {!failed && !changes && <Spinner aria-label={t("ai.diff.loading")} />}
+          {changes && (
+            <>
+              <p className="text-xs text-muted-foreground">{tc("ai.diff.count", changes.length)}</p>
+              <ul className="flex flex-col gap-1.5 font-mono text-xs">
+                {changes.map((change, index) => (
+                  <li key={`${change.kind}-${index}`} className="overflow-hidden rounded-md border">
+                    <p className="bg-muted px-2 py-1 font-sans text-muted-foreground [overflow-wrap:anywhere]">
+                      {t(KIND_LABEL[change.kind])}
+                      {change.subject && ` · ${change.subject}`}
+                    </p>
+                    <p className="bg-destructive/10 px-2 py-0.5 text-destructive [overflow-wrap:anywhere]">
+                      <span aria-hidden="true">- </span>
+                      <span className="sr-only">{t("ai.diff.before")}: </span>
+                      {change.before || "—"}
+                    </p>
+                    <p className="bg-positive/10 px-2 py-0.5 text-positive [overflow-wrap:anywhere]">
+                      <span aria-hidden="true">+ </span>
+                      <span className="sr-only">{t("ai.diff.after")}: </span>
+                      {change.after}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
