@@ -112,8 +112,14 @@ if (import.meta.main) {
   const catalogService = new CatalogService(handle, ledgerService, auditService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const categoryService = new CategoryService(handle, auditService);
-  const proposalService = new ProposalService(handle, ledgerService, categoryService);
   const bankService = new BankService(handle, auditService);
+  const proposalService = new ProposalService(
+    handle,
+    ledgerService,
+    categoryService,
+    catalogService,
+    bankService,
+  );
   const server = createAgathaMcpServer({
     queryService,
     proposalService,

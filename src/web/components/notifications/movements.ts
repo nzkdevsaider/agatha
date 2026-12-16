@@ -51,6 +51,14 @@ export function movementOfPayload(payload: ProposalPayload | undefined): Movemen
           ]),
         ].join(", "),
       };
+    case "update_accounts":
+      return {
+        description: [
+          ...payload.data.createAccounts.map((account) => account.name),
+          ...payload.data.createBanks,
+          ...payload.data.bankRenames.map((rename) => rename.name),
+        ].join(", "),
+      };
   }
 }
 

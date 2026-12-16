@@ -408,10 +408,26 @@ export type ProposalPayload =
         renames: Array<{ categoryId: string; name: string }>;
         assignments: Array<{ transactionId: string; category: string }>;
       };
+    }
+  | {
+      action: "update_accounts";
+      data: {
+        createBanks: string[];
+        bankRenames: Array<{ bankId: string; name: string }>;
+        createAccounts: Array<{ name: string; type: string }>;
+        accountUpdates: Array<{ accountId: string; name?: string }>;
+      };
     };
 
 export interface ProposalChangeView {
-  kind: "rename" | "assign" | "balance";
+  kind:
+    | "rename"
+    | "assign"
+    | "balance"
+    | "createBank"
+    | "updateBank"
+    | "createAccount"
+    | "updateAccount";
   subject: string;
   before: string;
   after: string;

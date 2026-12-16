@@ -1,11 +1,15 @@
-import { BankNameSchema } from "../core/schemas";
+import { z } from "zod";
+import {
+  AccountUpdateSchema,
+  BankNameSchema,
+  BankRenameSchema,
+  CreateAccountInputSchema,
+} from "../core/schemas";
 import { type AgathaModule, moduleTool, usd } from "./types";
-
-const AI_ACTOR = "ai:agent";
 
 export const accountsModule: AgathaModule = {
   id: "accounts",
-  tools: ({ catalogService, bankService }) => [
+  tools: ({ catalogService, bankService, proposalService }) => [
     moduleTool(
       "list_accounts",
       "Returns every account and card with its internal id, name, type (Checking, Savings, CreditCard), last4 and balance. Use it to resolve an account by name.",
@@ -31,10 +35,25 @@ export const accountsModule: AgathaModule = {
       () => ({ banks: bankService.list() }),
     ),
     moduleTool(
-      "create_bank",
-      "Creates a bank by name. If a bank with that name (ignoring case) already exists it is returned instead, with created=false.",
-      { name: BankNameSchema },
-      ({ name }) => bankService.create(name, AI_ACTOR),
+      "propose_account_changes",
+      "Stages ONE proposal with every account and bank change for the user to approve: createAccounts (name, type Checking/Savings/CreditCard, openingBalanceCents, optional bank name, last4, dueDay, closingDay), accountUpdates (by accountId: name, bank, last4, dueDay, closingDay, monthlyInterestBps), createBanks (names) and bankRenames (by bankId). A bank named in an account is created automatically. Put all changes of the request in a single call. Nothing changes until the user approves.",
+      {
+        summary: z.string().trim().min(1).max(240),
+        createAccounts: z.array(CreateAccountInputSchema).max(20).default([]),
+        accountUpdates: z.array(AccountUpdateSchema).max(50).default([]),
+        createBanks: z.array(BankNameSchema).max(20).default([]),
+        bankRenames: z.array(BankRenameSchema).max(20).default([]),
+      },
+      ({ summary, ...data }) => {
+        const { proposal } = proposalService.createProposal({
+          idempotencyKey: `acc-${crypto.randomUUID()}`,
+          source: "ai",
+          modelId: "agent",
+          summary,
+          payload: { action: "update_accounts", data },
+        });
+        return { stagedProposalId: proposal.id, summary, status: proposal.status };
+      },
     ),
   ],
 };

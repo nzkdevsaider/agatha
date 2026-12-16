@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { desc, eq } from "drizzle-orm";
 import type { CivilDate } from "../core/calendar";
 import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
-import { DomainError } from "../core/errors";
+import { DomainError, conflict, notFound } from "../core/errors";
 import { computeTransactionLegs } from "../core/ledger";
 import { type Cents, cents, formatUsd } from "../core/money";
 import {
@@ -10,6 +10,7 @@ import {
   type MobileCaptureInput,
   type ProposalPayload,
   ProposalPayloadSchema,
+  type UpdateAccountsInput,
 } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import {
@@ -19,6 +20,8 @@ import {
   recurringTemplates,
   transactions,
 } from "../db/schema";
+import type { BankService } from "./bank-service";
+import type { CatalogService } from "./catalog-service";
 import type { CategoryService } from "./category-service";
 import type { LedgerService } from "./ledger-service";
 
@@ -47,17 +50,36 @@ export interface ProposalPreview {
 }
 
 export interface ProposalChange {
-  kind: "rename" | "assign" | "balance";
+  kind:
+    | "rename"
+    | "assign"
+    | "balance"
+    | "createBank"
+    | "updateBank"
+    | "createAccount"
+    | "updateAccount";
   subject: string;
   before: string;
   after: string;
 }
+
+const LEDGER_FREE_ACTIONS = new Set<ProposalPayload["action"]>([
+  "update_categories",
+  "update_accounts",
+]);
+
+const changedValues = (values: Array<string | number | null | undefined>) =>
+  values.map((value) =>
+    value === null || value === undefined || value === "" ? "—" : String(value),
+  );
 
 export class ProposalService {
   constructor(
     private readonly handle: AgathaDbHandle,
     private readonly ledgerService: LedgerService,
     private readonly categoryService: CategoryService,
+    private readonly catalogService: CatalogService,
+    private readonly bankService: BankService,
   ) {}
 
   listProposals(status?: "pending" | "approved" | "rejected", limit?: number) {
@@ -150,6 +172,10 @@ export class ProposalService {
       this.categoryService.assertCategoryChanges(payload.data);
       return [];
     }
+    if (payload.action === "update_accounts") {
+      this.assertAccountChanges(payload.data);
+      return [];
+    }
     if (payload.action === "create_transaction") {
       return computeTransactionLegs(payload.data);
     }
@@ -217,7 +243,8 @@ export class ProposalService {
       currentLedgerRevision,
       baseLedgerRevision: row.baseLedgerRevision,
       isStale:
-        payload.action !== "update_categories" && row.baseLedgerRevision !== currentLedgerRevision,
+        !LEDGER_FREE_ACTIONS.has(payload.action) &&
+        row.baseLedgerRevision !== currentLedgerRevision,
       beforeBalances,
       afterBalances,
       deltaBalances,
@@ -259,6 +286,7 @@ export class ProposalService {
         }),
       ];
     }
+    if (payload.action === "update_accounts") return this.describeAccountChanges(payload.data);
     const preview = this.computePreviewForRow(row);
     const names = new Map(
       this.handle.db
@@ -273,6 +301,83 @@ export class ProposalService {
       before: formatUsd(preview.beforeBalances[accountId] ?? cents(0)),
       after: formatUsd(preview.afterBalances[accountId] ?? cents(0)),
     }));
+  }
+
+  private assertAccountChanges(changes: UpdateAccountsInput) {
+    const banks = this.bankService.list();
+    for (const { bankId, name } of changes.bankRenames) {
+      this.bankService.get(bankId);
+      const taken = banks.find(
+        (bank) => bank.id !== bankId && bank.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (taken) {
+        throw conflict("BANK_NAME_TAKEN", `Bank ${name} already exists`, { name });
+      }
+    }
+    const accountIds = new Set(this.catalogService.listAccounts().map((account) => account.id));
+    for (const { accountId } of changes.accountUpdates) {
+      if (!accountIds.has(accountId)) {
+        throw notFound("NOT_FOUND", `Account ${accountId} not found`);
+      }
+    }
+  }
+
+  private applyAccountChanges(changes: UpdateAccountsInput, actor: string) {
+    for (const name of changes.createBanks) this.bankService.create(name, actor);
+    for (const { bankId, name } of changes.bankRenames) {
+      this.bankService.update(bankId, { name }, actor);
+    }
+    for (const account of changes.createAccounts) this.catalogService.createAccount(account, actor);
+    for (const { accountId, ...update } of changes.accountUpdates) {
+      this.catalogService.updateAccount(accountId, update, actor);
+    }
+  }
+
+  private describeAccountChanges(changes: UpdateAccountsInput): ProposalChange[] {
+    const banks = this.bankService.list();
+    const accountsById = new Map(
+      this.catalogService.listAccounts().map((account) => [account.id, account]),
+    );
+    return [
+      ...changes.createBanks.map((name) => ({
+        kind: "createBank" as const,
+        subject: "",
+        before: "",
+        after: name,
+      })),
+      ...changes.bankRenames.map(({ bankId, name }) => ({
+        kind: "updateBank" as const,
+        subject: "",
+        before: banks.find((bank) => bank.id === bankId)?.name ?? bankId,
+        after: name,
+      })),
+      ...changes.createAccounts.map((account) => ({
+        kind: "createAccount" as const,
+        subject: "",
+        before: "",
+        after: [
+          account.name,
+          account.type,
+          account.bank,
+          account.last4 && `•••• ${account.last4}`,
+          formatUsd(cents(account.openingBalanceCents)),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      })),
+      ...changes.accountUpdates.map(({ accountId, ...update }) => {
+        const existing = accountsById.get(accountId);
+        const fields = (Object.keys(update) as Array<keyof typeof update>).filter(
+          (field) => update[field] !== undefined,
+        );
+        return {
+          kind: "updateAccount" as const,
+          subject: existing?.name ?? accountId,
+          before: changedValues(fields.map((field) => existing?.[field])).join(" · "),
+          after: changedValues(fields.map((field) => update[field])).join(" · "),
+        };
+      }),
+    ];
   }
 
   approveProposal(
@@ -302,7 +407,7 @@ export class ProposalService {
       const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
       const currentRevision = this.ledgerService.getLedgerRevision();
       const acceptedRevision = options?.expectedRevision ?? row.baseLedgerRevision;
-      if (payload.action !== "update_categories" && acceptedRevision !== currentRevision) {
+      if (!LEDGER_FREE_ACTIONS.has(payload.action) && acceptedRevision !== currentRevision) {
         throw new ProposalError(
           "STALE_REVISION",
           `Ledger revision changed (${row.baseLedgerRevision} -> ${currentRevision}); refresh preview and confirm against revision ${currentRevision}`,
@@ -326,6 +431,8 @@ export class ProposalService {
         const res = this.ledgerService.reconcileCreditCardInTx(payload.data, actor);
         committedTransactionId = res.transactionId;
         nextRevision = res.ledgerRevision;
+      } else if (payload.action === "update_accounts") {
+        this.applyAccountChanges(payload.data, actor);
       } else {
         this.categoryService.applyCategoryChanges(payload.data, actor);
       }

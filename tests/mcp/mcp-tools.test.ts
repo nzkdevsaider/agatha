@@ -92,7 +92,6 @@ describe("MCP tools", () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
-      "create_bank",
       "create_category",
       "get_cycle_summary",
       "get_leak_report",
@@ -110,6 +109,7 @@ describe("MCP tools", () => {
       "list_settings",
       "list_subscriptions",
       "list_templates",
+      "propose_account_changes",
       "propose_category_changes",
       "propose_mutation",
       "query_transactions",

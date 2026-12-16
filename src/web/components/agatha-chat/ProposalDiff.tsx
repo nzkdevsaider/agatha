@@ -10,6 +10,10 @@ const KIND_LABEL = {
   rename: "ai.diff.rename",
   assign: "ai.diff.assign",
   balance: "ai.diff.balance",
+  createBank: "ai.diff.createBank",
+  updateBank: "ai.diff.updateBank",
+  createAccount: "ai.diff.createAccount",
+  updateAccount: "ai.diff.updateAccount",
 } as const;
 
 export function ProposalDiff({ proposalId }: { proposalId: string }) {

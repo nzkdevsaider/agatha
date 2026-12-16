@@ -117,6 +117,70 @@ export const UpdateCategoriesInputSchema = z
 
 export type UpdateCategoriesInput = z.infer<typeof UpdateCategoriesInputSchema>;
 
+export const BankNameSchema = z.string().trim().min(1).max(80);
+
+export const CreateAccountInputSchema = z.object({
+  name: z.string().min(1).max(80),
+  type: AccountTypeSchema,
+  openingBalanceCents: CentsSchema.default(0),
+  provider: z.string().max(40).nullable().optional(),
+  bank: z.string().max(80).nullable().optional(),
+  last4: z
+    .string()
+    .regex(/^\d{4}$/, "last4 must be 4 digits")
+    .nullable()
+    .optional(),
+  dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  closingDay: z.number().int().min(1).max(31).nullable().optional(),
+  monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
+});
+
+export type CreateAccountInput = z.infer<typeof CreateAccountInputSchema>;
+
+export const UpdateAccountInputSchema = z.object({
+  name: z.string().min(1).max(80).optional(),
+  provider: z.string().max(40).nullable().optional(),
+  bank: z.string().max(80).nullable().optional(),
+  last4: z
+    .string()
+    .regex(/^\d{4}$/, "last4 must be 4 digits")
+    .nullable()
+    .optional(),
+  dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  closingDay: z.number().int().min(1).max(31).nullable().optional(),
+  monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
+});
+
+export type UpdateAccountInput = z.infer<typeof UpdateAccountInputSchema>;
+
+export const AccountUpdateSchema = UpdateAccountInputSchema.extend({
+  accountId: z.string().min(1),
+});
+
+export const BankRenameSchema = z.object({
+  bankId: z.string().min(1),
+  name: BankNameSchema,
+});
+
+export const UpdateAccountsInputSchema = z
+  .object({
+    createBanks: z.array(BankNameSchema).max(20).default([]),
+    bankRenames: z.array(BankRenameSchema).max(20).default([]),
+    createAccounts: z.array(CreateAccountInputSchema).max(20).default([]),
+    accountUpdates: z.array(AccountUpdateSchema).max(50).default([]),
+  })
+  .refine(
+    (data) =>
+      data.createBanks.length +
+        data.bankRenames.length +
+        data.createAccounts.length +
+        data.accountUpdates.length >
+      0,
+    { message: "Provide at least one account or bank change" },
+  );
+
+export type UpdateAccountsInput = z.infer<typeof UpdateAccountsInputSchema>;
+
 export const ProposalPayloadSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create_transaction"),
@@ -134,6 +198,10 @@ export const ProposalPayloadSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update_categories"),
     data: UpdateCategoriesInputSchema,
+  }),
+  z.object({
+    action: z.literal("update_accounts"),
+    data: UpdateAccountsInputSchema,
   }),
 ]);
 
@@ -231,40 +299,6 @@ export const AiTransactionsQuerySchema = QueryTransactionsFilterSchema.extend({
     .transform((value) => Math.min(value, 50))
     .default(25),
 });
-
-export const CreateAccountInputSchema = z.object({
-  name: z.string().min(1).max(80),
-  type: AccountTypeSchema,
-  openingBalanceCents: CentsSchema.default(0),
-  provider: z.string().max(40).nullable().optional(),
-  bank: z.string().max(80).nullable().optional(),
-  last4: z
-    .string()
-    .regex(/^\d{4}$/, "last4 must be 4 digits")
-    .nullable()
-    .optional(),
-  dueDay: z.number().int().min(1).max(31).nullable().optional(),
-  closingDay: z.number().int().min(1).max(31).nullable().optional(),
-  monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
-});
-
-export type CreateAccountInput = z.infer<typeof CreateAccountInputSchema>;
-
-export const UpdateAccountInputSchema = z.object({
-  name: z.string().min(1).max(80).optional(),
-  provider: z.string().max(40).nullable().optional(),
-  bank: z.string().max(80).nullable().optional(),
-  last4: z
-    .string()
-    .regex(/^\d{4}$/, "last4 must be 4 digits")
-    .nullable()
-    .optional(),
-  dueDay: z.number().int().min(1).max(31).nullable().optional(),
-  closingDay: z.number().int().min(1).max(31).nullable().optional(),
-  monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
-});
-
-export type UpdateAccountInput = z.infer<typeof UpdateAccountInputSchema>;
 
 export const CreateRuleCarryoverInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -483,8 +517,6 @@ export const SetTransactionCategoryInputSchema = z.object({
 });
 
 export const SetCategoryBodySchema = SetTransactionCategoryInputSchema.pick({ category: true });
-
-export const BankNameSchema = z.string().trim().min(1).max(80);
 
 export const CreateBankInputSchema = z.object({ name: BankNameSchema });
 
