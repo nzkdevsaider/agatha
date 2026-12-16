@@ -34,6 +34,7 @@ import {
   transactions,
 } from "../db/schema";
 import type { AuditService } from "./audit-service";
+import { ensureBank, resolveBankName } from "./bank-service";
 import { ensureCategory } from "./category-service";
 import type { LedgerService } from "./ledger-service";
 
@@ -99,22 +100,23 @@ export class CatalogService {
   }
 
   createAccount(input: CreateAccountInput, actor = "user:ui") {
-    const record = {
-      id: `acc-${crypto.randomUUID().slice(0, 8)}`,
-      name: input.name,
-      type: input.type,
-      openingBalanceCents: input.openingBalanceCents,
-      provider: input.provider ?? null,
-      bank: input.bank ?? null,
-      last4: input.last4 ?? null,
-      dueDay: input.dueDay ?? null,
-      closingDay: input.closingDay ?? null,
-      monthlyInterestBps: input.monthlyInterestBps ?? null,
-      createdAt: this.now().toISOString(),
-    };
-    this.handle.sqlite.transaction(() => {
-      this.db.insert(accounts).values(record).run();
-      if (record.type === "CreditCard") this.insertCreditCardFor(record);
+    const record = this.handle.sqlite.transaction(() => {
+      const account = {
+        id: `acc-${crypto.randomUUID().slice(0, 8)}`,
+        name: input.name,
+        type: input.type,
+        openingBalanceCents: input.openingBalanceCents,
+        provider: input.provider ?? null,
+        bank: resolveBankName(this.handle, input.bank) ?? null,
+        last4: input.last4 ?? null,
+        dueDay: input.dueDay ?? null,
+        closingDay: input.closingDay ?? null,
+        monthlyInterestBps: input.monthlyInterestBps ?? null,
+        createdAt: this.now().toISOString(),
+      };
+      this.db.insert(accounts).values(account).run();
+      if (account.type === "CreditCard") this.insertCreditCardFor(account);
+      return account;
     })();
     this.audit?.record({
       actor,
@@ -130,20 +132,22 @@ export class CatalogService {
   updateAccount(id: string, input: UpdateAccountInput, actor = "user:ui") {
     const existing = this.findAccount(id);
     if (!existing) throw notFound("NOT_FOUND", `Account ${id} not found`);
-    this.db
-      .update(accounts)
-      .set({
-        name: input.name ?? existing.name,
-        provider: pick(input.provider, existing.provider),
-        bank: pick(input.bank, existing.bank),
-        last4: pick(input.last4, existing.last4),
-        dueDay: pick(input.dueDay, existing.dueDay),
-        closingDay: pick(input.closingDay, existing.closingDay),
-        monthlyInterestBps: pick(input.monthlyInterestBps, existing.monthlyInterestBps),
-      })
-      .where(eq(accounts.id, id))
-      .run();
-    this.syncCreditCardFromAccount(id);
+    this.handle.sqlite.transaction(() => {
+      this.db
+        .update(accounts)
+        .set({
+          name: input.name ?? existing.name,
+          provider: pick(input.provider, existing.provider),
+          bank: pick(resolveBankName(this.handle, input.bank), existing.bank),
+          last4: pick(input.last4, existing.last4),
+          dueDay: pick(input.dueDay, existing.dueDay),
+          closingDay: pick(input.closingDay, existing.closingDay),
+          monthlyInterestBps: pick(input.monthlyInterestBps, existing.monthlyInterestBps),
+        })
+        .where(eq(accounts.id, id))
+        .run();
+      this.syncCreditCardFromAccount(id);
+    })();
     this.audit?.record({
       actor,
       action: "account:update",
@@ -258,14 +262,15 @@ export class CatalogService {
 
   createCard(input: CreateCardInput, actor = "user:ui") {
     const card = this.handle.sqlite.transaction(() => {
+      const bank = ensureBank(this.handle, input.bank).name;
       if (input.kind === "credit") {
         const account: AccountRow = {
           id: `acc-${crypto.randomUUID().slice(0, 8)}`,
-          name: cardLabel(input.bank, input.last4),
+          name: cardLabel(bank, input.last4),
           type: "CreditCard",
           openingBalanceCents: -input.openingDebtCents,
           provider: input.network ?? null,
-          bank: input.bank ?? null,
+          bank,
           last4: input.last4,
           dueDay: input.dueDay ?? null,
           closingDay: input.closingDay ?? null,
@@ -287,7 +292,7 @@ export class CatalogService {
         id: `card-${crypto.randomUUID().slice(0, 8)}`,
         kind: "debit",
         description: input.description,
-        bank: input.bank,
+        bank,
         network: input.network ?? null,
         last4: input.last4,
         holderName: input.holderName ?? null,
@@ -315,11 +320,12 @@ export class CatalogService {
   updateCard(id: string, input: UpdateCardInput, actor = "user:ui") {
     const existing = this.requireCard(id);
     this.handle.sqlite.transaction(() => {
+      const bank = resolveBankName(this.handle, input.bank);
       this.db
         .update(cards)
         .set({
           description: input.description ?? existing.description,
-          bank: pick(input.bank, existing.bank),
+          bank: pick(bank, existing.bank),
           network: pick(input.network, existing.network),
           last4: pick(input.last4, existing.last4),
           holderName: pick(input.holderName, existing.holderName),
@@ -336,11 +342,11 @@ export class CatalogService {
       if (existing.kind === "credit") {
         this.patchCardAccount(existing.accountId, {
           name:
-            input.bank !== undefined || input.last4 !== undefined
-              ? cardLabel(input.bank ?? existing.bank, input.last4 ?? existing.last4)
+            bank !== undefined || input.last4 !== undefined
+              ? cardLabel(bank ?? existing.bank, input.last4 ?? existing.last4)
               : undefined,
           provider: input.network,
-          bank: input.bank,
+          bank,
           last4: input.last4,
           dueDay: input.dueDay,
           closingDay: input.closingDay,
@@ -541,7 +547,7 @@ export class CatalogService {
               type: "CreditCard",
               openingBalanceCents: card.openingBalanceCents,
               provider: card.provider ?? null,
-              bank: card.bank ?? null,
+              bank: resolveBankName(this.handle, card.bank) ?? null,
               last4: card.last4 ?? null,
               dueDay: card.dueDay ?? input.dueDay,
               closingDay: card.closingDay ?? null,
@@ -623,7 +629,7 @@ export class CatalogService {
       .set({
         name: patch.name ?? existing.name,
         provider: pick(patch.provider, existing.provider),
-        bank: pick(patch.bank, existing.bank),
+        bank: pick(resolveBankName(this.handle, patch.bank), existing.bank),
         last4: pick(patch.last4, existing.last4),
         dueDay: pick(patch.dueDay, existing.dueDay),
         closingDay: pick(patch.closingDay, existing.closingDay),

@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeftRight,
+  Building2,
   CreditCard,
   Landmark,
   LayoutDashboard,
@@ -19,6 +20,7 @@ import { MissionControl } from "../pages/MissionControl";
 import { RulesPage } from "../pages/RulesPage";
 import { TabularLedger } from "../pages/TabularLedger";
 import { AccountsPage } from "../pages/accounts/AccountsPage";
+import { BanksPage } from "../pages/banks/BanksPage";
 import { CardsPage } from "../pages/cards/CardsPage";
 import { CategoriesPage } from "../pages/categories/CategoriesPage";
 import { SubscriptionsPage } from "../pages/subscriptions/SubscriptionsPage";
@@ -85,6 +87,15 @@ export const webModules: WebModule[] = [
     icon: Landmark,
     path: "accounts",
     Screen: AccountsPage,
+    children: [
+      {
+        id: "banks",
+        labelKey: "nav.banks",
+        icon: Building2,
+        path: "banks",
+        Screen: BanksPage,
+      },
+    ],
   },
   {
     id: "categories",

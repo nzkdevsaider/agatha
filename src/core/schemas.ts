@@ -455,3 +455,12 @@ export const SetTransactionCategoryInputSchema = z.object({
 });
 
 export const SetCategoryBodySchema = SetTransactionCategoryInputSchema.pick({ category: true });
+
+export const BankNameSchema = z.string().trim().min(1).max(80);
+
+export const CreateBankInputSchema = z.object({ name: BankNameSchema });
+
+export const UpdateBankInputSchema = z.object({
+  name: BankNameSchema.optional(),
+  isActive: z.boolean().optional(),
+});

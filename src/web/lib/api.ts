@@ -334,6 +334,14 @@ export interface CategoryView {
   createdAt: string;
 }
 
+export interface BankView {
+  id: string;
+  name: string;
+  isActive: boolean;
+  usageCount: number;
+  createdAt: string;
+}
+
 export interface TransactionRowView {
   id: string;
   accountId: string;
@@ -545,6 +553,19 @@ export const api = {
     },
   ) =>
     requestJson<AccountView>(`/api/accounts/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  getBanks: () => requestJson<{ items: BankView[] }>("/api/banks"),
+  createBank: (name: string) =>
+    requestJson<BankView>("/api/banks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+  updateBank: (id: string, body: { name?: string; isActive?: boolean }) =>
+    requestJson<BankView>(`/api/banks/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

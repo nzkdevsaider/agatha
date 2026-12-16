@@ -1,5 +1,6 @@
 import { accounts } from "./en/accounts";
 import { assistant } from "./en/assistant";
+import { banks } from "./en/banks";
 import { cards } from "./en/cards";
 import { categories } from "./en/categories";
 import { common } from "./en/common";
@@ -18,6 +19,7 @@ export const en = {
   ...assistant,
   ...cards,
   ...accounts,
+  ...banks,
   ...categories,
   ...subscriptions,
   ...settings,

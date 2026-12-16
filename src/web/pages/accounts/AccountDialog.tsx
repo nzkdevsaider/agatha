@@ -22,6 +22,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type AccountView, api } from "@/lib/api";
 import { dollarsToCents } from "@/lib/utils";
+import { BankSelect } from "@/pages/banks/BankSelect";
 import { type FormEvent, useId, useState } from "react";
 
 export type AccountDialogTarget = "create" | AccountView;
@@ -151,13 +152,7 @@ function AccountForm({
         <div className="grid grid-cols-2 gap-4">
           <Field className="col-span-2 sm:col-span-1">
             <FieldLabel htmlFor={`${id}-bank`}>{t("accounts.field.bank")}</FieldLabel>
-            <Input
-              id={`${id}-bank`}
-              maxLength={80}
-              autoComplete="off"
-              value={bank}
-              onChange={(event) => setBank(event.target.value)}
-            />
+            <BankSelect id={`${id}-bank`} value={bank} onChange={setBank} optional />
           </Field>
           <Field className="col-span-2 sm:col-span-1" data-invalid={last4Invalid || undefined}>
             <FieldLabel htmlFor={`${id}-last4`}>{t("accounts.field.last4")}</FieldLabel>

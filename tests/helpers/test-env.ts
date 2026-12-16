@@ -6,6 +6,7 @@ import { seedAgathaDb } from "../../src/db/seed";
 import { createNotificationService, moduleSettingDefinitions } from "../../src/modules/registry";
 import { type AgathaAppDeps, createAgathaApp } from "../../src/server/routes";
 import { AuditService } from "../../src/services/audit-service";
+import { BankService } from "../../src/services/bank-service";
 import { CatalogService } from "../../src/services/catalog-service";
 import { CategoryService } from "../../src/services/category-service";
 import { LedgerService } from "../../src/services/ledger-service";
@@ -29,6 +30,7 @@ export interface TestEnv {
   settingsService: SettingsService;
   notificationService: NotificationService;
   categoryService: CategoryService;
+  bankService: BankService;
   cleanup: () => void;
 }
 
@@ -53,6 +55,7 @@ export function createTestEnv(): TestEnv {
   const auditService = new AuditService(handle, ledgerService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const categoryService = new CategoryService(handle, auditService);
+  const bankService = new BankService(handle, auditService);
   const notificationService = createNotificationService(handle, {
     queryService,
     proposalService,
@@ -60,6 +63,7 @@ export function createTestEnv(): TestEnv {
     auditService,
     settingsService,
     categoryService,
+    bankService,
   });
 
   return {
@@ -76,6 +80,7 @@ export function createTestEnv(): TestEnv {
     settingsService,
     notificationService,
     categoryService,
+    bankService,
     cleanup: () => {
       handle.close();
       try {

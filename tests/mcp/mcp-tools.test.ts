@@ -22,6 +22,7 @@ async function connect() {
     settingsService: env.settingsService,
     notificationService: env.notificationService,
     categoryService: env.categoryService,
+    bankService: env.bankService,
     auditService: audit,
     redactPii: true,
   });
@@ -90,12 +91,14 @@ describe("MCP tools", () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
+      "create_bank",
       "create_category",
       "get_cycle_summary",
       "get_leak_report",
       "get_projection",
       "list_accounts",
       "list_audit_events",
+      "list_banks",
       "list_cards",
       "list_categories",
       "list_notifications",
@@ -128,6 +131,7 @@ describe("MCP tools", () => {
       "list_cards",
       "list_subscriptions",
       "list_audit_events",
+      "list_banks",
       "list_notifications",
       "list_settings",
       "list_categories",

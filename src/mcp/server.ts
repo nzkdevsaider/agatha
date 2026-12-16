@@ -14,6 +14,7 @@ import {
 } from "../modules/registry";
 import type { ModuleDeps } from "../modules/types";
 import { AuditService } from "../services/audit-service";
+import { BankService } from "../services/bank-service";
 import { CatalogService } from "../services/catalog-service";
 import { CategoryService } from "../services/category-service";
 import { LedgerService } from "../services/ledger-service";
@@ -112,6 +113,7 @@ if (import.meta.main) {
   const catalogService = new CatalogService(handle, ledgerService, auditService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const categoryService = new CategoryService(handle, auditService);
+  const bankService = new BankService(handle, auditService);
   const server = createAgathaMcpServer({
     queryService,
     proposalService,
@@ -119,6 +121,7 @@ if (import.meta.main) {
     auditService,
     settingsService,
     categoryService,
+    bankService,
     notificationService: createNotificationService(handle, {
       queryService,
       proposalService,
@@ -126,6 +129,7 @@ if (import.meta.main) {
       auditService,
       settingsService,
       categoryService,
+      bankService,
     }),
   });
   const transport = new StdioServerTransport();

@@ -20,6 +20,7 @@ import {
   ChangeTemplateTypeInputSchema,
   CivilDateSchema,
   CreateAccountInputSchema,
+  CreateBankInputSchema,
   CreateCardInputSchema,
   CreateCategoryInputSchema,
   CreateProposalRequestSchema,
@@ -40,6 +41,7 @@ import {
   SetCategoryBodySchema,
   SettingUpdateSchema,
   UpdateAccountInputSchema,
+  UpdateBankInputSchema,
   UpdateCardInputSchema,
   UpdateCategoryInputSchema,
   UpdateRuleCarryoverInputSchema,
@@ -50,6 +52,7 @@ import { type AgathaDbHandle, runIntegrityCheck } from "../db/client";
 import { createNotificationService, moduleSettingDefinitions } from "../modules/registry";
 import { AiChatService } from "../services/ai-chat-service";
 import { AuditService } from "../services/audit-service";
+import { BankService } from "../services/bank-service";
 import { CatalogService } from "../services/catalog-service";
 import { CategoryService } from "../services/category-service";
 import { ImportService } from "../services/import-service";
@@ -92,6 +95,7 @@ export interface AgathaAppDeps {
   auditService?: AuditService;
   catalogService?: CatalogService;
   categoryService?: CategoryService;
+  bankService?: BankService;
   importService?: ImportService;
   aiChatService?: AiChatService;
   settingsService?: SettingsService;
@@ -114,6 +118,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const catalog =
     deps.catalogService ?? new CatalogService(deps.handle, deps.ledgerService, auditService);
   const categoryService = deps.categoryService ?? new CategoryService(deps.handle, auditService);
+  const bankService = deps.bankService ?? new BankService(deps.handle, auditService);
   const notificationService =
     deps.notificationService ??
     createNotificationService(deps.handle, {
@@ -123,6 +128,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       auditService,
       settingsService,
       categoryService,
+      bankService,
     });
   const aiChat =
     deps.aiChatService ??
@@ -135,6 +141,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
         settingsService,
         notificationService,
         categoryService,
+        bankService,
       },
       deps.redactAiPii === undefined ? undefined : { redactPii: deps.redactAiPii },
     );
@@ -391,6 +398,18 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json(categoryService.update(c.req.param("id"), body, "user:ui"));
   });
 
+  app.get("/api/banks", (c) => c.json({ items: bankService.list() }));
+
+  app.post("/api/banks", async (c) => {
+    const body = CreateBankInputSchema.parse(await c.req.json());
+    const { created, ...bank } = bankService.create(body.name, "user:ui");
+    return c.json(bank, created ? 201 : 200);
+  });
+
+  app.patch("/api/banks/:id", async (c) => {
+    const body = UpdateBankInputSchema.parse(await c.req.json());
+    return c.json(bankService.update(c.req.param("id"), body, "user:ui"));
+  });
   app.patch("/api/transactions/:id/category", async (c) => {
     const body = SetCategoryBodySchema.parse(await c.req.json());
     return c.json(

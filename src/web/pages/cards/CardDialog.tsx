@@ -24,6 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
 import { type AccountView, type CardView, type CreateCardInput, api } from "@/lib/api";
 import { dollarsToCents } from "@/lib/utils";
+import { BankSelect } from "@/pages/banks/BankSelect";
 import { type FormEvent, useId, useState } from "react";
 
 export type CardDialogTarget = "create" | CardView;
@@ -183,14 +184,7 @@ function CardForm({
         <div className="grid grid-cols-2 gap-4">
           <Field className="col-span-2 sm:col-span-1">
             <FieldLabel htmlFor={`${id}-bank`}>{t("cards.field.bank")}</FieldLabel>
-            <Input
-              id={`${id}-bank`}
-              required
-              maxLength={80}
-              autoComplete="off"
-              value={bank}
-              onChange={(event) => setBank(event.target.value)}
-            />
+            <BankSelect id={`${id}-bank`} value={bank} onChange={setBank} />
           </Field>
           <Field className="col-span-2 sm:col-span-1">
             <FieldLabel htmlFor={`${id}-network`}>{t("cards.field.network")}</FieldLabel>
@@ -370,7 +364,10 @@ function CardForm({
         <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("cards.cancel")}
         </DialogClose>
-        <Button type="submit" disabled={pending || (!card && kind === "debit" && !accountId)}>
+        <Button
+          type="submit"
+          disabled={pending || bank.trim() === "" || (!card && kind === "debit" && !accountId)}
+        >
           {pending && <Spinner data-icon="inline-start" />}
           {pending ? t("cards.saving") : card ? t("cards.save") : t("cards.create")}
         </Button>

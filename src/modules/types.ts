@@ -2,6 +2,7 @@ import { z } from "zod";
 import { cents, formatUsd } from "../core/money";
 import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
 import type { AuditService } from "../services/audit-service";
+import type { BankService } from "../services/bank-service";
 import type { CatalogService } from "../services/catalog-service";
 import type { CategoryService } from "../services/category-service";
 import type { NotificationService, NotificationSource } from "../services/notification-service";
@@ -17,6 +18,7 @@ export interface ModuleDeps {
   settingsService: SettingsService;
   notificationService: NotificationService;
   categoryService: CategoryService;
+  bankService: BankService;
 }
 
 export type NotificationDeps = Omit<ModuleDeps, "notificationService">;

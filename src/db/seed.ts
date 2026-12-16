@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ensureBank } from "../services/bank-service";
 import { ensureCategory } from "../services/category-service";
 import { type AgathaDbHandle, openAgathaDb } from "./client";
 import {
@@ -124,7 +125,7 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
   }
 
   for (const acc of cfg.accounts) {
-    handle.db
+    const insertedAccount = handle.db
       .insert(accounts)
       .values({
         id: acc.id,
@@ -140,7 +141,9 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
         createdAt: now,
       })
       .onConflictDoNothing()
-      .run();
+      .returning({ id: accounts.id })
+      .all();
+    if (insertedAccount.length > 0 && acc.bank?.trim()) ensureBank(handle, acc.bank);
   }
 
   const creditCardIdByAccount = new Map<string, string>();
@@ -366,12 +369,13 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
         : (creditCardIdByAccount.get(tpl.counterpartyAccountId ?? "") ??
           creditCardIdByAccount.get(tpl.accountId) ??
           null);
-    ensureCategory(handle, tpl.category);
-    handle.db
+    const insertedTemplate = handle.db
       .insert(recurringTemplates)
       .values({ ...tpl, obligationTypeId, cardId, maxGraceDays: 0 })
       .onConflictDoNothing()
-      .run();
+      .returning({ id: recurringTemplates.id })
+      .all();
+    if (insertedTemplate.length > 0) ensureCategory(handle, tpl.category);
     if (obligationTypeId === "type-subscriptions") {
       handle.db
         .insert(subscriptions)
