@@ -96,6 +96,27 @@ export const ReconcileCreditCardInputSchema = z.object({
 
 export type ReconcileCreditCardInput = z.infer<typeof ReconcileCreditCardInputSchema>;
 
+export const CategoryRenameSchema = z.object({
+  categoryId: z.string().min(1),
+  name: CategoryNameSchema,
+});
+
+export const CategoryAssignmentSchema = z.object({
+  transactionId: z.string().min(1),
+  category: CategoryNameSchema,
+});
+
+export const UpdateCategoriesInputSchema = z
+  .object({
+    renames: z.array(CategoryRenameSchema).max(100).default([]),
+    assignments: z.array(CategoryAssignmentSchema).max(500).default([]),
+  })
+  .refine((data) => data.renames.length + data.assignments.length > 0, {
+    message: "Provide at least one rename or assignment",
+  });
+
+export type UpdateCategoriesInput = z.infer<typeof UpdateCategoriesInputSchema>;
+
 export const ProposalPayloadSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("create_transaction"),
@@ -109,6 +130,10 @@ export const ProposalPayloadSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("reconcile_credit_card"),
     data: ReconcileCreditCardInputSchema,
+  }),
+  z.object({
+    action: z.literal("update_categories"),
+    data: UpdateCategoriesInputSchema,
   }),
 ]);
 

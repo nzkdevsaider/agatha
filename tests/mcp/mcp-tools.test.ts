@@ -110,6 +110,7 @@ describe("MCP tools", () => {
       "list_settings",
       "list_subscriptions",
       "list_templates",
+      "propose_category_changes",
       "propose_mutation",
       "query_transactions",
       "set_transaction_category",

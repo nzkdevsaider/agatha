@@ -39,6 +39,24 @@ interface StoredAiConnection {
 
 const AI_CONNECTION_KEY = "ai.connection";
 
+const MAX_TOOL_STEPS = 10;
+
+const CHAT_DIRECT_WRITE_TOOLS = new Set(["create_category", "set_transaction_category"]);
+
+export interface StagedProposal {
+  id: string;
+  summary: string;
+}
+
+function stagedProposalOf(result: unknown, summary: unknown): StagedProposal | null {
+  if (typeof result !== "object" || result === null || !("stagedProposalId" in result)) {
+    return null;
+  }
+  const id = (result as { stagedProposalId: unknown }).stagedProposalId;
+  if (typeof id !== "string") return null;
+  return { id, summary: typeof summary === "string" ? summary : "" };
+}
+
 export interface AiPublicConfig {
   provider: AiProvider;
   profiles: Partial<Record<AiProvider, { baseUrl: string; model: string; hasApiKey: boolean }>>;
@@ -134,7 +152,9 @@ export class AiChatService {
     this.proposalService = deps.proposalService;
     this.auditService = deps.auditService;
     this.settingsService = deps.settingsService;
-    this.readTools = createModuleTools(deps);
+    this.readTools = createModuleTools(deps).filter(
+      (tool) => !CHAT_DIRECT_WRITE_TOOLS.has(tool.name),
+    );
     this.toolDefinitions = [
       ...this.readTools.map((tool) => ({
         type: "function",
@@ -443,7 +463,7 @@ export class AiChatService {
   private executeTool(
     name: string,
     rawArgs: string,
-    stagedProposalIds: string[],
+    stagedProposals: StagedProposal[],
     today: CivilDate,
     accounts: Array<{
       id: string;
@@ -456,7 +476,10 @@ export class AiChatService {
     const args = rawArgs ? (JSON.parse(rawArgs) as Record<string, unknown>) : {};
     const readTool = this.readTools.find((tool) => tool.name === name);
     if (readTool) {
-      return JSON.stringify(this.forAi(readTool.execute(args)));
+      const result = readTool.execute(args);
+      const staged = stagedProposalOf(result, args.summary);
+      if (staged) stagedProposals.push(staged);
+      return JSON.stringify(this.forAi(result));
     }
     if (name === "propose_mutation") {
       const summary =
@@ -475,7 +498,7 @@ export class AiChatService {
         payload: normalizedPayload,
       });
       const res = this.proposalService.createProposal(parsed);
-      stagedProposalIds.push(res.proposal.id);
+      stagedProposals.push({ id: res.proposal.id, summary });
 
       // Check for potential duplicates in recent ledger transactions
       let potentialDuplicates: Array<{
@@ -508,10 +531,48 @@ export class AiChatService {
     return JSON.stringify({ error: `Unknown tool: ${name}` });
   }
 
-  async chat(request: AiChatRequest): Promise<{
+  private async requestCompletion(
+    history: OpenAiMessage[],
+    toolChoice: "auto" | "none",
+    signal?: AbortSignal,
+  ): Promise<OpenAiMessage> {
+    const res = await this.fetchImpl(`${this.config.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: this.buildHeaders(),
+      signal,
+      body: JSON.stringify({
+        model: this.config.model,
+        messages: history,
+        tools: this.toolDefinitions,
+        tool_choice: toolChoice,
+        temperature: 0.2,
+      }),
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(`AI provider error (${res.status}): ${text.slice(0, 200)}`);
+    }
+
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: OpenAiMessage }>;
+    };
+    const assistantMsg = json.choices?.[0]?.message;
+    if (!assistantMsg) {
+      throw new Error("AI provider returned an empty response");
+    }
+    signal?.throwIfAborted();
+    return assistantMsg;
+  }
+
+  async chat(
+    request: AiChatRequest,
+    signal?: AbortSignal,
+  ): Promise<{
     reply: string;
     toolsUsed: string[];
     stagedProposalIds: string[];
+    stagedProposals: StagedProposal[];
   }> {
     const langInstruction =
       request.locale === "es"
@@ -544,7 +605,9 @@ export class AiChatService {
       "6. DUPLICATE PROTECTION (MANDATORY): BEFORE calling propose_mutation, ALWAYS call query_transactions first to check if a transaction with the same amount/date/purpose already exists. If a matching or very similar movement already exists, DO NOT call propose_mutation yet — ask the user first whether it is a duplicate or a separate distinct movement.",
       "7. When the user confirms or reports a new (non-duplicate) payment, expense, income, transfer, or credit card reconciliation, call propose_mutation using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given.",
       "8. Never claim a balance was updated directly: tell the user the tentative movements were staged for approval in the top-bar Notification Bell.",
-      "9. CATEGORIES: you can call list_categories, infer the most suitable category for a movement from its description and counterparty, and assign it with set_transaction_category. Reuse an existing category when one fits; if none fits, pass a new short name and the category is created for you. This only changes the movement's label, never its amount.",
+      "9. CATEGORIES: call list_categories and query_transactions, infer the most suitable category for each movement from its description and counterparty, and stage every change with ONE propose_category_changes call: 'renames' renames an existing category by its categoryId (its movements follow it, never create a new category to rename one) and 'assignments' sets a transaction's category (reuse an existing name when one fits; a new short name is created on approval). This only changes labels, never amounts.",
+      '10. NEVER ask for permission in plain text before a change ("¿Procedo?"). Stage it right away with propose_mutation or propose_category_changes: the user sees Approve/Reject buttons in the chat and in Notifications. Then briefly tell the user what you staged.',
+      "11. Batch tool calls: request every independent tool call of a step together in the same response.",
       langInstruction,
     ].join("\n");
 
@@ -554,98 +617,79 @@ export class AiChatService {
     ];
 
     const toolsUsed: string[] = [];
-    const stagedProposalIds: string[] = [];
+    const stagedProposals: StagedProposal[] = [];
+    const result = (reply: string) => ({
+      reply,
+      toolsUsed,
+      stagedProposalIds: stagedProposals.map((proposal) => proposal.id),
+      stagedProposals,
+    });
 
-    for (let step = 0; step < 6; step++) {
-      const res = await this.fetchImpl(`${this.config.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: this.buildHeaders(),
-        body: JSON.stringify({
-          model: this.config.model,
-          messages: history,
-          tools: this.toolDefinitions,
-          tool_choice: "auto",
-          temperature: 0.2,
-        }),
-      });
-
-      if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        throw new Error(`AI provider error (${res.status}): ${text.slice(0, 200)}`);
+    for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+      const assistantMsg = await this.requestCompletion(history, "auto", signal);
+      if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
+        return result(assistantMsg.content ?? "");
       }
-
-      const json = (await res.json()) as {
-        choices?: Array<{ message?: OpenAiMessage }>;
-      };
-      const assistantMsg = json.choices?.[0]?.message;
-      if (!assistantMsg) {
-        throw new Error("AI provider returned an empty response");
+      history.push(assistantMsg);
+      for (const call of assistantMsg.tool_calls) {
+        history.push({
+          role: "tool",
+          tool_call_id: call.id,
+          content: this.runToolCall(call, stagedProposals, today, liveCycle.accounts),
+        });
+        toolsUsed.push(call.function.name);
       }
-
-      if (assistantMsg.tool_calls && assistantMsg.tool_calls.length > 0) {
-        history.push(assistantMsg);
-        for (const call of assistantMsg.tool_calls) {
-          toolsUsed.push(call.function.name);
-          let toolResult: string;
-          let parsedArgs: unknown = call.function.arguments;
-          try {
-            parsedArgs = call.function.arguments ? JSON.parse(call.function.arguments) : {};
-          } catch {
-            // keep raw string if malformed JSON
-          }
-          try {
-            toolResult = this.executeTool(
-              call.function.name,
-              call.function.arguments,
-              stagedProposalIds,
-              today,
-              liveCycle.accounts,
-            );
-            this.auditService.record({
-              actor: `ai:${this.config.model}`,
-              action: `ai_tool:${call.function.name}`,
-              outcome: "ok",
-              entityType: "ai_tool",
-              entityId: call.id,
-              details: { args: parsedArgs, stagedCount: stagedProposalIds.length },
-            });
-          } catch (err) {
-            const errMsg = err instanceof Error ? err.message : "Tool execution failed";
-            toolResult = JSON.stringify({ error: errMsg });
-            this.auditService.record({
-              actor: `ai:${this.config.model}`,
-              action: `ai_tool:${call.function.name}`,
-              outcome: "error",
-              entityType: "ai_tool",
-              entityId: call.id,
-              details: { args: parsedArgs },
-              errorCode: "AI_TOOL_ERROR",
-              errorMessage: errMsg,
-            });
-          }
-          history.push({
-            role: "tool",
-            tool_call_id: call.id,
-            content: toolResult,
-          });
-        }
-        continue;
-      }
-
-      return {
-        reply: assistantMsg.content ?? "",
-        toolsUsed,
-        stagedProposalIds,
-      };
     }
 
-    return {
-      reply:
-        request.locale === "es"
-          ? "Se alcanzó el límite de llamadas a herramientas para este turno."
-          : "Reached tool-call limit for this turn.",
-      toolsUsed,
-      stagedProposalIds,
-    };
+    history.push({
+      role: "system",
+      content:
+        "Tool budget for this turn is exhausted. Without calling tools, summarize what you did, what you staged for approval and what is still pending so the user can ask you to continue.",
+    });
+    const summary = await this.requestCompletion(history, "none", signal);
+    return result(summary.content ?? "");
+  }
+
+  private runToolCall(
+    call: OpenAiToolCall,
+    stagedProposals: StagedProposal[],
+    today: CivilDate,
+    accounts: Parameters<AiChatService["executeTool"]>[4],
+  ): string {
+    let parsedArgs: unknown = call.function.arguments;
+    try {
+      parsedArgs = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+    } catch {}
+    try {
+      const toolResult = this.executeTool(
+        call.function.name,
+        call.function.arguments,
+        stagedProposals,
+        today,
+        accounts,
+      );
+      this.auditService.record({
+        actor: `ai:${this.config.model}`,
+        action: `ai_tool:${call.function.name}`,
+        outcome: "ok",
+        entityType: "ai_tool",
+        entityId: call.id,
+        details: { args: parsedArgs, stagedCount: stagedProposals.length },
+      });
+      return toolResult;
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : "Tool execution failed";
+      this.auditService.record({
+        actor: `ai:${this.config.model}`,
+        action: `ai_tool:${call.function.name}`,
+        outcome: "error",
+        entityType: "ai_tool",
+        entityId: call.id,
+        details: { args: parsedArgs },
+        errorCode: "AI_TOOL_ERROR",
+        errorMessage: errMsg,
+      });
+      return JSON.stringify({ error: errMsg });
+    }
   }
 }

@@ -107,12 +107,12 @@ if (import.meta.main) {
       loadSeedConfig(process.env.AGATHA_DATA_DIR ?? "./data").expectedBiweeklyNetCents,
     ),
   });
-  const proposalService = new ProposalService(handle, ledgerService);
 
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const categoryService = new CategoryService(handle, auditService);
+  const proposalService = new ProposalService(handle, ledgerService, categoryService);
   const bankService = new BankService(handle, auditService);
   const server = createAgathaMcpServer({
     queryService,

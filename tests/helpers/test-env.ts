@@ -49,12 +49,12 @@ export function createTestEnv(): TestEnv {
 
   const ledgerService = new LedgerService(handle);
   const queryService = new QueryProjectionService(handle, ledgerService);
-  const proposalService = new ProposalService(handle, ledgerService);
   const receiptStore = new ReceiptStore(handle, dataDir);
   const catalogService = new CatalogService(handle, ledgerService);
   const auditService = new AuditService(handle, ledgerService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const categoryService = new CategoryService(handle, auditService);
+  const proposalService = new ProposalService(handle, ledgerService, categoryService);
   const bankService = new BankService(handle, auditService);
   const notificationService = createNotificationService(handle, {
     queryService,

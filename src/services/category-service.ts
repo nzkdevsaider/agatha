@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { conflict, notFound } from "../core/errors";
+import type { UpdateCategoriesInput } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import { categories, recurringTemplates, transactions } from "../db/schema";
 import type { AuditService } from "./audit-service";
@@ -145,6 +146,27 @@ export class CategoryService {
       .set({ category: nextName })
       .where(sql`${recurringTemplates.category} = ${existing.name} collate nocase`)
       .run();
+  }
+
+  assertCategoryChanges(changes: UpdateCategoriesInput) {
+    for (const { categoryId } of changes.renames) this.get(categoryId);
+    for (const { transactionId } of changes.assignments) {
+      const found = this.db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(eq(transactions.id, transactionId))
+        .get();
+      if (!found) {
+        throw notFound("TRANSACTION_NOT_FOUND", `Transaction ${transactionId} not found`);
+      }
+    }
+  }
+
+  applyCategoryChanges(changes: UpdateCategoriesInput, actor: string) {
+    for (const { categoryId, name } of changes.renames) this.update(categoryId, { name }, actor);
+    for (const { transactionId, category } of changes.assignments) {
+      this.setTransactionCategory(transactionId, category, actor);
+    }
   }
 
   setTransactionCategory(

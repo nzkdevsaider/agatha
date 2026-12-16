@@ -577,7 +577,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
 
   app.post("/api/ai/chat", async (c) => {
     const body = AiChatRequestSchema.parse(await c.req.json());
-    const result = await aiChat.chat(body);
+    const result = await aiChat.chat(body, c.req.raw.signal);
     return c.json(result);
   });
 

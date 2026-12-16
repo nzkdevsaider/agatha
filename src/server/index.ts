@@ -34,12 +34,12 @@ export function startAgathaServer() {
   const queryService = new QueryProjectionService(handle, ledgerService, {
     expectedNetIncomePerCycleCents: cents(loadSeedConfig(dataDir).expectedBiweeklyNetCents),
   });
-  const proposalService = new ProposalService(handle, ledgerService);
   const receiptStore = new ReceiptStore(handle, dataDir);
   const auditService = new AuditService(handle, ledgerService);
   const catalogService = new CatalogService(handle, ledgerService, auditService);
   const settingsService = new SettingsService(handle, moduleSettingDefinitions());
   const categoryService = new CategoryService(handle, auditService);
+  const proposalService = new ProposalService(handle, ledgerService, categoryService);
   const bankService = new BankService(handle, auditService);
   const notificationService = createNotificationService(handle, {
     queryService,

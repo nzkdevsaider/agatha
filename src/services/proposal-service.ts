@@ -13,6 +13,7 @@ import {
 } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import { cycleObligations, mutationProposals, recurringTemplates } from "../db/schema";
+import type { CategoryService } from "./category-service";
 import type { LedgerService } from "./ledger-service";
 
 export type ProposalErrorCode =
@@ -43,6 +44,7 @@ export class ProposalService {
   constructor(
     private readonly handle: AgathaDbHandle,
     private readonly ledgerService: LedgerService,
+    private readonly categoryService: CategoryService,
   ) {}
 
   listProposals(status?: "pending" | "approved" | "rejected", limit?: number) {
@@ -131,6 +133,10 @@ export class ProposalService {
   }
 
   private projectLegs(payload: ProposalPayload, balances: Record<string, Cents>) {
+    if (payload.action === "update_categories") {
+      this.categoryService.assertCategoryChanges(payload.data);
+      return [];
+    }
     if (payload.action === "create_transaction") {
       return computeTransactionLegs(payload.data);
     }
@@ -229,9 +235,10 @@ export class ProposalService {
         );
       }
 
+      const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
       const currentRevision = this.ledgerService.getLedgerRevision();
       const acceptedRevision = options?.expectedRevision ?? row.baseLedgerRevision;
-      if (acceptedRevision !== currentRevision) {
+      if (payload.action !== "update_categories" && acceptedRevision !== currentRevision) {
         throw new ProposalError(
           "STALE_REVISION",
           `Ledger revision changed (${row.baseLedgerRevision} -> ${currentRevision}); refresh preview and confirm against revision ${currentRevision}`,
@@ -239,7 +246,6 @@ export class ProposalService {
         );
       }
 
-      const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
       const actor = `${row.source}:${row.modelId ?? "unknown"}`;
       let committedTransactionId: string | null = null;
       let nextRevision = currentRevision;
@@ -256,6 +262,8 @@ export class ProposalService {
         const res = this.ledgerService.reconcileCreditCardInTx(payload.data, actor);
         committedTransactionId = res.transactionId;
         nextRevision = res.ledgerRevision;
+      } else {
+        this.categoryService.applyCategoryChanges(payload.data, actor);
       }
 
       this.handle.db
