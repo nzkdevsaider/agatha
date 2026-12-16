@@ -71,6 +71,7 @@ export const assistant: Record<keyof typeof source, string> = {
   "ai.diff.count.one": "{count} cambio",
   "ai.diff.count.other": "{count} cambios",
   "ai.diff.rename": "Renombrar categoría",
+  "ai.diff.merge": "Fusionar con categoría existente (la anterior se elimina)",
   "ai.diff.assign": "Categoría del movimiento",
   "ai.diff.balance": "Saldo",
   "ai.diff.createBank": "Nuevo banco",

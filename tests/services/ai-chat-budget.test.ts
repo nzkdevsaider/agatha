@@ -53,8 +53,6 @@ describe("AI chat token budget", () => {
   });
 
   test("a reply that claims success after a failed proposal tells the user nothing was staged", async () => {
-    const bankFees = env.categoryService.create("BankFees", "test");
-    env.categoryService.create("Comisiones Bancarias", "test");
     let calls = 0;
     const mockFetch = (async (_url: string, _init?: RequestInit) => {
       calls++;
@@ -70,7 +68,7 @@ describe("AI chat token budget", () => {
               arguments: JSON.stringify({
                 idempotencyKey: "clash",
                 summary: "Traducir",
-                renames: [{ categoryId: bankFees.id, name: "Comisiones Bancarias" }],
+                renames: [{ categoryId: "cat-missing", name: "Comisiones Bancarias" }],
                 assignments: [],
               }),
             },
@@ -83,9 +81,7 @@ describe("AI chat token budget", () => {
     const res = await ai.chat({ messages: [{ role: "user", content: "Traduce" }], locale: "es" });
 
     expect(res.stagedProposals).toHaveLength(0);
-    expect(res.reply).toStartWith(
-      "No se preparó ningún cambio: Categories already exist: Comisiones Bancarias.",
-    );
+    expect(res.reply).toStartWith("No se preparó ningún cambio: Category cat-missing not found");
   });
 
   test("a reply cut by the length cap ends with an ellipsis", async () => {

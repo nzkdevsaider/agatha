@@ -69,6 +69,7 @@ export const assistant = {
   "ai.diff.count.one": "{count} change",
   "ai.diff.count.other": "{count} changes",
   "ai.diff.rename": "Rename category",
+  "ai.diff.merge": "Merge into existing category (the old one is deleted)",
   "ai.diff.assign": "Movement category",
   "ai.diff.balance": "Balance",
   "ai.diff.createBank": "New bank",

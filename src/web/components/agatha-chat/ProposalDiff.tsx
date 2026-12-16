@@ -8,6 +8,7 @@ import { type ProposalChangeView, api } from "../../lib/api";
 
 const KIND_LABEL = {
   rename: "ai.diff.rename",
+  merge: "ai.diff.merge",
   assign: "ai.diff.assign",
   balance: "ai.diff.balance",
   createBank: "ai.diff.createBank",

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { cents, formatUsd } from "../../src/core/money";
+import { recurringTemplates, transactions } from "../../src/db/schema";
 import { createAgathaApp } from "../../src/server/routes";
 import { AiChatService } from "../../src/services/ai-chat-service";
 import { type TestEnv, createTestEnv } from "../helpers/test-env";
@@ -45,32 +47,42 @@ describe("category changes staged as proposals", () => {
     ).transactionId;
   }
 
-  test("staging a rename to a name that already exists is rejected, naming every clash", () => {
-    const bankFees = env.categoryService.create("BankFees", "test");
-    const debt = env.categoryService.create("Debt", "test");
-    env.categoryService.create("Comisiones Bancarias", "test");
-    env.categoryService.create("Deuda", "test");
+  test("renaming into an existing category merges it: movements and templates move and the old one is deleted", () => {
+    const household = env.categoryService.list().find((category) => category.name === "Household");
+    if (!household) throw new Error("seed has no Household category");
+    env.categoryService.create("Hogar", "test");
+    const transactionId = seedExpense("Household");
 
-    expect(() =>
-      env.proposalService.createProposal({
-        idempotencyKey: "cat-clash",
-        source: "ai",
-        summary: "Traducir",
-        payload: {
-          action: "update_categories",
-          data: {
-            renames: [
-              { categoryId: bankFees.id, name: "Comisiones Bancarias" },
-              { categoryId: debt.id, name: "Deuda" },
-            ],
-            assignments: [],
-          },
-        },
-      }),
-    ).toThrow(
-      "Categories already exist: Comisiones Bancarias, Deuda. Do not rename into them: assign the movements of the old category to the existing one instead.",
-    );
-    expect(env.proposalService.listProposals()).toHaveLength(0);
+    const { proposal } = env.proposalService.createProposal({
+      idempotencyKey: "cat-merge",
+      source: "ai",
+      summary: "Traducir",
+      payload: {
+        action: "update_categories",
+        data: { renames: [{ categoryId: household.id, name: "Hogar" }], assignments: [] },
+      },
+    });
+
+    expect(env.proposalService.describeChanges(proposal.id)).toEqual([
+      { kind: "merge", subject: "", before: "Household", after: "Hogar" },
+    ]);
+    env.proposalService.approveProposal(proposal.id);
+
+    const names = env.categoryService.list().map((category) => category.name);
+    expect(names).toContain("Hogar");
+    expect(names).not.toContain("Household");
+    const moved = env.handle.db
+      .select({ category: transactions.category })
+      .from(transactions)
+      .where(eq(transactions.id, transactionId))
+      .get();
+    expect(moved?.category).toBe("Hogar");
+    const template = env.handle.db
+      .select({ category: recurringTemplates.category })
+      .from(recurringTemplates)
+      .where(eq(recurringTemplates.id, "tpl-household-q15"))
+      .get();
+    expect(template?.category).toBe("Hogar");
   });
 
   test("approving an update_categories proposal renames and reassigns in one step", () => {

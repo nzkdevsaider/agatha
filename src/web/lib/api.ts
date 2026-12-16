@@ -436,6 +436,7 @@ export type ProposalPayload =
 export interface ProposalChangeView {
   kind:
     | "rename"
+    | "merge"
     | "assign"
     | "balance"
     | "createBank"

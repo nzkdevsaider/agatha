@@ -34,7 +34,7 @@ export const categoriesModule: AgathaModule = {
     ),
     moduleTool(
       "propose_category_changes",
-      "Stages ONE proposal with every category change for the user to approve: renames of existing categories (by categoryId, keeps all their movements) and category assignments for transactions (new names are created on approval). Put all changes of the request in a single call. Nothing changes until the user approves.",
+      "Stages ONE proposal with every category change for the user to approve: renames of existing categories (by categoryId, keeps all their movements; renaming into an existing name merges them and deletes the old category) and category assignments for transactions (new names are created on approval). Put all changes of the request in a single call. Nothing changes until the user approves.",
       {
         summary: z.string().trim().min(1).max(240),
         renames: z.array(CategoryRenameSchema).max(100).default([]),

@@ -52,6 +52,7 @@ export interface ProposalPreview {
 export interface ProposalChange {
   kind:
     | "rename"
+    | "merge"
     | "assign"
     | "balance"
     | "createBank"
@@ -264,7 +265,9 @@ export class ProposalService {
     if (payload.action === "update_categories") {
       return [
         ...payload.data.renames.map(({ categoryId, name }) => ({
-          kind: "rename" as const,
+          kind: this.categoryService.isMerge(categoryId, name)
+            ? ("merge" as const)
+            : ("rename" as const),
           subject: "",
           before: this.categoryService.list().find((c) => c.id === categoryId)?.name ?? categoryId,
           after: name,

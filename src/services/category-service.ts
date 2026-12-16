@@ -124,6 +124,31 @@ export class CategoryService {
     return this.get(id);
   }
 
+  private merge(sourceId: string, targetName: string, actor: string) {
+    const source = this.get(sourceId);
+    this.handle.sqlite.transaction(() => {
+      this.db
+        .update(transactions)
+        .set({ category: targetName })
+        .where(sql`${transactions.category} = ${source.name} collate nocase`)
+        .run();
+      this.db
+        .update(recurringTemplates)
+        .set({ category: targetName })
+        .where(sql`${recurringTemplates.category} = ${source.name} collate nocase`)
+        .run();
+      this.db.delete(categories).where(eq(categories.id, sourceId)).run();
+    })();
+    this.audit?.record({
+      actor,
+      action: "category:merge",
+      outcome: "ok",
+      entityType: "category",
+      entityId: sourceId,
+      details: { from: source.name, into: targetName, movedTransactions: source.usageCount },
+    });
+  }
+
   private isNameTaken(name: string, exceptId: string) {
     return (
       this.db
@@ -154,20 +179,7 @@ export class CategoryService {
   }
 
   assertCategoryChanges(changes: UpdateCategoriesInput) {
-    const clashes = changes.renames
-      .filter(({ categoryId, name }) => {
-        const renamed = this.get(categoryId);
-        const nextName = name.trim();
-        return nextName !== renamed.name && this.isNameTaken(nextName, categoryId);
-      })
-      .map(({ name }) => name.trim());
-    if (clashes.length > 0) {
-      throw conflict(
-        "CATEGORY_NAME_TAKEN",
-        `Categories already exist: ${clashes.join(", ")}. Do not rename into them: assign the movements of the old category to the existing one instead.`,
-        { names: clashes },
-      );
-    }
+    for (const { categoryId } of changes.renames) this.get(categoryId);
     for (const { transactionId } of changes.assignments) {
       const found = this.db
         .select({ id: transactions.id })
@@ -180,8 +192,15 @@ export class CategoryService {
     }
   }
 
+  isMerge(categoryId: string, name: string) {
+    return this.isNameTaken(name.trim(), categoryId);
+  }
+
   applyCategoryChanges(changes: UpdateCategoriesInput, actor: string) {
-    for (const { categoryId, name } of changes.renames) this.update(categoryId, { name }, actor);
+    for (const { categoryId, name } of changes.renames) {
+      if (this.isMerge(categoryId, name)) this.merge(categoryId, name.trim(), actor);
+      else this.update(categoryId, { name }, actor);
+    }
     for (const { transactionId, category } of changes.assignments) {
       this.setTransactionCategory(transactionId, category, actor);
     }
