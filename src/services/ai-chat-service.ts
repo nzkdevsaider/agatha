@@ -41,7 +41,12 @@ const AI_CONNECTION_KEY = "ai.connection";
 
 const MAX_TOOL_STEPS = 10;
 
-const MAX_REPLY_TOKENS = 1024;
+const MAX_REPLY_TOKENS = 4096;
+
+const truncatedReply = (locale: string) =>
+  locale === "es"
+    ? "La respuesta superó el límite de longitud antes de terminar. Pida menos cambios a la vez."
+    : "The reply hit the length limit before finishing. Ask for fewer changes at a time.";
 
 const CHAT_DIRECT_WRITE_TOOLS = new Set(["create_category", "set_transaction_category"]);
 
@@ -549,6 +554,7 @@ export class AiChatService {
         tool_choice: toolChoice,
         temperature: 0.2,
         max_tokens: MAX_REPLY_TOKENS,
+        ...(this.provider === "ollama" ? { reasoning_effort: "none" } : {}),
       }),
     });
 
@@ -566,9 +572,10 @@ export class AiChatService {
       throw new Error("AI provider returned an empty response");
     }
     signal?.throwIfAborted();
-    if (choice.finish_reason === "length" && typeof assistantMsg.content === "string") {
-      return { ...assistantMsg, content: `${assistantMsg.content.trimEnd()}…` };
-    }
+    const truncated = choice.finish_reason === "length";
+    const text = assistantMsg.content?.trimEnd() ?? "";
+    if (truncated && text !== "") return { ...assistantMsg, content: `${text}…` };
+    if (truncated && !assistantMsg.tool_calls?.length) return { ...assistantMsg, content: null };
     return assistantMsg;
   }
 
@@ -637,7 +644,7 @@ export class AiChatService {
     for (let step = 0; step < MAX_TOOL_STEPS; step++) {
       const assistantMsg = await this.requestCompletion(history, "auto", signal);
       if (!assistantMsg.tool_calls || assistantMsg.tool_calls.length === 0) {
-        return result(assistantMsg.content ?? "");
+        return result(assistantMsg.content ?? truncatedReply(request.locale));
       }
       history.push(assistantMsg);
       for (const call of assistantMsg.tool_calls) {
@@ -656,7 +663,7 @@ export class AiChatService {
         "Tool budget for this turn is exhausted. Without calling tools, summarize what you did, what you staged for approval and what is still pending so the user can ask you to continue.",
     });
     const summary = await this.requestCompletion(history, "none", signal);
-    return result(summary.content ?? "");
+    return result(summary.content ?? truncatedReply(request.locale));
   }
 
   private runToolCall(

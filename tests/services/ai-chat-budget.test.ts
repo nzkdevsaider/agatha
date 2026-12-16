@@ -23,8 +23,8 @@ describe("AI chat token budget", () => {
     env.cleanup();
   });
 
-  test("every completion request caps the reply length", async () => {
-    const bodies: Array<{ max_tokens?: number }> = [];
+  test("every completion request caps the reply length and turns off Ollama reasoning", async () => {
+    const bodies: Array<{ max_tokens?: number; reasoning_effort?: string }> = [];
     const mockFetch = (async (_url: string, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)));
       return completion({ content: "Hola" });
@@ -33,7 +33,8 @@ describe("AI chat token budget", () => {
 
     await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
 
-    expect(bodies[0]?.max_tokens).toBe(1024);
+    expect(bodies[0]?.max_tokens).toBe(4096);
+    expect(bodies[0]?.reasoning_effort).toBe("none");
   });
 
   test("a reply cut by the length cap ends with an ellipsis", async () => {
@@ -44,6 +45,18 @@ describe("AI chat token budget", () => {
     const res = await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
 
     expect(res.reply).toBe("Una respuesta muy larga…");
+  });
+
+  test("a reply cut before writing any text explains the limit in the user's language", async () => {
+    const mockFetch = (async (_url: string, _init?: RequestInit) =>
+      completion({ content: "" }, "length")) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    const res = await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
+
+    expect(res.reply).toBe(
+      "La respuesta superó el límite de longitud antes de terminar. Pida menos cambios a la vez.",
+    );
   });
 
   test("the dashboard catalog travels in describe_dashboard, not in every tool definition", () => {
