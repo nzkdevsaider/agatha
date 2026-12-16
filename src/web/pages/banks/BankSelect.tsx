@@ -32,11 +32,17 @@ export function BankSelect({
   value,
   onChange,
   optional = false,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedby,
+  onBlur,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   optional?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+  onBlur?: () => void;
 }) {
   const { t } = useI18n();
   const banks = useBanks();
@@ -57,7 +63,13 @@ export function BankSelect({
         value={selected || (optional ? NONE : null)}
         onValueChange={(next) => next && onChange(next === NONE ? "" : next)}
       >
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger
+          id={id}
+          className="w-full"
+          aria-invalid={ariaInvalid}
+          aria-describedby={ariaDescribedby}
+          onBlur={onBlur}
+        >
           <SelectValue placeholder={t("banks.select.placeholder")} />
         </SelectTrigger>
         <SelectContent>

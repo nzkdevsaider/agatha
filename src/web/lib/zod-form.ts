@@ -109,6 +109,16 @@ export function useZodForm<S extends z.ZodTypeAny>(schema: S, values: z.input<S>
     };
   }
 
+  function select(name: string) {
+    const { onInput, ...props } = field(name);
+    return props;
+  }
+
+  function reset() {
+    edited.current.clear();
+    setErrors({});
+  }
+
   function handleSubmit(onValid: (data: z.output<S>) => unknown) {
     return (event: FormEvent) => {
       event.preventDefault();
@@ -130,7 +140,9 @@ export function useZodForm<S extends z.ZodTypeAny>(schema: S, values: z.input<S>
   return {
     formRef,
     field,
+    select,
     edit,
+    reset,
     error: messageFor,
     errorId,
     invalid: (name: string) => Boolean(errors[name]),

@@ -29,10 +29,16 @@ export function CategorySelect({
   id,
   value,
   onChange,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedby,
+  onBlur,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+  onBlur?: () => void;
 }) {
   const { t } = useI18n();
   const categories = useCategories();
@@ -45,7 +51,13 @@ export function CategorySelect({
   }));
   return (
     <Select items={items} value={selected || null} onValueChange={(next) => next && onChange(next)}>
-      <SelectTrigger id={id} className="w-full">
+      <SelectTrigger
+        id={id}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedby}
+        onBlur={onBlur}
+        className="w-full"
+      >
         <SelectValue placeholder={t("categories.select.placeholder")} />
       </SelectTrigger>
       <SelectContent>
