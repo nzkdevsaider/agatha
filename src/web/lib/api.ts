@@ -429,7 +429,17 @@ export type SettingItemView =
   | (SettingItemBase & { type: "number"; default: number; min: number; max: number })
   | (SettingItemBase & { type: "select"; default: string; options: string[] });
 
+export type AiProvider = "ollama" | "gemini" | "custom";
+
+export interface AiProfileView {
+  baseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+}
+
 export interface AiPublicConfigView {
+  provider: AiProvider;
+  profiles: Partial<Record<AiProvider, AiProfileView>>;
   baseUrl: string;
   model: string;
   hasApiKey: boolean;
@@ -779,6 +789,7 @@ export const api = {
     }),
   getAiConfig: () => requestJson<AiPublicConfigView>("/api/ai/config"),
   updateAiConfig: (body: {
+    provider?: AiProvider;
     baseUrl?: string;
     model?: string;
     apiKey?: string;
