@@ -45,6 +45,34 @@ describe("category changes staged as proposals", () => {
     ).transactionId;
   }
 
+  test("staging a rename to a name that already exists is rejected, naming every clash", () => {
+    const bankFees = env.categoryService.create("BankFees", "test");
+    const debt = env.categoryService.create("Debt", "test");
+    env.categoryService.create("Comisiones Bancarias", "test");
+    env.categoryService.create("Deuda", "test");
+
+    expect(() =>
+      env.proposalService.createProposal({
+        idempotencyKey: "cat-clash",
+        source: "ai",
+        summary: "Traducir",
+        payload: {
+          action: "update_categories",
+          data: {
+            renames: [
+              { categoryId: bankFees.id, name: "Comisiones Bancarias" },
+              { categoryId: debt.id, name: "Deuda" },
+            ],
+            assignments: [],
+          },
+        },
+      }),
+    ).toThrow(
+      "Categories already exist: Comisiones Bancarias, Deuda. Do not rename into them: assign the movements of the old category to the existing one instead.",
+    );
+    expect(env.proposalService.listProposals()).toHaveLength(0);
+  });
+
   test("approving an update_categories proposal renames and reassigns in one step", () => {
     const health = env.categoryService.create("Health", "test");
     const transactionId = seedExpense("Health");

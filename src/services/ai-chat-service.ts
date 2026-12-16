@@ -43,6 +43,14 @@ const MAX_TOOL_STEPS = 10;
 
 const MAX_REPLY_TOKENS = 4096;
 
+const toolError = (content: string) => {
+  const parsed = JSON.parse(content) as { error?: unknown };
+  return typeof parsed.error === "string" ? parsed.error : null;
+};
+
+const nothingStagedNotice = (locale: string, error: string) =>
+  locale === "es" ? `No se preparó ningún cambio: ${error}` : `Nothing was staged: ${error}`;
+
 const truncatedReply = (locale: string) =>
   locale === "es"
     ? "La respuesta superó el límite de longitud antes de terminar. Pida menos cambios a la vez."
@@ -589,9 +597,7 @@ export class AiChatService {
     stagedProposals: StagedProposal[];
   }> {
     const langInstruction =
-      request.locale === "es"
-        ? "Reply in clear, concise, professional Spanish."
-        : "Reply in clear, concise English.";
+      request.locale === "es" ? "Reply in brief, professional Spanish." : "Reply in brief English.";
 
     const today = formatCivilDate(new Date());
     const liveCycle = this.queryService.getCycleSummary({
@@ -619,8 +625,9 @@ export class AiChatService {
       "6. DUPLICATE PROTECTION (MANDATORY): BEFORE calling propose_mutation, ALWAYS call query_transactions first to check if a transaction with the same amount/date/purpose already exists. If a matching or very similar movement already exists, DO NOT call propose_mutation yet — ask the user first whether it is a duplicate or a separate distinct movement.",
       "7. When the user confirms or reports a new (non-duplicate) payment, expense, income, transfer, or credit card reconciliation, call propose_mutation using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given.",
       "8. Never claim a balance was updated directly: tell the user the tentative movements were staged for approval in the top-bar Notification Bell.",
-      "9. CATEGORIES: call list_categories and query_transactions, infer the most suitable category for each movement from its description and counterparty, and stage every change with ONE propose_category_changes call: 'renames' renames an existing category by its categoryId (its movements follow it, never create a new category to rename one) and 'assignments' sets a transaction's category (reuse an existing name when one fits; a new short name is created on approval). This only changes labels, never amounts.",
-      '10. NEVER ask for permission in plain text before a change ("¿Procedo?"). Stage it right away with propose_mutation, propose_category_changes or propose_account_changes: the user sees Approve/Reject buttons in the chat and in Notifications. Then briefly tell the user what you staged.',
+      "9. CATEGORIES: call list_categories and query_transactions, infer the most suitable category for each movement from its description and counterparty, and stage every change with ONE propose_category_changes call: 'renames' renames an existing category by its categoryId (its movements follow it, never create a new category to rename one; never rename into a name list_categories already shows: assign the movements to that existing category instead) and 'assignments' sets a transaction's category (reuse an existing name when one fits; a new short name is created on approval). This only changes labels, never amounts.",
+      '10. NEVER ask for permission in plain text before a change ("¿Procedo?"). Stage it right away with propose_mutation, propose_category_changes or propose_account_changes: the user sees Approve/Reject buttons in the chat and in Notifications. Then tell the user in one sentence that it is ready for approval.',
+      "REPLY STYLE (MANDATORY): answer in at most two short sentences. Do not list or repeat the staged changes (the user sees them in the approval card), do not explain your plan or your reasoning, and use a table or a list only when the user asks for data.",
       "11. Batch tool calls: request every independent tool call of a step together in the same response.",
       "12. ACCOUNTS AND BANKS: to create an account (checking, savings or credit card), edit one (name, bank, last4, due/closing day, interest) or create/rename a bank, call list_accounts and list_banks, then stage every change with ONE propose_account_changes call. Opening balances are integer cents.",
       "13. DASHBOARD: when the user asks what something on screen is or where a number comes from, call describe_dashboard and explain the formula, each symbol and its data sources with the real values. To reshape the dashboard (add, remove, reorder or resize widgets, create Vega-Lite charts) call describe_dashboard, then set_dashboard_layout with the full new widget list; undo_dashboard_layout and reset_dashboard_layout revert it. Layout changes apply immediately, so just tell the user what changed.",
@@ -634,8 +641,12 @@ export class AiChatService {
 
     const toolsUsed: string[] = [];
     const stagedProposals: StagedProposal[] = [];
+    const proposalErrors: string[] = [];
     const result = (reply: string) => ({
-      reply,
+      reply:
+        stagedProposals.length === 0 && proposalErrors.length > 0
+          ? `${nothingStagedNotice(request.locale, proposalErrors.at(-1) ?? "")}\n\n${reply}`
+          : reply,
       toolsUsed,
       stagedProposalIds: stagedProposals.map((proposal) => proposal.id),
       stagedProposals,
@@ -648,11 +659,10 @@ export class AiChatService {
       }
       history.push(assistantMsg);
       for (const call of assistantMsg.tool_calls) {
-        history.push({
-          role: "tool",
-          tool_call_id: call.id,
-          content: this.runToolCall(call, stagedProposals, today, liveCycle.accounts),
-        });
+        const content = this.runToolCall(call, stagedProposals, today, liveCycle.accounts);
+        const failure = call.function.name.startsWith("propose_") ? toolError(content) : null;
+        if (failure) proposalErrors.push(failure);
+        history.push({ role: "tool", tool_call_id: call.id, content });
         toolsUsed.push(call.function.name);
       }
     }

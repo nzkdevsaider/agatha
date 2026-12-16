@@ -124,13 +124,18 @@ export class CategoryService {
     return this.get(id);
   }
 
+  private isNameTaken(name: string, exceptId: string) {
+    return (
+      this.db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.name, name), ne(categories.id, exceptId)))
+        .get() !== undefined
+    );
+  }
+
   private renameInTx(existing: CategoryView, nextName: string) {
-    const taken = this.db
-      .select({ id: categories.id })
-      .from(categories)
-      .where(and(eq(categories.name, nextName), ne(categories.id, existing.id)))
-      .get();
-    if (taken) {
+    if (this.isNameTaken(nextName, existing.id)) {
       throw conflict("CATEGORY_NAME_TAKEN", `Category ${nextName} already exists`, {
         name: nextName,
       });
@@ -149,7 +154,20 @@ export class CategoryService {
   }
 
   assertCategoryChanges(changes: UpdateCategoriesInput) {
-    for (const { categoryId } of changes.renames) this.get(categoryId);
+    const clashes = changes.renames
+      .filter(({ categoryId, name }) => {
+        const renamed = this.get(categoryId);
+        const nextName = name.trim();
+        return nextName !== renamed.name && this.isNameTaken(nextName, categoryId);
+      })
+      .map(({ name }) => name.trim());
+    if (clashes.length > 0) {
+      throw conflict(
+        "CATEGORY_NAME_TAKEN",
+        `Categories already exist: ${clashes.join(", ")}. Do not rename into them: assign the movements of the old category to the existing one instead.`,
+        { names: clashes },
+      );
+    }
     for (const { transactionId } of changes.assignments) {
       const found = this.db
         .select({ id: transactions.id })

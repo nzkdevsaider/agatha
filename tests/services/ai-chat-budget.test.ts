@@ -37,6 +37,57 @@ describe("AI chat token budget", () => {
     expect(bodies[0]?.reasoning_effort).toBe("none");
   });
 
+  test("the system prompt asks for brief replies that do not repeat staged changes", async () => {
+    let systemPrompt = "";
+    const mockFetch = (async (_url: string, init?: RequestInit) => {
+      systemPrompt = JSON.parse(String(init?.body)).messages[0].content;
+      return completion({ content: "Hola" });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
+
+    expect(systemPrompt).toContain(
+      "REPLY STYLE (MANDATORY): answer in at most two short sentences.",
+    );
+  });
+
+  test("a reply that claims success after a failed proposal tells the user nothing was staged", async () => {
+    const bankFees = env.categoryService.create("BankFees", "test");
+    env.categoryService.create("Comisiones Bancarias", "test");
+    let calls = 0;
+    const mockFetch = (async (_url: string, _init?: RequestInit) => {
+      calls++;
+      if (calls > 1) return completion({ content: "Listo, los cambios están para aprobar." });
+      return completion({
+        content: null,
+        tool_calls: [
+          {
+            id: "call-1",
+            type: "function",
+            function: {
+              name: "propose_category_changes",
+              arguments: JSON.stringify({
+                idempotencyKey: "clash",
+                summary: "Traducir",
+                renames: [{ categoryId: bankFees.id, name: "Comisiones Bancarias" }],
+                assignments: [],
+              }),
+            },
+          },
+        ],
+      });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    const res = await ai.chat({ messages: [{ role: "user", content: "Traduce" }], locale: "es" });
+
+    expect(res.stagedProposals).toHaveLength(0);
+    expect(res.reply).toStartWith(
+      "No se preparó ningún cambio: Categories already exist: Comisiones Bancarias.",
+    );
+  });
+
   test("a reply cut by the length cap ends with an ellipsis", async () => {
     const mockFetch = (async (_url: string, _init?: RequestInit) =>
       completion({ content: "Una respuesta muy larga" }, "length")) as typeof fetch;
