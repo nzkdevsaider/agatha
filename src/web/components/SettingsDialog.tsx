@@ -22,7 +22,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
-import { type Locale, useI18n } from "@/i18n";
+import { type Locale, translate, useI18n } from "@/i18n";
 import type { TranslationKey } from "@/i18n/en";
 import { type SettingItemView, type SettingValue, api } from "@/lib/api";
 import { useEffect, useId, useState } from "react";
@@ -125,7 +125,7 @@ function SettingField({ item, value, onChange }: SettingFieldProps) {
 }
 
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t, setLocale } = useI18n();
+  const { t, locale: activeLocale, setLocale } = useI18n();
   const [items, setItems] = useState<SettingItemView[] | null>(null);
   const [edits, setEdits] = useState<Record<string, SettingValue>>({});
   const [saving, setSaving] = useState(false);
@@ -155,9 +155,10 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       for (const item of changed) {
         await api.updateSetting(item.key, currentValue(item));
       }
-      const locale = changed.find((item) => item.key === LOCALE_KEY);
-      if (locale) setLocale(currentValue(locale) as Locale);
-      toast.add({ title: t("settings.saved"), type: "success" });
+      const localeChange = changed.find((item) => item.key === LOCALE_KEY);
+      const nextLocale = localeChange ? (currentValue(localeChange) as Locale) : activeLocale;
+      setLocale(nextLocale);
+      toast.add({ title: translate(nextLocale, "settings.saved"), type: "success" });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("records.requestFailed"));

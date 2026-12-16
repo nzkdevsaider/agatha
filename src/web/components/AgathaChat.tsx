@@ -87,6 +87,7 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
           side={side}
           align={align}
           sideOffset={12}
+          finalFocus={elementRef}
           className="h-[min(37.5rem,80vh)] max-h-(--available-height) w-[min(25rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0"
         >
           <ChatPanel
@@ -100,6 +101,7 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
       <Dialog open={open && !isDesktop} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
+          finalFocus={elementRef}
           className="top-0 left-0 flex h-dvh max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 sm:max-w-none"
         >
           <ChatPanel

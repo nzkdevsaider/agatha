@@ -190,22 +190,17 @@ export function TabularLedger({
         header: t("ledger.col.description"),
         cell: ({ row }) => {
           const tx = row.original;
+          const accountName = accountNames.get(tx.accountId) ?? t("ledger.unknownAccount");
+          const cardLabel = tx.cardId ? cardNames.get(tx.cardId) : undefined;
           const link =
             (tx.subscriptionId && subscriptionNames.get(tx.subscriptionId)) ||
-            (tx.cardId && cardNames.get(tx.cardId)) ||
+            (cardLabel !== accountName && cardLabel) ||
             null;
           return (
             <div className="flex min-w-0 max-w-xl flex-col gap-0.5 whitespace-normal">
               <span className="font-medium [overflow-wrap:anywhere]">{tx.description}</span>
               <span className="text-muted-foreground text-xs tabular-nums [overflow-wrap:anywhere]">
-                {[
-                  date(tx.occurredOn),
-                  accountNames.get(tx.accountId) ?? t("ledger.unknownAccount"),
-                  tx.category,
-                  link,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {[date(tx.occurredOn), accountName, tx.category, link].filter(Boolean).join(" · ")}
               </span>
             </div>
           );

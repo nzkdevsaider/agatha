@@ -24,4 +24,5 @@ export const common = {
   "table.page": "Page {page} of {total}",
   "table.previous": "Previous",
   "table.next": "Next",
+  "common.cardsList": "Your cards",
 } as const;

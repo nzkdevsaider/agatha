@@ -26,4 +26,5 @@ export const common: Record<keyof typeof source, string> = {
   "table.page": "Página {page} de {total}",
   "table.previous": "Anterior",
   "table.next": "Siguiente",
+  "common.cardsList": "Tus tarjetas",
 };

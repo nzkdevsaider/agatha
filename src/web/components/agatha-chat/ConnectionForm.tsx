@@ -34,7 +34,7 @@ const PRESETS: Record<AiProvider, ProviderFields> = {
 };
 
 function fieldsFor(config: AiPublicConfigView | null, provider: AiProvider): ProviderFields {
-  return config?.profiles[provider] ?? PRESETS[provider];
+  return config?.profiles?.[provider] ?? PRESETS[provider];
 }
 
 export function ConnectionForm() {
@@ -117,7 +117,7 @@ export function ConnectionForm() {
     }
   }
 
-  const hasApiKey = config?.profiles[provider]?.hasApiKey ?? false;
+  const hasApiKey = config?.profiles?.[provider]?.hasApiKey ?? false;
 
   return (
     <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">

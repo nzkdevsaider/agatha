@@ -141,7 +141,13 @@ function AppSidebar({
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip={t("settings.title")} onClick={onOpenSettings}>
+            <SidebarMenuButton
+              tooltip={t("settings.title")}
+              onClick={() => {
+                closeOnMobile();
+                onOpenSettings();
+              }}
+            >
               <Settings aria-hidden="true" />
               <span>{t("settings.title")}</span>
             </SidebarMenuButton>
@@ -225,7 +231,7 @@ export function App() {
             ref={mainRef}
             tabIndex={-1}
             aria-labelledby="route-title"
-            className="mx-auto w-full max-w-6xl px-4 py-6 outline-none md:px-6"
+            className="mx-auto w-full max-w-6xl px-4 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom))] outline-none [[data-chat-corner^=top]_&]:pt-[calc(4.5rem+env(safe-area-inset-top))] md:px-6"
           >
             <h1 id="route-title" className="sr-only">
               {routeTitle}

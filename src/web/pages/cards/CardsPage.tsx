@@ -282,7 +282,7 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
     <section aria-labelledby="cards-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="cards-title" className="font-semibold text-base">
-          {t("nav.cards")}
+          {t("common.cardsList")}
         </h2>
         {cards && cards.length > 0 && (
           <Button onClick={() => setDialogTarget("create")}>

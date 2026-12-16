@@ -44,11 +44,19 @@ export function useDraggableCorner({ onDragStart }: { onDragStart: () => void })
 
   useLayoutEffect(() => {
     storeCorner(corner);
+    document.documentElement.dataset.chatCorner = corner;
     const element = elementRef.current;
     const from = snapFromRef.current;
     snapFromRef.current = null;
     if (element && from) animateSnap(element, from);
   }, [corner]);
+
+  useLayoutEffect(
+    () => () => {
+      delete document.documentElement.dataset.chatCorner;
+    },
+    [],
+  );
 
   function moveTo(next: ChatCorner, from: DOMRect) {
     const element = elementRef.current;
