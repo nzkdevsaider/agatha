@@ -10,11 +10,20 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
-import { api } from "@/lib/api";
+import { type CarryoverRuleView, api } from "@/lib/api";
 import { type FormEvent, useId, useState } from "react";
+import { useMonthNames } from "./monthNames";
 
 type TargetHalf = "Q15" | "Q30";
 
@@ -22,11 +31,14 @@ const TARGET_HALVES: TargetHalf[] = ["Q15", "Q30"];
 
 interface RuleDialogProps {
   open: boolean;
+  rule: CarryoverRuleView | null;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }
 
-export function RuleDialog({ open, onClose, onSaved }: RuleDialogProps) {
+const toDollars = (cents: number) => (cents / 100).toFixed(2);
+
+export function RuleDialog({ open, rule, onClose, onSaved }: RuleDialogProps) {
   const { t } = useI18n();
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
@@ -35,23 +47,35 @@ export function RuleDialog({ open, onClose, onSaved }: RuleDialogProps) {
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
       >
         <DialogHeader>
-          <DialogTitle>{t("rules.addBtn")}</DialogTitle>
+          <DialogTitle>{rule ? t("rules.editTitle") : t("rules.addBtn")}</DialogTitle>
         </DialogHeader>
-        {open && <RuleForm onSaved={onSaved} />}
+        {open && <RuleForm rule={rule} onSaved={onSaved} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function RuleForm({ onSaved }: { onSaved: () => Promise<void> }) {
+function RuleForm({
+  rule,
+  onSaved,
+}: {
+  rule: CarryoverRuleView | null;
+  onSaved: () => Promise<void>;
+}) {
   const { t } = useI18n();
   const id = useId();
-  const [name, setName] = useState("");
-  const [targetMonth, setTargetMonth] = useState("12");
-  const [targetHalf, setTargetHalf] = useState<TargetHalf>("Q15");
-  const [currentNetDollars, setCurrentNetDollars] = useState("534.00");
-  const [reserveDollars, setReserveDollars] = useState("534.00");
-  const [releaseDay, setReleaseDay] = useState("30");
+  const monthNames = useMonthNames();
+  const monthItems = monthNames.map((label, index) => ({ value: String(index + 1), label }));
+  const [name, setName] = useState(rule?.name ?? "");
+  const [targetMonth, setTargetMonth] = useState(String(rule?.targetMonth ?? 12));
+  const [targetHalf, setTargetHalf] = useState<TargetHalf>(rule?.targetHalf ?? "Q15");
+  const [currentNetDollars, setCurrentNetDollars] = useState(
+    rule ? toDollars(rule.expectedCurrentCycleNetCents) : "534.00",
+  );
+  const [reserveDollars, setReserveDollars] = useState(
+    rule ? toDollars(rule.expectedNextCycleReserveCents) : "534.00",
+  );
+  const [releaseDay, setReleaseDay] = useState(String(rule?.releaseDay ?? 30));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,15 +90,24 @@ function RuleForm({ onSaved }: { onSaved: () => Promise<void> }) {
     setPending(true);
     setError(null);
     try {
-      await api.createCarryoverRule({
+      const values = {
         name: name.trim(),
         targetMonth: Number(targetMonth) || 12,
         targetHalf,
         expectedCurrentCycleNetCents: currentCents,
         expectedNextCycleReserveCents: reserveCents,
         releaseDay: Number(releaseDay) || 30,
-        isActive: true,
-      });
+      };
+      if (rule) {
+        const changes = Object.fromEntries(
+          Object.entries(values).filter(
+            ([key, value]) => value !== rule[key as keyof typeof values],
+          ),
+        );
+        if (Object.keys(changes).length > 0) await api.updateCarryoverRule(rule.id, changes);
+      } else {
+        await api.createCarryoverRule({ ...values, isActive: true });
+      }
       await onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("records.requestFailed"));
@@ -119,16 +152,24 @@ function RuleForm({ onSaved }: { onSaved: () => Promise<void> }) {
         <div className="grid grid-cols-2 gap-4">
           <Field>
             <FieldLabel htmlFor={`${id}-month`}>{t("rules.monthLabel")}</FieldLabel>
-            <Input
-              id={`${id}-month`}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={12}
-              className="tabular-nums"
+            <Select
+              items={monthItems}
               value={targetMonth}
-              onChange={(event) => setTargetMonth(event.target.value)}
-            />
+              onValueChange={(value) => value && setTargetMonth(value)}
+            >
+              <SelectTrigger id={`${id}-month`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {monthItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-day`}>{t("rules.releaseDayLabel")}</FieldLabel>
@@ -184,7 +225,13 @@ function RuleForm({ onSaved }: { onSaved: () => Promise<void> }) {
         </DialogClose>
         <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
-          {pending ? t("rules.adding") : t("rules.addBtn")}
+          {rule
+            ? pending
+              ? t("rules.saving")
+              : t("rules.saveBtn")
+            : pending
+              ? t("rules.adding")
+              : t("rules.addBtn")}
         </Button>
       </DialogFooter>
     </form>

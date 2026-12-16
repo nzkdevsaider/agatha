@@ -36,12 +36,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useI18n } from "../i18n";
 import { type CarryoverRuleView, api } from "../lib/api";
 import { RuleDialog } from "./rules/RuleDialog";
+import { useMonthNames } from "./rules/monthNames";
 
 export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
-  const { t, money, date } = useI18n();
+  const { t, money } = useI18n();
+  const monthNames = useMonthNames();
   const [rules, setRules] = useState<CarryoverRuleView[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [dialogRule, setDialogRule] = useState<{ rule: CarryoverRuleView | null } | null>(null);
   const [busyRuleId, setBusyRuleId] = useState<string | null>(null);
   const [ruleToDelete, setRuleToDelete] = useState<CarryoverRuleView | null>(null);
 
@@ -95,8 +97,6 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
   }
 
   const columns = useMemo<ColumnDef<DataTableFeatures, CarryoverRuleView>[]>(() => {
-    const monthName = (month: number) =>
-      date(`2000-${String(month).padStart(2, "0")}-15`, { month: "long" });
     return [
       {
         id: "name",
@@ -112,7 +112,7 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
                 </Badge>
               </div>
               <span className="text-muted-foreground text-xs">
-                {monthName(rule.targetMonth)} {rule.targetHalf}
+                {monthNames[rule.targetMonth - 1]} {rule.targetHalf}
               </span>
               <span className="text-muted-foreground text-xs tabular-nums md:hidden">
                 {t("rules.col.reserve")}: {money(rule.expectedNextCycleReserveCents)} ·{" "}
@@ -183,6 +183,9 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuGroup>
+                    <DropdownMenuItem onClick={() => setDialogRule({ rule })}>
+                      {t("rules.editBtn")}
+                    </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => void handleToggle(rule)}>
                       {rule.isActive ? t("rules.deactivateBtn") : t("rules.activateBtn")}
                     </DropdownMenuItem>
@@ -200,10 +203,10 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
         },
       },
     ];
-  }, [busyRuleId, date, handleToggle, money, t]);
+  }, [busyRuleId, handleToggle, money, monthNames, t]);
 
   const newRuleButton = (
-    <Button onClick={() => setCreating(true)}>
+    <Button onClick={() => setDialogRule({ rule: null })}>
       <Plus data-icon="inline-start" aria-hidden="true" />
       {t("rules.addBtn")}
     </Button>
@@ -249,10 +252,11 @@ export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
       </CardContent>
 
       <RuleDialog
-        open={creating}
-        onClose={() => setCreating(false)}
+        open={dialogRule !== null}
+        rule={dialogRule?.rule ?? null}
+        onClose={() => setDialogRule(null)}
         onSaved={async () => {
-          setCreating(false);
+          setDialogRule(null);
           await Promise.all([loadRules(), onMutated()]);
           toast.add({ title: t("rules.savedNotice"), type: "success" });
         }}
