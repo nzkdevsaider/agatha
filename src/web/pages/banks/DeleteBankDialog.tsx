@@ -81,7 +81,7 @@ export function DeleteBankDialog({ bank, banks, onClose, onDeleted }: DeleteBank
             <FieldLabel htmlFor={id}>{t("banks.delete.migrateTo")}</FieldLabel>
             <Select items={items} value={target} onValueChange={(next) => next && setTarget(next)}>
               <SelectTrigger id={id} className="w-full">
-                <SelectValue />
+                <SelectValue placeholder={t("banks.delete.migratePlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>

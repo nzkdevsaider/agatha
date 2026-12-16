@@ -1,15 +1,19 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 import { SendIcon, SquareIcon } from "lucide-react";
 import { useEffect } from "react";
+import { z } from "zod";
 import { useI18n } from "../../i18n";
+import { fv, useZodForm } from "../../lib/zod-form";
 import { ChatMessages } from "./ChatMessages";
 import type { ChatSession } from "./useChatSession";
+
+const messageSchema = z.object({ message: fv.text(4000) });
 
 const STARTER_KEYS = ["ai.starter1", "ai.starter2", "ai.starter3"] as const;
 
@@ -17,6 +21,7 @@ export function ChatView({ session }: { session: ChatSession }) {
   const { t } = useI18n();
   const { messages, input, setInput, sending, deciding, error, send, stop, decide } = session;
   const { syncProposalStatuses } = session;
+  const form = useZodForm(messageSchema, { message: input });
 
   useEffect(() => {
     void syncProposalStatuses();
@@ -73,18 +78,20 @@ export function ChatView({ session }: { session: ChatSession }) {
       )}
 
       <form
-        onSubmit={(event) => {
-          event.preventDefault();
+        ref={form.formRef}
+        noValidate
+        onSubmit={form.handleSubmit(() => {
+          form.reset();
           void send();
-        }}
-        className="flex items-end gap-2 border-t p-3"
+        })}
+        className="flex items-start gap-2 border-t p-3"
       >
-        <Field className="min-w-0 flex-1">
-          <FieldLabel htmlFor="ai-message" className="sr-only">
+        <Field className="min-w-0 flex-1" data-invalid={form.invalid("message")}>
+          <FieldLabel htmlFor={form.field("message").id} className="sr-only">
             {t("ai.inputLabel")}
           </FieldLabel>
           <Input
-            id="ai-message"
+            {...form.field("message")}
             type="text"
             autoComplete="off"
             value={input}
@@ -92,6 +99,7 @@ export function ChatView({ session }: { session: ChatSession }) {
             placeholder={t("ai.inputPlaceholder")}
             readOnly={sending}
           />
+          <FieldError id={form.errorId("message")}>{form.error("message")}</FieldError>
         </Field>
         {sending ? (
           <Button type="button" variant="outline" onClick={stop}>
@@ -99,7 +107,7 @@ export function ChatView({ session }: { session: ChatSession }) {
             {t("ai.stopBtn")}
           </Button>
         ) : (
-          <Button type="submit" disabled={!input.trim()}>
+          <Button type="submit">
             <SendIcon data-icon="inline-start" aria-hidden="true" />
             {t("ai.sendBtn")}
           </Button>

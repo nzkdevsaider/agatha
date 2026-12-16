@@ -1,7 +1,7 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -13,7 +13,9 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
+import { fv, useZodForm } from "@/lib/zod-form";
 import { useCallback, useEffect, useState } from "react";
+import { z } from "zod";
 import { useI18n } from "../../i18n";
 import { type AiProvider, type AiPublicConfigView, api } from "../../lib/api";
 
@@ -21,6 +23,20 @@ interface ProviderFields {
   baseUrl: string;
   model: string;
 }
+
+const connectionSchema = z.object({
+  baseUrl: z
+    .string()
+    .trim()
+    .min(1, "validation.required")
+    .url("ai.validation.url")
+    .refine((value) => /^https?:\/\//i.test(value), "ai.validation.url"),
+  model: fv.text(200),
+  apiKey: z
+    .string()
+    .trim()
+    .transform((value) => value || undefined),
+});
 
 const PROVIDERS: AiProvider[] = ["ollama", "gemini", "custom"];
 
@@ -48,6 +64,7 @@ export function ConnectionForm() {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useZodForm(connectionSchema, { baseUrl, model, apiKey });
 
   const providerItems = PROVIDERS.map((value) => ({ value, label: t(`ai.provider.${value}`) }));
 
@@ -73,19 +90,20 @@ export function ConnectionForm() {
     setBaseUrl(fields.baseUrl);
     setModel(fields.model);
     setApiKey("");
+    form.edit("baseUrl");
+    form.edit("model");
   }
 
-  async function handleSave(event: React.FormEvent) {
-    event.preventDefault();
+  async function handleSave(values: z.output<typeof connectionSchema>) {
     setError(null);
     setSaving(true);
     try {
       const updated = await api.updateAiConfig({
         provider,
-        baseUrl: baseUrl.trim(),
-        model: model.trim(),
+        baseUrl: values.baseUrl,
+        model: values.model,
         redactPii,
-        apiKey: apiKey.trim() || undefined,
+        apiKey: values.apiKey,
       });
       applyConfig(updated);
       toast.add({ title: t("manage.savedNotice"), type: "success" });
@@ -120,7 +138,12 @@ export function ConnectionForm() {
   const hasApiKey = config?.profiles?.[provider]?.hasApiKey ?? false;
 
   return (
-    <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(handleSave)}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4"
+    >
       <FieldGroup>
         {config && (
           <p className="text-sm text-muted-foreground">
@@ -141,7 +164,7 @@ export function ConnectionForm() {
             }}
           >
             <SelectTrigger id="ai-provider" className="w-full">
-              <SelectValue />
+              <SelectValue placeholder={t("ai.providerPlaceholder")} />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
@@ -155,34 +178,47 @@ export function ConnectionForm() {
           </Select>
         </Field>
 
-        <Field>
-          <FieldLabel htmlFor="ai-base-url">{t("ai.baseUrlLabel")}</FieldLabel>
+        <Field data-invalid={form.invalid("baseUrl")}>
+          <FieldLabel htmlFor={form.field("baseUrl").id}>{t("ai.baseUrlLabel")}</FieldLabel>
           <Input
-            id="ai-base-url"
+            {...form.field("baseUrl")}
             type="url"
             required
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            placeholder={t("ai.baseUrlPlaceholder")}
             value={baseUrl}
             onChange={(event) => setBaseUrl(event.target.value)}
           />
+          <FieldError id={form.errorId("baseUrl")}>{form.error("baseUrl")}</FieldError>
         </Field>
 
-        <Field>
-          <FieldLabel htmlFor="ai-model">{t("ai.modelLabel")}</FieldLabel>
+        <Field data-invalid={form.invalid("model")}>
+          <FieldLabel htmlFor={form.field("model").id}>{t("ai.modelLabel")}</FieldLabel>
           <Input
-            id="ai-model"
+            {...form.field("model")}
             type="text"
             required
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            placeholder={t("ai.modelPlaceholder")}
             value={model}
             onChange={(event) => setModel(event.target.value)}
           />
+          <FieldError id={form.errorId("model")}>{form.error("model")}</FieldError>
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="ai-api-key">{t("ai.apiKeyLabel")}</FieldLabel>
+          <FieldLabel htmlFor={form.field("apiKey").id}>{t("ai.apiKeyLabel")}</FieldLabel>
           <Input
-            id="ai-api-key"
+            {...form.field("apiKey")}
             type="password"
             autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            placeholder={t("ai.apiKeyPlaceholder")}
             value={apiKey}
             onChange={(event) => setApiKey(event.target.value)}
           />

@@ -4,6 +4,7 @@ export const settings: Record<keyof typeof source, string> = {
   "settings.title": "Configuración",
   "settings.description": "Preferencias de cada módulo y configuración general del sistema.",
   "settings.save": "Guardar",
+  "settings.placeholder": "Ej.: {example}…",
   "settings.saved": "Configuración guardada.",
   "settings.loading": "Cargando configuración…",
   "settings.module.settings": "General",

@@ -9,7 +9,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -25,7 +32,9 @@ import { toast } from "@/components/ui/toast";
 import { type Locale, translate, useI18n } from "@/i18n";
 import type { TranslationKey } from "@/i18n/en";
 import { type SettingItemView, type SettingValue, api } from "@/lib/api";
-import { useEffect, useId, useState } from "react";
+import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
+import { useEffect, useId, useMemo, useState } from "react";
+import { z } from "zod";
 
 const LOCALE_KEY = "general.locale";
 
@@ -37,20 +46,33 @@ function groupByModule(items: SettingItemView[]): Map<string, SettingItemView[]>
   return groups;
 }
 
-function isValid(item: SettingItemView, value: SettingValue): boolean {
-  if (item.type !== "number") return true;
-  return (
-    typeof value === "number" && Number.isInteger(value) && value >= item.min && value <= item.max
+function settingsSchema(items: SettingItemView[]) {
+  return z.object(
+    Object.fromEntries(
+      items.map((item) => [
+        item.key,
+        item.type === "number"
+          ? fv.integer(item.min, item.max)
+          : item.type === "text"
+            ? fv.optionalText(item.maxLength ?? 200)
+            : z.union([z.string(), z.boolean()]),
+      ]),
+    ),
   );
+}
+
+function formValue(item: SettingItemView, value: SettingValue): string | boolean {
+  return typeof value === "number" ? String(value) : value;
 }
 
 interface SettingFieldProps {
   item: SettingItemView;
-  value: SettingValue;
-  onChange: (value: SettingValue) => void;
+  value: string | boolean;
+  form: ZodForm;
+  onChange: (value: string | boolean) => void;
 }
 
-function SettingField({ item, value, onChange }: SettingFieldProps) {
+function SettingField({ item, value, form, onChange }: SettingFieldProps) {
   const { t } = useI18n();
   const id = useId();
   const label = t(`settings.item.${item.key}` as TranslationKey);
@@ -65,31 +87,32 @@ function SettingField({ item, value, onChange }: SettingFieldProps) {
       );
     case "text":
       return (
-        <Field>
-          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <Field data-invalid={form.invalid(item.key)}>
+          <FieldLabel htmlFor={form.field(item.key).id}>{label}</FieldLabel>
           <Input
-            id={id}
+            {...form.field(item.key)}
             value={String(value)}
             maxLength={item.maxLength}
+            placeholder={t("settings.placeholder", { example: item.default })}
             onChange={(event) => onChange(event.target.value)}
           />
+          <FieldError id={form.errorId(item.key)}>{form.error(item.key)}</FieldError>
         </Field>
       );
     case "number":
       return (
-        <Field>
-          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <Field data-invalid={form.invalid(item.key)}>
+          <FieldLabel htmlFor={form.field(item.key).id}>{label}</FieldLabel>
           <Input
-            id={id}
-            type="number"
+            {...form.field(item.key)}
+            type="text"
             inputMode="numeric"
-            min={item.min}
-            max={item.max}
             className="tabular-nums"
-            aria-invalid={!isValid(item, value)}
-            value={typeof value === "number" && !Number.isNaN(value) ? value : ""}
-            onChange={(event) => onChange(event.target.valueAsNumber)}
+            placeholder={t("settings.placeholder", { example: item.default })}
+            value={String(value)}
+            onChange={(event) => onChange(event.target.value)}
           />
+          <FieldError id={form.errorId(item.key)}>{form.error(item.key)}</FieldError>
         </Field>
       );
     case "select": {
@@ -127,7 +150,7 @@ function SettingField({ item, value, onChange }: SettingFieldProps) {
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, locale: activeLocale, setLocale } = useI18n();
   const [items, setItems] = useState<SettingItemView[] | null>(null);
-  const [edits, setEdits] = useState<Record<string, SettingValue>>({});
+  const [edits, setEdits] = useState<Record<string, string | boolean>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -142,21 +165,25 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       .catch((err) => setError(err instanceof Error ? err.message : t("records.requestFailed")));
   }, [open, t]);
 
-  const currentValue = (item: SettingItemView) => edits[item.key] ?? item.value;
+  const currentValue = (item: SettingItemView) => edits[item.key] ?? formValue(item, item.value);
   const changed = (items ?? []).filter(
-    (item) => item.key in edits && edits[item.key] !== item.value,
+    (item) => item.key in edits && edits[item.key] !== formValue(item, item.value),
   );
-  const canSave = changed.length > 0 && changed.every((item) => isValid(item, currentValue(item)));
+  const schema = useMemo(() => settingsSchema(items ?? []), [items]);
+  const form = useZodForm(
+    schema,
+    Object.fromEntries((items ?? []).map((item) => [item.key, currentValue(item)])),
+  );
 
-  async function save() {
+  async function save(values: Record<string, SettingValue>) {
     setSaving(true);
     setError(null);
     try {
       for (const item of changed) {
-        await api.updateSetting(item.key, currentValue(item));
+        await api.updateSetting(item.key, values[item.key] as SettingValue);
       }
       const localeChange = changed.find((item) => item.key === LOCALE_KEY);
-      const nextLocale = localeChange ? (currentValue(localeChange) as Locale) : activeLocale;
+      const nextLocale = localeChange ? (values[LOCALE_KEY] as Locale) : activeLocale;
       setLocale(nextLocale);
       toast.add({ title: translate(nextLocale, "settings.saved"), type: "success" });
       onClose();
@@ -188,34 +215,42 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {items && (
-          <FieldGroup>
-            {[...groupByModule(items)].map(([module, moduleItems]) => (
-              <FieldSet key={module}>
-                <FieldLegend>{t(`settings.module.${module}` as TranslationKey)}</FieldLegend>
-                <FieldGroup>
-                  {moduleItems.map((item) => (
-                    <SettingField
-                      key={item.key}
-                      item={item}
-                      value={currentValue(item)}
-                      onChange={(value) =>
-                        setEdits((previous) => ({ ...previous, [item.key]: value }))
-                      }
-                    />
-                  ))}
-                </FieldGroup>
-              </FieldSet>
-            ))}
-          </FieldGroup>
-        )}
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>{t("common.close")}</DialogClose>
-          <Button disabled={!canSave || saving} onClick={() => void save()}>
-            {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}
-            {t("settings.save")}
-          </Button>
-        </DialogFooter>
+        <form
+          ref={form.formRef}
+          noValidate
+          onSubmit={form.handleSubmit(save)}
+          className="flex flex-col gap-6"
+        >
+          {items && (
+            <FieldGroup>
+              {[...groupByModule(items)].map(([module, moduleItems]) => (
+                <FieldSet key={module}>
+                  <FieldLegend>{t(`settings.module.${module}` as TranslationKey)}</FieldLegend>
+                  <FieldGroup>
+                    {moduleItems.map((item) => (
+                      <SettingField
+                        key={item.key}
+                        item={item}
+                        value={currentValue(item)}
+                        form={form}
+                        onChange={(value) =>
+                          setEdits((previous) => ({ ...previous, [item.key]: value }))
+                        }
+                      />
+                    ))}
+                  </FieldGroup>
+                </FieldSet>
+              ))}
+            </FieldGroup>
+          )}
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{t("common.close")}</DialogClose>
+            <Button type="submit" disabled={changed.length === 0 || saving}>
+              {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}
+              {t("settings.save")}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

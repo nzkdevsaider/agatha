@@ -8,12 +8,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type BankView, api } from "@/lib/api";
-import { type FormEvent, useId, useState } from "react";
+import { fv, useZodForm } from "@/lib/zod-form";
+import { useState } from "react";
+import { z } from "zod";
+
+const bankSchema = z.object({ name: fv.text(80) });
 
 export type BankDialogTarget = "create" | BankView;
 
@@ -50,20 +54,19 @@ function BankForm({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useI18n();
-  const id = useId();
   const [name, setName] = useState(bank?.name ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useZodForm(bankSchema, { name });
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(values: z.output<typeof bankSchema>) {
     setPending(true);
     setError(null);
     try {
       if (bank) {
-        await api.updateBank(bank.id, { name: name.trim() });
+        await api.updateBank(bank.id, { name: values.name });
       } else {
-        await api.createBank(name.trim());
+        await api.createBank(values.name);
       }
       await onSaved();
     } catch (err) {
@@ -73,19 +76,26 @@ function BankForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-name`}>{t("banks.field.name")}</FieldLabel>
+        <Field data-invalid={form.invalid("name")}>
+          <FieldLabel htmlFor={form.field("name").id}>{t("banks.field.name")}</FieldLabel>
           <Input
-            id={`${id}-name`}
+            {...form.field("name")}
             required
             maxLength={80}
             autoComplete="off"
+            placeholder={t("banks.field.namePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
           {bank && <FieldDescription>{t("banks.renameHint")}</FieldDescription>}
+          <FieldError id={form.errorId("name")}>{form.error("name")}</FieldError>
         </Field>
       </FieldGroup>
 
@@ -99,7 +109,7 @@ function BankForm({
         <DialogClose render={<Button variant="outline" disabled={pending} />}>
           {t("banks.cancel")}
         </DialogClose>
-        <Button type="submit" disabled={pending || name.trim() === ""}>
+        <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending ? t("banks.saving") : bank ? t("banks.save") : t("banks.create")}
         </Button>

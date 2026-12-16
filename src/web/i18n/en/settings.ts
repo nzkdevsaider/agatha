@@ -2,6 +2,7 @@ export const settings = {
   "settings.title": "Settings",
   "settings.description": "Preferences for each module and general system settings.",
   "settings.save": "Save",
+  "settings.placeholder": "e.g. {example}…",
   "settings.saved": "Settings saved.",
   "settings.loading": "Loading settings…",
   "settings.module.settings": "General",

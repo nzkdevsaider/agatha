@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -21,16 +21,27 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type AccountView, api } from "@/lib/api";
-import { dollarsToCents } from "@/lib/utils";
+import { fv, useZodForm } from "@/lib/zod-form";
 import { BankSelect } from "@/pages/banks/BankSelect";
-import { type FormEvent, useId, useState } from "react";
+import { useState } from "react";
+import { z } from "zod";
 
 export type AccountDialogTarget = "create" | AccountView;
 
 type BankAccountType = "Checking" | "Savings";
 
 const BANK_ACCOUNT_TYPES: BankAccountType[] = ["Checking", "Savings"];
-const LAST4_PATTERN = /^\d{4}$/;
+
+const accountSchema = z.object({
+  name: fv.text(80),
+  type: z.enum(["Checking", "Savings"]),
+  bank: fv.optionalText(80),
+  last4: z
+    .string()
+    .regex(/^(\d{4})?$/, "accounts.invalidLast4")
+    .transform((value) => (value === "" ? null : value)),
+  openingBalance: fv.optionalMoney({ allowNegative: true }),
+});
 
 interface AccountDialogProps {
   target: AccountDialogTarget | null;
@@ -65,7 +76,6 @@ function AccountForm({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useI18n();
-  const id = useId();
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<BankAccountType>(
     account?.type === "Savings" ? "Savings" : "Checking",
@@ -75,23 +85,18 @@ function AccountForm({
   const [openingBalance, setOpeningBalance] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const last4Invalid = last4 !== "" && !LAST4_PATTERN.test(last4);
+  const form = useZodForm(accountSchema, { name, type, bank, last4, openingBalance });
 
   const typeItems = BANK_ACCOUNT_TYPES.map((value) => ({
     value,
     label: t(`accounts.type.${value}`),
   }));
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (last4 !== "" && !LAST4_PATTERN.test(last4)) {
-      setError(t("accounts.invalidLast4"));
-      return;
-    }
+  async function submit(values: z.output<typeof accountSchema>) {
     const details = {
-      name: name.trim(),
-      bank: bank.trim() === "" ? null : bank.trim(),
-      last4: last4 === "" ? null : last4,
+      name: values.name,
+      bank: values.bank === "" ? null : values.bank,
+      last4: values.last4,
     };
     setPending(true);
     setError(null);
@@ -101,8 +106,8 @@ function AccountForm({
       } else {
         await api.createAccount({
           ...details,
-          type,
-          openingBalanceCents: dollarsToCents(openingBalance) ?? 0,
+          type: values.type,
+          openingBalanceCents: values.openingBalance ?? 0,
         });
       }
       await onSaved();
@@ -113,29 +118,40 @@ function AccountForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-6">
+    <form
+      ref={form.formRef}
+      noValidate
+      onSubmit={form.handleSubmit(submit)}
+      className="flex flex-col gap-6"
+    >
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor={`${id}-name`}>{t("accounts.field.name")}</FieldLabel>
+        <Field data-invalid={form.invalid("name")}>
+          <FieldLabel htmlFor={form.field("name").id}>{t("accounts.field.name")}</FieldLabel>
           <Input
-            id={`${id}-name`}
+            {...form.field("name")}
             required
             maxLength={80}
             autoComplete="off"
+            placeholder={t("accounts.field.namePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+          <FieldError id={form.errorId("name")}>{form.error("name")}</FieldError>
         </Field>
         {!account && (
-          <Field>
-            <FieldLabel htmlFor={`${id}-type`}>{t("accounts.field.type")}</FieldLabel>
+          <Field data-invalid={form.invalid("type")}>
+            <FieldLabel htmlFor={form.field("type").id}>{t("accounts.field.type")}</FieldLabel>
             <Select
               items={typeItems}
               value={type}
-              onValueChange={(value) => value && setType(value as BankAccountType)}
+              onValueChange={(value) => {
+                if (!value) return;
+                form.edit("type");
+                setType(value as BankAccountType);
+              }}
             >
-              <SelectTrigger id={`${id}-type`} className="w-full">
-                <SelectValue />
+              <SelectTrigger {...form.field("type")} className="w-full">
+                <SelectValue placeholder={t("accounts.field.typePlaceholder")} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
@@ -147,40 +163,57 @@ function AccountForm({
                 </SelectGroup>
               </SelectContent>
             </Select>
+            <FieldError id={form.errorId("type")}>{form.error("type")}</FieldError>
           </Field>
         )}
         <div className="grid grid-cols-2 gap-4">
-          <Field className="col-span-2 sm:col-span-1">
-            <FieldLabel htmlFor={`${id}-bank`}>{t("accounts.field.bank")}</FieldLabel>
-            <BankSelect id={`${id}-bank`} value={bank} onChange={setBank} optional />
+          <Field className="col-span-2 sm:col-span-1" data-invalid={form.invalid("bank")}>
+            <FieldLabel htmlFor={form.field("bank").id}>{t("accounts.field.bank")}</FieldLabel>
+            <BankSelect
+              {...form.field("bank")}
+              value={bank}
+              onChange={(next) => {
+                form.edit("bank");
+                setBank(next);
+              }}
+              optional
+            />
+            <FieldError id={form.errorId("bank")}>{form.error("bank")}</FieldError>
           </Field>
-          <Field className="col-span-2 sm:col-span-1" data-invalid={last4Invalid || undefined}>
-            <FieldLabel htmlFor={`${id}-last4`}>{t("accounts.field.last4")}</FieldLabel>
+          <Field className="col-span-2 sm:col-span-1" data-invalid={form.invalid("last4")}>
+            <FieldLabel htmlFor={form.field("last4").id}>{t("accounts.field.last4")}</FieldLabel>
             <Input
-              id={`${id}-last4`}
+              {...form.field("last4")}
+              type="text"
               inputMode="numeric"
               autoComplete="off"
               maxLength={4}
-              pattern="\d{4}"
               className="tabular-nums"
-              aria-invalid={last4Invalid || undefined}
+              placeholder={t("accounts.field.last4Placeholder")}
               value={last4}
               onChange={(event) => setLast4(event.target.value.replace(/\D/g, ""))}
             />
+            <FieldError id={form.errorId("last4")}>{form.error("last4")}</FieldError>
           </Field>
         </div>
         {!account && (
-          <Field>
-            <FieldLabel htmlFor={`${id}-opening`}>{t("accounts.field.openingBalance")}</FieldLabel>
+          <Field data-invalid={form.invalid("openingBalance")}>
+            <FieldLabel htmlFor={form.field("openingBalance").id}>
+              {t("accounts.field.openingBalance")}
+            </FieldLabel>
             <Input
-              id={`${id}-opening`}
-              type="number"
+              {...form.field("openingBalance")}
+              type="text"
               inputMode="decimal"
-              step="0.01"
+              autoComplete="off"
               className="tabular-nums"
+              placeholder={t("accounts.field.openingBalancePlaceholder")}
               value={openingBalance}
               onChange={(event) => setOpeningBalance(event.target.value)}
             />
+            <FieldError id={form.errorId("openingBalance")}>
+              {form.error("openingBalance")}
+            </FieldError>
           </Field>
         )}
       </FieldGroup>
