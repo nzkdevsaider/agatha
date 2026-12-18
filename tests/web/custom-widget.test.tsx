@@ -92,4 +92,48 @@ describe("custom widget content", () => {
       expect(html).toContain(text);
     }
   });
+
+  test("a cycle column shows the month and the half of the pay cycle instead of its id", () => {
+    const cycleFacts = {
+      ...facts,
+      pendingPreviousObligations: [
+        {
+          name: "Seguro",
+          category: "Insurance",
+          status: "Overdue",
+          expectedCents: 4000,
+          actualCents: null,
+          dueDate: "2026-12-05",
+          maxGraceDays: 0,
+          payCycleId: "2026-11-Q30",
+        },
+      ],
+    } as DashboardFacts;
+    const html = renderToString(
+      <I18nProvider>
+        <CustomWidgetContent
+          spec={{
+            root: "table",
+            elements: {
+              table: {
+                type: "Table",
+                props: {
+                  dataset: "previousUnpaidObligations",
+                  columns: [{ field: "cycle", label: "Ciclo", format: "cycle" }],
+                },
+                children: [],
+              },
+            },
+          }}
+          rowsOf={(id: DatasetId) => evaluateDataset(id, cycleFacts).rows}
+          formatUsd={(dollars: number) => `$${dollars}`}
+          metricOf={(id: MetricId) => evaluateMetric(id, cycleFacts)}
+          labelOf={(id: MetricId) => id}
+          format={(metric) => String(metric.value)}
+        />
+      </I18nProvider>,
+    );
+    expect(html).toContain("2026 · Q30");
+    expect(html).not.toContain("2026-11-Q30");
+  });
 });

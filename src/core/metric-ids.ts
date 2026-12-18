@@ -16,6 +16,8 @@ export type MetricId = (typeof METRIC_IDS)[number];
 export const DATASET_IDS = [
   "forecast",
   "obligations",
+  "unpaidObligations",
+  "previousUnpaidObligations",
   "accounts",
   "cards",
   "leaks",

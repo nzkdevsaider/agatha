@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { type CivilDate, type PayCycleId, formatCivilDate, nextPayCycle } from "../core/calendar";
 import { assessSpending, isUnpaidObligationStatus } from "../core/cycles";
@@ -9,6 +10,7 @@ import {
   describeDatasetCatalog,
   describeMetricCatalog,
 } from "../core/dashboard";
+import { invalid } from "../core/errors";
 import { cents } from "../core/money";
 import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
 import { describeWidgetCatalog } from "../core/widget-catalog";
@@ -70,18 +72,19 @@ export const dashboardModule: AgathaModule = {
           remove: z.array(z.string()).max(24).default([]),
           locale: z.enum(["es", "en"]).default("es"),
         },
-        ({ widgets, remove, locale }) =>
-          dashboardService.setLayout(
-            {
-              widgets: applyWidgetChanges(
-                dashboardService.getLayout().layout.widgets,
-                widgets,
-                remove,
-                (widget) => widgetName(widget, locale),
-              ),
-            },
-            "ai",
-          ),
+        ({ widgets, remove, locale }) => {
+          const current = dashboardService.getLayout().layout.widgets;
+          const next = applyWidgetChanges(current, widgets, remove, (widget) =>
+            widgetName(widget, locale),
+          );
+          if (isDeepStrictEqual(next, current)) {
+            throw invalid(
+              "DASHBOARD_UNCHANGED",
+              "The dashboard did not change: every widget you sent is already exactly like that. Do not tell the user it changed. To change what a card shows, send a custom card with that card's id, built from the customCards catalog and the datasets in describe_dashboard.",
+            );
+          }
+          return dashboardService.setLayout({ widgets: next }, "ai");
+        },
       ),
       moduleTool("undo_dashboard_layout", "Restores the previous dashboard layout.", {}, () =>
         dashboardService.undo(),

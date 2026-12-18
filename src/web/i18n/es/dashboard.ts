@@ -60,6 +60,8 @@ export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.dataset.cards": "Deuda por tarjeta",
   "dashboard.dataset.leaks": "Fugas por tipo",
   "dashboard.dataset.netWorth": "Patrimonio neto por quincena",
+  "dashboard.dataset.unpaidObligations": "Obligaciones sin pagar",
+  "dashboard.dataset.previousUnpaidObligations": "Ciclos anteriores",
   "dashboard.rangeLabel": "Período",
   "dashboard.range.1m": "1 mes",
   "dashboard.range.3m": "3 meses",

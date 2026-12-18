@@ -186,6 +186,61 @@ describe("dashboard formulas", () => {
     expect(metric.verified).toBe(true);
   });
 
+  test("the unpaid obligations dataset lists only this cycle's unpaid obligations with the days left before they turn overdue", () => {
+    const dataset = evaluateDataset("unpaidObligations", {
+      ...facts,
+      today: "2026-12-18",
+      obligations: [
+        { ...facts.obligations[0], maxGraceDays: 3 },
+        { ...facts.obligations[1], maxGraceDays: 0 },
+        {
+          name: "Agua",
+          category: "Utilities",
+          status: "Overdue",
+          expectedCents: 2500,
+          actualCents: null,
+          dueDate: "2026-12-16",
+          maxGraceDays: 1,
+        },
+      ],
+    } as never);
+
+    expect(dataset.rows).toEqual([
+      { name: "Luz", dueDate: "2026-12-20", amount: 120, status: "Upcoming", daysUntilOverdue: 6 },
+      { name: "Agua", dueDate: "2026-12-16", amount: 25, status: "Overdue", daysUntilOverdue: 0 },
+    ]);
+  });
+
+  test("the previous unpaid obligations dataset tells the cycle each pending obligation belongs to", () => {
+    const dataset = evaluateDataset("previousUnpaidObligations", {
+      ...facts,
+      today: "2026-12-18",
+      pendingPreviousObligations: [
+        {
+          name: "Seguro",
+          category: "Insurance",
+          status: "Overdue",
+          expectedCents: 4000,
+          actualCents: null,
+          dueDate: "2026-12-05",
+          maxGraceDays: 0,
+          payCycleId: "2026-11-Q30",
+        },
+      ],
+    } as never);
+
+    expect(dataset.rows).toEqual([
+      {
+        name: "Seguro",
+        cycle: "2026-11-Q30",
+        dueDate: "2026-12-05",
+        amount: 40,
+        status: "Overdue",
+        daysUntilOverdue: 0,
+      },
+    ]);
+  });
+
   test("datasets expose rows in dollars and prove derived fields", () => {
     const forecast = evaluateDataset("forecast", facts);
     expect(forecast.rows).toEqual([

@@ -10,7 +10,7 @@ const TableColumnSchema = z
   .object({
     field: z.string().regex(/^[A-Za-z]{1,30}$/, "Use a field name of the dataset"),
     label: z.string().trim().min(1).max(30),
-    format: z.enum(["text", "usd"]).nullable(),
+    format: z.enum(["text", "usd", "cycle"]).nullable(),
   })
   .strict();
 
@@ -52,7 +52,7 @@ const COMPONENTS = {
       columns: z.array(TableColumnSchema).min(1).max(5),
     }),
     description:
-      "A table with every row of one dataset (see datasets in describe_dashboard). columns: field (a field of that dataset), label (header in the user's language), format usd for money fields, text otherwise. Use it for lists such as accounts with their balances, cards or obligations.",
+      "A table with every row of one dataset (see datasets in describe_dashboard). columns: field (a field of that dataset), label (header in the user's language), format usd for money fields, cycle for pay cycle ids (shown as month and Q15/Q30), text otherwise. To show only some rows, pick the dataset that already holds them (for example unpaidObligations or previousUnpaidObligations); a card can stack a Text heading and a Table per group. Use it for lists such as accounts with their balances, cards or obligations.",
   },
 };
 

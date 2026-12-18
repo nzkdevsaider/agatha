@@ -1,11 +1,24 @@
 import { z } from "zod";
+import { type CivilDate, addDays, daysBetweenInclusive } from "./calendar";
 import { type ObligationStatus, isUnpaidObligationStatus } from "./cycles";
 import { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId } from "./metric-ids";
 import { datasetsInSpec, findWidgetSpecIssues } from "./widget-catalog";
 
 export { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId };
 
+interface ObligationFact {
+  name: string;
+  category: string;
+  status: string;
+  expectedCents: number;
+  actualCents: number | null;
+  dueDate: string;
+  maxGraceDays?: number;
+  fundedSeparately?: boolean;
+}
+
 export interface DashboardFacts {
+  today?: string;
   summary: {
     freeCashCents: number;
     quarantinedCents: number;
@@ -22,15 +35,8 @@ export interface DashboardFacts {
     balanceCents: number;
     creditLimitCents?: number | null;
   }>;
-  obligations: Array<{
-    name: string;
-    category: string;
-    status: string;
-    expectedCents: number;
-    actualCents: number | null;
-    dueDate: string;
-    fundedSeparately?: boolean;
-  }>;
+  obligations: ObligationFact[];
+  pendingPreviousObligations?: Array<ObligationFact & { payCycleId: string }>;
   creditCards: Array<{ name: string; debtCents: number }>;
   leaks: Array<{ code: string; amountCents: number }>;
   forecast: Array<{
@@ -457,6 +463,40 @@ const dollars = (valueCents: number) => valueCents / 100;
 const dollarsOrNull = (valueCents: number | null | undefined) =>
   valueCents === null || valueCents === undefined ? null : dollars(valueCents);
 
+function daysUntilOverdue(obligation: ObligationFact, today: string | undefined): number | null {
+  if (!today) return null;
+  const firstOverdueDay = addDays(
+    obligation.dueDate as CivilDate,
+    (obligation.maxGraceDays ?? 0) + 1,
+  );
+  return Math.max(0, daysBetweenInclusive(today as CivilDate, firstOverdueDay) - 1);
+}
+
+function unpaidObligationRow(obligation: ObligationFact, today: string | undefined) {
+  return {
+    name: obligation.name,
+    dueDate: obligation.dueDate,
+    amount: dollars(obligation.expectedCents),
+    status: obligation.status,
+    daysUntilOverdue: daysUntilOverdue(obligation, today),
+  };
+}
+
+const isUnpaid = (obligation: ObligationFact) =>
+  isUnpaidObligationStatus(obligation.status as ObligationStatus);
+
+const UNPAID_OBLIGATION_FIELDS: DatasetField[] = [
+  { name: "name", description: "Obligation name" },
+  { name: "dueDate", description: "Due date (YYYY-MM-DD)" },
+  { name: "amount", description: "Expected amount (USD)" },
+  { name: "status", description: "Upcoming, Due, GracePeriod or Overdue" },
+  {
+    name: "daysUntilOverdue",
+    description: "Days left before the obligation is marked Overdue, 0 once it is",
+    formula: "daysUntilOverdue = max(0, dueDate + grace days + 1 − today)",
+  },
+];
+
 function availableCents(account: DashboardFacts["accounts"][number]): number | null {
   if (account.type !== "CreditCard") return account.balanceCents;
   if (account.creditLimitCents === null || account.creditLimitCents === undefined) return null;
@@ -568,6 +608,29 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
     ],
     rows: (facts) =>
       facts.creditCards.map((card) => ({ name: card.name, debt: dollars(card.debtCents) })),
+  },
+  unpaidObligations: {
+    description:
+      "Obligations of the current pay cycle that are not paid yet, with the days left before they turn overdue",
+    sources: ["cycle_obligations", "recurring_templates.max_grace_days"],
+    fields: UNPAID_OBLIGATION_FIELDS,
+    rows: (facts) =>
+      facts.obligations.filter(isUnpaid).map((ob) => unpaidObligationRow(ob, facts.today)),
+  },
+  previousUnpaidObligations: {
+    description:
+      "Obligations of earlier pay cycles still unpaid, oldest due date first, each with the cycle it belongs to",
+    sources: ["cycle_obligations", "recurring_templates.max_grace_days"],
+    fields: [
+      UNPAID_OBLIGATION_FIELDS[0] as DatasetField,
+      { name: "cycle", description: "Pay cycle id it belongs to (YYYY-MM-Q15 or YYYY-MM-Q30)" },
+      ...UNPAID_OBLIGATION_FIELDS.slice(1),
+    ],
+    rows: (facts) =>
+      (facts.pendingPreviousObligations ?? []).map((ob) => {
+        const { name, ...rest } = unpaidObligationRow(ob, facts.today);
+        return { name, cycle: ob.payCycleId, ...rest };
+      }),
   },
   leaks: {
     description: "Money leaks detected in the current cycle",
@@ -923,7 +986,12 @@ export function applyWidgetChanges(
         { ...placementOf(existing), ...upsert, id: existing.id },
         defaultTitleOf,
       );
-    else widgets[index] = keepingTitleOf(existing, { ...upsert, id: existing.id }, defaultTitleOf);
+    else
+      widgets[index] = keepingTitleOf(
+        existing,
+        { ...placementOf(existing), ...upsert, id: existing.id },
+        defaultTitleOf,
+      );
   }
   return widgets;
 }

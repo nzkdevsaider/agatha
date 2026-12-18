@@ -465,6 +465,34 @@ describe("set_dashboard_layout tool", () => {
     expect(service.getLayout().layout.widgets.map((w) => w.id)).toEqual(["accounts-table-card"]);
   });
 
+  test("sending a card exactly as it is fails instead of reporting a change", () => {
+    const before = service.getHistory().items.length;
+    const leaks = service.getLayout().layout.widgets.find((w) => w.id === "leaks");
+
+    expect(() => setLayout({ widgets: [leaks] })).toThrow(/did not change/);
+    expect(service.getHistory().items).toHaveLength(before);
+  });
+
+  test("changing a card of the same kind keeps the size and position it had", () => {
+    service.setLayout({
+      widgets: [
+        { id: "free-cash", kind: "metric", metric: "freeCash", span: 5, rows: 1, x: 2, y: 0 },
+      ],
+    });
+
+    setLayout({ widgets: [{ id: "free-cash", kind: "metric", metric: "committed" }] });
+
+    expect(service.getLayout().layout.widgets[0]).toEqual({
+      id: "free-cash",
+      kind: "metric",
+      metric: "committed",
+      span: 5,
+      rows: 1,
+      x: 2,
+      y: 0,
+    });
+  });
+
   test("a custom card with a spec outside the catalog is rejected and the layout stays", () => {
     const before = service.getLayout().layout;
     const invalid = {

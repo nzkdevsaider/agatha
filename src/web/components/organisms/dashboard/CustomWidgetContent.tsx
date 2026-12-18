@@ -7,6 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { createContext, useContext } from "react";
 import type { DatasetId, DatasetRow, MetricEvaluation, MetricId } from "../../../../core/dashboard";
 import { widgetCatalog } from "../../../../core/widget-catalog";
+import { useI18n } from "../../../i18n";
 
 interface MetricPresenter {
   metricOf: (id: MetricId) => MetricEvaluation;
@@ -80,6 +81,9 @@ const { registry } = defineRegistry(widgetCatalog, {
     ),
     Table: ({ props }) => {
       const { rowsOf, formatUsd } = useMetricPresenter();
+      const { date } = useI18n();
+      const cycleLabel = (payCycleId: string) =>
+        `${date(`${payCycleId.slice(0, 7)}-01`, { month: "short", year: "numeric" })} · ${payCycleId.slice(8)}`;
       return (
         <DataTable<DatasetRow>
           data={rowsOf(props.dataset)}
@@ -91,6 +95,7 @@ const { registry } = defineRegistry(widgetCatalog, {
               meta: format === "usd" ? { className: "text-right" } : undefined,
               cell: ({ row }) => {
                 const value = row.original[field];
+                if (format === "cycle" && typeof value === "string") return cycleLabel(value);
                 if (format !== "usd" || typeof value !== "number") return value ?? "—";
                 return (
                   <span className={cn("tabular-nums", value < 0 && "text-danger")}>
