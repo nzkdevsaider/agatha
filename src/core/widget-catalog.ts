@@ -77,6 +77,57 @@ const COMPONENTS = {
   },
 };
 
+export const CUSTOM_CARD_EXAMPLE = {
+  request: "List what I still owe this cycle and earlier; when nothing is owed, show a message",
+  spec: {
+    root: "body",
+    elements: {
+      body: { type: "Stack", props: { gap: "md" }, children: ["current", "earlier", "all-paid"] },
+      current: {
+        type: "Table",
+        props: {
+          dataset: "unpaidObligations",
+          columns: [
+            { field: "name", label: "Obligation", format: "text" },
+            { field: "amount", label: "To pay", format: "usd" },
+            { field: "daysUntilOverdue", label: "Days left", format: "text" },
+          ],
+          filter: null,
+          sort: { field: "daysUntilOverdue", direction: "asc" },
+          limit: null,
+        },
+        children: [],
+        visible: { $state: "/rows/unpaidObligations" },
+      },
+      earlier: {
+        type: "Table",
+        props: {
+          dataset: "previousUnpaidObligations",
+          columns: [
+            { field: "cycle", label: "Cycle", format: "cycle" },
+            { field: "name", label: "Obligation", format: "text" },
+            { field: "amount", label: "To pay", format: "usd" },
+          ],
+          filter: null,
+          sort: null,
+          limit: null,
+        },
+        children: [],
+        visible: { $state: "/rows/previousUnpaidObligations" },
+      },
+      "all-paid": {
+        type: "Text",
+        props: { content: "Everything is paid", tone: "muted" },
+        children: [],
+        visible: [
+          { $state: "/rows/unpaidObligations", not: true },
+          { $state: "/rows/previousUnpaidObligations", not: true },
+        ],
+      },
+    },
+  },
+};
+
 export const widgetCatalog = defineCatalog(schema, { components: COMPONENTS, actions: {} });
 
 export const WIDGET_COMPONENT_NAMES = Object.keys(COMPONENTS) as Array<keyof typeof COMPONENTS>;
@@ -88,7 +139,7 @@ export function describeWidgetCatalog(): string {
   return [
     'A custom card is a spec {"root": key, "elements": {key: {"type", "props", "children": [keys]}}}.',
     "Every prop must be present; use null for an empty optional prop. Only Stack lists child keys; every other element has children [].",
-    `Optional "visible" on any element: 1-4 conditions, all must hold, each {"$state": path, op: number}, op one of ${COMPARISON_OPS.join(", ")}. Paths: /rows/<dataset> (row count), /metrics/<metric> (USD in dollars). E.g. {"$state": "/rows/unpaidObligations", "gt": 0} hides an empty Table; {"$state": "/metrics/freeCash", "lt": 0}.`,
+    `Optional "visible" on any element: one condition or a list of 1-4 that must all hold. {"$state": path} is true when the value is not 0, {"$state": path, "not": true} when it is 0, or compare: {"$state": path, op: number}, op one of ${COMPARISON_OPS.join(", ")}. Paths: /rows/<dataset> (row count), /metrics/<metric> (USD in dollars). See customCardExample in describe_dashboard.`,
     `metric is one of: ${METRIC_IDS.join(", ")}.`,
     components,
   ].join("\n");
@@ -128,22 +179,25 @@ const StatePathSchema = z
   .string()
   .regex(STATE_PATH, "Use /rows/<dataset id> or /metrics/<metric id>");
 
-const CONDITION_SHAPE = `Use {"$state": "/rows/<dataset id>", "gt": 0}: $state and exactly one of ${COMPARISON_OPS.join(", ")} with a number`;
+const CONDITION_SHAPE = `Use {"$state": path} (true when the row count or metric is not 0), add "not": true to invert it, or compare with one of ${COMPARISON_OPS.join(", ")} and a number, e.g. {"$state": "/rows/unpaidObligations", "gt": 0}`;
 
 const ConditionSchema = z
   .record(z.string(), z.unknown())
   .refine(
     (condition) => {
-      const ops = Object.keys(condition).filter((key) => key !== "$state");
-      return (
-        ops.length === 1 &&
-        COMPARISON_OPS.includes(ops[0] as ComparisonOp) &&
-        typeof condition[ops[0] as string] === "number"
-      );
+      const ops = Object.keys(condition).filter((key) => key !== "$state" && key !== "not");
+      const validOp =
+        ops.length === 0 ||
+        (ops.length === 1 &&
+          COMPARISON_OPS.includes(ops[0] as ComparisonOp) &&
+          typeof condition[ops[0] as string] === "number");
+      return validOp && (condition.not === undefined || condition.not === true);
     },
     { message: CONDITION_SHAPE },
   )
   .and(z.object({ $state: StatePathSchema }));
+
+const VisibleSchema = z.union([ConditionSchema, z.array(ConditionSchema).min(1).max(4)]);
 
 export type CardState = {
   rows: Record<string, number>;
@@ -171,7 +225,7 @@ function elementSchema<Name extends keyof typeof COMPONENTS>(name: Name) {
       type: z.literal(name),
       props: COMPONENTS[name].props.strict(),
       children: z.array(ElementKeySchema).max(name === "Stack" ? MAX_STACK_CHILDREN : 0),
-      visible: z.array(ConditionSchema).min(1).max(4).optional(),
+      visible: VisibleSchema.optional(),
     })
     .strict();
 }

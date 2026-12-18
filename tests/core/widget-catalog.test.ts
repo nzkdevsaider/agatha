@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DashboardWidgetSchema } from "../../src/core/dashboard";
 import {
+  CUSTOM_CARD_EXAMPLE,
   datasetsInSpec,
   describeWidgetCatalog,
   findWidgetSpecIssues,
@@ -107,6 +108,17 @@ describe("widget catalog", () => {
     expect(table({ filter: [{ field: "status", op: "like", value: "x" }] })).toBe(false);
   });
 
+  test("the custom card example handed to the chat is a valid card", () => {
+    expect(
+      DashboardWidgetSchema.safeParse({
+        id: "owed",
+        kind: "custom",
+        title: "Owed",
+        spec: CUSTOM_CARD_EXAMPLE.spec,
+      }).success,
+    ).toBe(true);
+  });
+
   test("a malformed visible condition is rejected with the shape it must have", () => {
     for (const condition of [
       { $state: "/rows/unpaidObligations", eq: "0" },
@@ -131,7 +143,7 @@ describe("widget catalog", () => {
       });
       expect(result.success).toBe(false);
       expect(JSON.stringify(result.error?.issues)).toContain(
-        "exactly one of eq, neq, gt, gte, lt, lte with a number",
+        "compare with one of eq, neq, gt, gte, lt, lte and a number",
       );
     }
   });

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import {
   type DashboardFacts,
+  DashboardWidgetSchema,
   type DatasetId,
   type MetricId,
   evaluateDataset,
@@ -93,73 +94,99 @@ describe("custom widget content", () => {
     }
   });
 
-  test("a text shown only when both tables are empty replaces them, and the tables show while they have rows", () => {
-    const onlyWhenEmpty = [
-      { $state: "/rows/unpaidObligations", eq: 0 },
-      { $state: "/rows/previousUnpaidObligations", eq: 0 },
-    ];
-    const leaksCard = {
-      root: "stack",
-      elements: {
-        stack: { type: "Stack", props: { gap: "md" }, children: ["current", "previous", "none"] },
-        current: {
-          type: "Table",
-          props: {
-            dataset: "unpaidObligations",
-            columns: [{ field: "name", label: "Pendientes del ciclo", format: "text" }],
-          },
-          children: [],
-          visible: [{ $state: "/rows/unpaidObligations", gt: 0 }],
-        },
-        previous: {
-          type: "Table",
-          props: {
-            dataset: "previousUnpaidObligations",
-            columns: [{ field: "name", label: "Ciclos anteriores", format: "text" }],
-          },
-          children: [],
-          visible: [{ $state: "/rows/previousUnpaidObligations", gt: 0 }],
-        },
-        none: {
-          type: "Text",
-          props: { content: "Sin fugas por el momento", tone: "muted" },
-          children: [],
-          visible: onlyWhenEmpty,
-        },
-      },
-    };
-    const renderWith = (cardFacts: DashboardFacts) =>
-      renderToString(
-        <I18nProvider>
-          <CustomWidgetContent
-            spec={leaksCard}
-            rowsOf={(id: DatasetId) => evaluateDataset(id, cardFacts).rows}
-            formatUsd={(dollars: number) => `$${dollars}`}
-            metricOf={(id: MetricId) => evaluateMetric(id, cardFacts)}
-            labelOf={(id: MetricId) => id}
-            format={(metric) => String(metric.value)}
-          />
-        </I18nProvider>,
-      );
-    const pending = {
-      name: "Luz",
-      category: "Utilities",
-      status: "Due",
-      expectedCents: 750,
-      actualCents: null,
-      dueDate: "2026-12-18",
-    };
+  const conditionForms = {
+    comparisons: {
+      current: [{ $state: "/rows/unpaidObligations", gt: 0 }],
+      previous: [{ $state: "/rows/previousUnpaidObligations", gt: 0 }],
+      none: [
+        { $state: "/rows/unpaidObligations", eq: 0 },
+        { $state: "/rows/previousUnpaidObligations", eq: 0 },
+      ],
+    },
+    "truthy and not": {
+      current: { $state: "/rows/unpaidObligations" },
+      previous: { $state: "/rows/previousUnpaidObligations" },
+      none: [
+        { $state: "/rows/unpaidObligations", not: true },
+        { $state: "/rows/previousUnpaidObligations", not: true },
+      ],
+    },
+  };
 
-    const withPending = renderWith({ ...facts, obligations: [pending] });
-    expect(withPending).toContain("Pendientes del ciclo");
-    expect(withPending).not.toContain("Ciclos anteriores");
-    expect(withPending).not.toContain("Sin fugas por el momento");
+  test.each(Object.entries(conditionForms))(
+    "a text shown only when both tables are empty replaces them, and the tables show while they have rows (%s)",
+    (_form, visible) => {
+      const leaksCard = {
+        root: "stack",
+        elements: {
+          stack: { type: "Stack", props: { gap: "md" }, children: ["current", "previous", "none"] },
+          current: {
+            type: "Table",
+            props: {
+              dataset: "unpaidObligations",
+              columns: [{ field: "name", label: "Pendientes del ciclo", format: "text" }],
+            },
+            children: [],
+            visible: visible.current,
+          },
+          previous: {
+            type: "Table",
+            props: {
+              dataset: "previousUnpaidObligations",
+              columns: [{ field: "name", label: "Ciclos anteriores", format: "text" }],
+            },
+            children: [],
+            visible: visible.previous,
+          },
+          none: {
+            type: "Text",
+            props: { content: "Sin fugas por el momento", tone: "muted" },
+            children: [],
+            visible: visible.none,
+          },
+        },
+      };
+      expect(
+        DashboardWidgetSchema.safeParse({
+          id: "leaks",
+          kind: "custom",
+          title: "Fugas",
+          spec: leaksCard,
+        }).success,
+      ).toBe(true);
+      const renderWith = (cardFacts: DashboardFacts) =>
+        renderToString(
+          <I18nProvider>
+            <CustomWidgetContent
+              spec={leaksCard}
+              rowsOf={(id: DatasetId) => evaluateDataset(id, cardFacts).rows}
+              formatUsd={(dollars: number) => `$${dollars}`}
+              metricOf={(id: MetricId) => evaluateMetric(id, cardFacts)}
+              labelOf={(id: MetricId) => id}
+              format={(metric) => String(metric.value)}
+            />
+          </I18nProvider>,
+        );
+      const pending = {
+        name: "Luz",
+        category: "Utilities",
+        status: "Due",
+        expectedCents: 750,
+        actualCents: null,
+        dueDate: "2026-12-18",
+      };
 
-    const allPaid = renderWith({ ...facts, obligations: [], pendingPreviousObligations: [] });
-    expect(allPaid).toContain("Sin fugas por el momento");
-    expect(allPaid).not.toContain("Pendientes del ciclo");
-    expect(allPaid).not.toContain("Ciclos anteriores");
-  });
+      const withPending = renderWith({ ...facts, obligations: [pending] });
+      expect(withPending).toContain("Pendientes del ciclo");
+      expect(withPending).not.toContain("Ciclos anteriores");
+      expect(withPending).not.toContain("Sin fugas por el momento");
+
+      const allPaid = renderWith({ ...facts, obligations: [], pendingPreviousObligations: [] });
+      expect(allPaid).toContain("Sin fugas por el momento");
+      expect(allPaid).not.toContain("Pendientes del ciclo");
+      expect(allPaid).not.toContain("Ciclos anteriores");
+    },
+  );
 
   test("a table shows only its filtered rows in order, and a metric condition hides an element", () => {
     const cardFacts = {

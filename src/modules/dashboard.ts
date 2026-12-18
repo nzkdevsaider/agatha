@@ -15,7 +15,7 @@ import { invalid } from "../core/errors";
 import { LOCALES } from "../core/locales";
 import { cents } from "../core/money";
 import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
-import { describeWidgetCatalog } from "../core/widget-catalog";
+import { CUSTOM_CARD_EXAMPLE, describeWidgetCatalog } from "../core/widget-catalog";
 import { DashboardService, widgetName } from "../services/dashboard-service";
 import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
 
@@ -63,6 +63,7 @@ export const dashboardModule: AgathaModule = {
             datasets: describeDatasetCatalog(),
             sections: [...SECTION_IDS],
             customCards: describeWidgetCatalog(),
+            customCardExample: CUSTOM_CARD_EXAMPLE,
           },
         }),
       ),
