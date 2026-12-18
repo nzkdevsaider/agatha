@@ -16,7 +16,7 @@ import type { TranslationKey } from "../i18n/en";
 import type { DashboardView } from "../lib/api";
 import { AuditPage } from "../pages/AuditPage";
 import { CycleObligations } from "../pages/CycleObligations";
-import { MissionControl } from "../pages/MissionControl";
+import { DashboardPage } from "../pages/DashboardPage";
 import { RulesPage } from "../pages/RulesPage";
 import { TabularLedger } from "../pages/TabularLedger";
 import { AccountsPage } from "../pages/accounts/AccountsPage";
@@ -40,16 +40,17 @@ export interface WebModule {
   children?: WebModule[];
 }
 
-const missionModule: WebModule = {
-  id: "mission",
-  labelKey: "nav.mission",
+const dashboardModule: WebModule = {
+  id: "dashboard",
+  labelKey: "nav.dashboard",
   icon: LayoutDashboard,
-  path: "mission",
-  Screen: MissionControl,
+  path: "dashboard",
+  aliases: ["mission"],
+  Screen: DashboardPage,
 };
 
 export const webModules: WebModule[] = [
-  missionModule,
+  dashboardModule,
   {
     id: "obligations",
     labelKey: "nav.obligations",
@@ -126,6 +127,6 @@ export function findModuleByHash(hash: string): WebModule {
   const path = hash.replace(/^#\/?/, "").split("?")[0] ?? "";
   return (
     flatModules.find((module) => module.path === path || module.aliases?.includes(path)) ??
-    missionModule
+    dashboardModule
   );
 }

@@ -337,6 +337,7 @@ export interface DashboardView {
   pendingTentativeCount: number;
   notificationCount: number;
   forecast: ForecastRowView[];
+  netWorthHistory: Array<{ payCycleId: string; netWorthCents: number }>;
   autoBackup: AutoBackupStatusView | null;
 }
 
@@ -394,6 +395,19 @@ export type ProposalPayload =
         category: string;
         description: string;
         occurredOn: string;
+      };
+    }
+  | {
+      action: "create_transactions";
+      data: {
+        transactions: Array<{
+          accountId: string;
+          counterpartyAccountId?: string;
+          amountCents: number;
+          category: string;
+          description: string;
+          occurredOn: string;
+        }>;
       };
     }
   | {
@@ -534,7 +548,7 @@ export type SettingItemView =
   | (SettingItemBase & { type: "number"; default: number; min: number; max: number })
   | (SettingItemBase & { type: "select"; default: string; options: string[] });
 
-export type AiProvider = "ollama" | "gemini" | "custom";
+export type AiProvider = "ollama" | "gemini" | "opencode" | "custom";
 
 export interface AiProfileView {
   baseUrl: string;
@@ -993,14 +1007,23 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
-  testAiConnection: () =>
+  testAiConnection: (draft: {
+    provider: AiProvider;
+    baseUrl: string;
+    model: string;
+    apiKey?: string;
+  }) =>
     requestJson<{
       ok: boolean;
       baseUrl: string;
       model: string;
       availableModels: string[];
       error?: string;
-    }>("/api/ai/test", { method: "POST" }),
+    }>("/api/ai/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(draft),
+    }),
   sendAiChat: (
     body: {
       messages: Array<{ role: "user" | "assistant"; content: string }>;

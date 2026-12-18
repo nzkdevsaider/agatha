@@ -1,0 +1,194 @@
+import { z } from "zod";
+import { type CivilDate, type PayCycleId, formatCivilDate, nextPayCycle } from "../core/calendar";
+import { assessSpending, isUnpaidObligationStatus } from "../core/cycles";
+import {
+  DashboardWidgetSchema,
+  SECTION_IDS,
+  applyWidgetChanges,
+  describeDatasetCatalog,
+  describeMetricCatalog,
+} from "../core/dashboard";
+import { cents } from "../core/money";
+import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
+import { DashboardService } from "../services/dashboard-service";
+import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
+
+const assistantObligation = (obligation: {
+  id: string;
+  name: string;
+  category: string;
+  status: string;
+  expectedCents: number;
+  actualCents: number | null;
+  dueDate: string;
+  paidOn: string | null;
+  hasReceipt: boolean;
+  obligationTypeName: string | null;
+  accountId: string;
+  fundedSeparately?: boolean;
+}) => ({
+  id: obligation.id,
+  name: obligation.name,
+  category: obligation.category,
+  status: obligation.status,
+  expectedCents: obligation.expectedCents,
+  actualCents: obligation.actualCents,
+  dueDate: obligation.dueDate,
+  paidOn: obligation.paidOn,
+  hasReceipt: obligation.hasReceipt,
+  obligationTypeName: obligation.obligationTypeName,
+  paidFromAccountId: obligation.accountId,
+  fundedSeparately: obligation.fundedSeparately ?? false,
+});
+
+export const dashboardModule: AgathaModule = {
+  id: "dashboard",
+  tools: ({ queryService, settingsService }) => {
+    const dashboardService = new DashboardService(queryService, settingsService);
+    return [
+      moduleTool(
+        "describe_dashboard",
+        "Returns what the dashboard shows right now: every widget in order with its kind, title, whether its formula is verified, and an explanation (formula with real values substituted, meaning of each symbol, data sources and items). Call it whenever the user asks what something on the dashboard is or where a number comes from, and before changing the layout.",
+        { today: CivilDateSchema.optional() },
+        ({ today }) => ({
+          ...dashboardService.describe((today ?? formatCivilDate(new Date())) as CivilDate),
+          catalog: {
+            metrics: describeMetricCatalog(),
+            datasets: describeDatasetCatalog(),
+            sections: [...SECTION_IDS],
+          },
+        }),
+      ),
+      moduleTool(
+        "set_dashboard_layout",
+        "Adds, changes or removes dashboard widgets (applied immediately, the user can restore earlier versions). Send in widgets ONLY the widgets you add or change: every widget you do not send stays exactly as it is. To change a widget, send it with its current id. To delete widgets, list their ids in remove, and only when the user explicitly asks to delete them. Add exactly the widgets the user asked for (one chart request = one chart widget). Widgets render in order on a 12-column grid; Sizes are automatic: omit span (width, 1-12 columns) and rows (height, 1-6 rows of 168px) and each widget takes the ideal size for its kind. Set span or rows only when the user asks for a specific size, and copy them unchanged for widgets you keep (the user may have resized them by hand). Positions work the same way: x (column 0-11) and y (row from 0) place a widget on the grid; omit them for new widgets so they fill the first free cells, copy them for widgets you keep, and change them only to move a widget. Widgets that overlap are pushed down and empty space above a widget is filled. Kinds: metric, chart (a Vega-Lite spec WITHOUT data, datasets, url or href: rows come from the chosen dataset, money fields are USD numbers) and section. A chart card can show up to three key figures above the chart: set headline to metric ids (for net worth use dataset netWorth with headline ['netPosition', 'netWorthChange']); prefer one chart card with a headline over a separate metric widget, and give charts axis titles and tooltips. When the user asks to filter a card by period, set filters.range with options from 1m, 3m, 6m, 1y, all and a default among them (only on time series datasets such as netWorth): the card shows period buttons that filter the chart and recompute its headline. For shares or percentages, aggregate the rows by the category you color, add a joinaggregate total and calculate share = amount / total, format only share with '.0%' (never a USD field), and show amounts and percentages in the tooltip or the legend instead of text on the slices. Call describe_dashboard first: it returns the current widgets and the catalog of metrics, datasets with their fields, and sections. Write chart titles in the user's language.",
+        {
+          widgets: z.array(DashboardWidgetSchema).max(24).default([]),
+          remove: z.array(z.string()).max(24).default([]),
+        },
+        ({ widgets, remove }) =>
+          dashboardService.setLayout(
+            {
+              widgets: applyWidgetChanges(
+                dashboardService.getLayout().layout.widgets,
+                widgets,
+                remove,
+              ),
+            },
+            "ai",
+          ),
+      ),
+      moduleTool("undo_dashboard_layout", "Restores the previous dashboard layout.", {}, () =>
+        dashboardService.undo(),
+      ),
+      moduleTool(
+        "reset_dashboard_layout",
+        "Restores the default dashboard layout (undoable).",
+        {},
+        () => dashboardService.reset("ai"),
+      ),
+      moduleTool(
+        "get_cycle_summary",
+        "Returns the semi-monthly cycle summary: free cash, daily allowance, balances, obligations, carryover quarantine, credit cards and leaks.",
+        cycleInput,
+        (args) => {
+          const data = queryService.getCycleSummary({
+            payCycleId: args.payCycleId as PayCycleId | undefined,
+            today: args.today as CivilDate | undefined,
+            forAi: true,
+          });
+          const { creditCard: _duplicateOfFirstCard, ...rest } = data;
+          return {
+            ...rest,
+            obligations: data.obligations.map(assistantObligation),
+            pendingPreviousObligations: data.pendingPreviousObligations.map(assistantObligation),
+            formattedUsd: {
+              freeCash: usd(data.summary.freeCashCents),
+              availableChecking: usd(data.summary.availableCheckingCents),
+              dailyAllowance: usd(data.summary.dailyAllowanceCents),
+              unpaidCommitted: usd(data.summary.unpaidCommittedCents),
+              priorCycleUnpaid: usd(data.summary.priorCycleUnpaidCents),
+              quarantined: usd(data.summary.quarantinedCents),
+            },
+          };
+        },
+      ),
+      moduleTool(
+        "check_spending",
+        "Checks a planned purchase against the current cycle: free cash and daily allowance before and after it, unpaid obligations already covered by money set aside in a savings account, and the projected free cash of the next two cycles.",
+        {
+          amountCents: z.number().int().positive(),
+          today: CivilDateSchema.optional(),
+        },
+        ({ amountCents, today }) => {
+          const cycle = queryService.getCycleSummary({
+            today: today as CivilDate | undefined,
+            forAi: true,
+          });
+          const assessment = assessSpending({
+            freeCashCents: cycle.summary.freeCashCents,
+            remainingDays: cycle.summary.remainingDays,
+            amountCents: cents(amountCents),
+          });
+          const balanceOf = (id: string) =>
+            cycle.accounts.find((account) => account.id === id)?.balanceCents ?? 0;
+          const nextCycles = queryService.getProjection({
+            startCycleId: nextPayCycle(cycle.payCycleId),
+            cyclesCount: 2,
+            today: cycle.today,
+          }).rows;
+          return {
+            payCycleId: cycle.payCycleId,
+            remainingDays: cycle.summary.remainingDays,
+            ...assessment,
+            coveredBySavings: cycle.obligations
+              .filter((ob) => ob.fundedSeparately && isUnpaidObligationStatus(ob.status))
+              .map((ob) => ({
+                name: ob.name,
+                expectedCents: ob.expectedCents,
+                accountId: ob.accountId,
+                accountBalanceCents: balanceOf(ob.accountId),
+              })),
+            nextCycles: nextCycles.map((row) => ({
+              payCycleId: row.payCycleId,
+              projectedFreeCashCents: row.projectedFreeCashCents,
+              projectedFreeCash: usd(row.projectedFreeCashCents),
+            })),
+            formattedUsd: {
+              amount: usd(assessment.amountCents),
+              freeCashBefore: usd(assessment.freeCashBeforeCents),
+              freeCashAfter: usd(assessment.freeCashAfterCents),
+              dailyAllowanceBefore: usd(assessment.dailyAllowanceBeforeCents),
+              dailyAllowanceAfter: usd(assessment.dailyAllowanceAfterCents),
+            },
+          };
+        },
+      ),
+      moduleTool(
+        "get_projection",
+        "Returns rolling semi-monthly cash-flow projections (1 to 24 cycles).",
+        {
+          startCycleId: PayCycleIdSchema.optional(),
+          cyclesCount: z.number().int().min(1).max(24).default(6),
+          today: CivilDateSchema.optional(),
+        },
+        ({ startCycleId, cyclesCount, today }) =>
+          queryService.getProjection({
+            startCycleId: startCycleId as PayCycleId | undefined,
+            cyclesCount,
+            today: today as CivilDate | undefined,
+          }),
+      ),
+      moduleTool(
+        "get_leak_report",
+        "Returns spending leaks for a cycle: bill creep, statement variance and missing receipts.",
+        cycleInput,
+        ({ payCycleId, today }) =>
+          queryService.getLeakReport({
+            payCycleId: payCycleId as PayCycleId | undefined,
+            today: today as CivilDate | undefined,
+          }),
+      ),
+    ];
+  },
+};

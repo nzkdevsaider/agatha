@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import type { CivilDate } from "../../src/core/calendar";
 import { DEFAULT_DASHBOARD_LAYOUT } from "../../src/core/dashboard";
+import { createModuleTools } from "../../src/modules/registry";
 import { createAgathaApp } from "../../src/server/routes";
 import { DashboardService } from "../../src/services/dashboard-service";
 import { type TestEnv, createTestEnv } from "../helpers/test-env";
@@ -87,6 +89,29 @@ describe("dashboard layout", () => {
     expect(service.getLayout().layout).toEqual(DEFAULT_DASHBOARD_LAYOUT);
   });
 
+  test("the net worth history runs from the first cycle with movements up to the current one", () => {
+    env.ledgerService.commitTransaction({
+      accountId: "acc-checking",
+      type: "Income",
+      amountCents: 50000,
+      category: "Payroll",
+      description: "Old payroll",
+      occurredOn: "2026-10-03",
+    });
+
+    const history = service.facts("2026-12-16" as CivilDate).netWorthHistory;
+
+    expect(history.map((row) => row.payCycleId)).toEqual([
+      "2026-09-Q30",
+      "2026-10-Q15",
+      "2026-10-Q30",
+      "2026-11-Q15",
+      "2026-11-Q30",
+      "2026-12-Q15",
+    ]);
+    expect((history.at(-1)?.netWorthCents ?? 0) - (history[0]?.netWorthCents ?? 0)).toBe(0);
+  });
+
   test("describe explains every widget with its proven formula or dataset definition", () => {
     const today = "2026-12-16";
     const described = service.describe(today);
@@ -137,5 +162,60 @@ describe("dashboard layout", () => {
       body: JSON.stringify({ widgets: [] }),
     });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe("set_dashboard_layout tool", () => {
+  let env: TestEnv;
+  let service: DashboardService;
+  const setLayout = (args: unknown) =>
+    createModuleTools(env as never)
+      .find((tool) => tool.name === "set_dashboard_layout")
+      ?.execute(args);
+  const netWorthChart = {
+    id: "net-worth",
+    kind: "chart",
+    title: "Patrimonio neto",
+    dataset: "netWorth",
+    headline: ["netPosition", "netWorthChange"],
+    spec: { mark: "line", encoding: { x: { field: "cycle" }, y: { field: "netWorth" } } },
+  };
+
+  beforeEach(() => {
+    env = createTestEnv();
+    service = new DashboardService(env.queryService, env.settingsService);
+  });
+
+  afterEach(() => {
+    env.cleanup();
+  });
+
+  test("adding a widget keeps every existing widget untouched", () => {
+    setLayout({ widgets: [netWorthChart] });
+
+    expect(service.getLayout().layout.widgets).toEqual([
+      ...DEFAULT_DASHBOARD_LAYOUT.widgets,
+      netWorthChart,
+    ] as never);
+  });
+
+  test("a widget sent again under a new id updates the existing metric or section instead of duplicating it", () => {
+    setLayout({
+      widgets: [{ id: "balances-section", kind: "section", section: "balances", span: 6 }],
+    });
+
+    const widgets = service.getLayout().layout.widgets;
+    expect(widgets.filter((w) => w.kind === "section" && w.section === "balances")).toEqual([
+      { id: "balances", kind: "section", section: "balances", span: 6 },
+    ]);
+    expect(widgets).toHaveLength(DEFAULT_DASHBOARD_LAYOUT.widgets.length);
+  });
+
+  test("only the ids listed in remove are deleted", () => {
+    const [first, ...rest] = DEFAULT_DASHBOARD_LAYOUT.widgets;
+
+    setLayout({ remove: [first?.id] });
+
+    expect(service.getLayout().layout.widgets).toEqual(rest);
   });
 });

@@ -3,41 +3,36 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
-import { TriangleAlert } from "lucide-react";
-import { Suspense, lazy, useMemo } from "react";
+import { Pencil, TriangleAlert } from "lucide-react";
+import { Suspense, lazy, useMemo, useState } from "react";
 import { type PayCycleId, getCycleDateWindow } from "../../core/calendar";
 import {
+  type DashboardFacts,
+  type DashboardLayout,
   type DashboardWidget,
+  type MetricId,
+  type RangeId,
   SECTION_CONTENT,
+  applyRange,
   evaluateDataset,
   evaluateMetric,
+  widgetRows,
 } from "../../core/dashboard";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
-import type { DashboardView, ForecastRowView, LeakView } from "../lib/api";
+import { type DashboardView, type ForecastRowView, type LeakView, api } from "../lib/api";
 import { LOCALE_TAGS } from "../lib/utils";
+import { DashboardGrid, ROW_HEIGHT_PX } from "./dashboard/DashboardGrid";
 import { FlipCard } from "./dashboard/FlipCard";
 import { MetricFormula, MismatchBadge, Sources } from "./dashboard/FormulaMath";
 import { LayoutHistoryDialog, SECTION_TITLE_KEYS } from "./dashboard/LayoutHistoryDialog";
 
 const VegaChart = lazy(() => import("./dashboard/VegaChart"));
-
-const SPAN_CLASSES: Record<number, string> = {
-  1: "lg:col-span-1",
-  2: "lg:col-span-2",
-  3: "lg:col-span-3",
-  4: "lg:col-span-4",
-  5: "lg:col-span-5",
-  6: "lg:col-span-6",
-  7: "lg:col-span-7",
-  8: "lg:col-span-8",
-  9: "lg:col-span-9",
-  10: "lg:col-span-10",
-  11: "lg:col-span-11",
-  12: "lg:col-span-12",
-};
 
 const LEAK_TITLE_KEYS: Record<string, TranslationKey> = {
   FREE_CASH_OVERSPENT: "leakTitle.FREE_CASH_OVERSPENT",
@@ -53,6 +48,21 @@ const LEAK_MESSAGE_KEYS: Record<string, TranslationKey> = {
   MISSING_RECEIPT: "leak.MISSING_RECEIPT",
 };
 
+const GRID_GAP_PX = 16;
+const CARD_CHROME_PX = 80;
+
+function widgetTitle(widget: DashboardWidget, t: (key: TranslationKey) => string): string {
+  if (widget.kind === "metric") return t(`dashboard.metric.${widget.metric}` as TranslationKey);
+  if (widget.kind === "chart") {
+    return widget.title ?? t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
+  }
+  return t(SECTION_TITLE_KEYS[widget.section]);
+}
+
+function chartHeightForRows(rows: number): number {
+  return rows * ROW_HEIGHT_PX + (rows - 1) * GRID_GAP_PX - CARD_CHROME_PX;
+}
+
 function groupLeaksByKind(leaks: LeakView[]): Array<[string, LeakView[]]> {
   const groups = new Map<string, LeakView[]>();
   for (const leak of leaks) {
@@ -61,20 +71,49 @@ function groupLeaksByKind(leaks: LeakView[]): Array<[string, LeakView[]]> {
   return [...groups];
 }
 
-export function MissionControl({
+export function DashboardPage({
   dashboard,
   onMutated,
 }: {
   dashboard: DashboardView;
   onMutated: () => Promise<void>;
 }) {
-  const { t, date, locale } = useI18n();
+  const { t, date, locale, secret } = useI18n();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<DashboardLayout | null>(null);
+  const [saving, setSaving] = useState(false);
+  const layout = draft ?? dashboard.layout;
+
+  function cancelEditing() {
+    setDraft(null);
+    setEditing(false);
+  }
+
+  async function saveEditing() {
+    if (!draft || JSON.stringify(draft) === JSON.stringify(dashboard.layout)) {
+      cancelEditing();
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.saveDashboardLayout(draft);
+      await onMutated();
+      cancelEditing();
+    } catch (err) {
+      toast.add({
+        title: err instanceof Error ? err.message : t("records.requestFailed"),
+        type: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
   const cardNames = new Intl.ListFormat(LOCALE_TAGS[locale], { type: "conjunction" });
   const warningsByDueDate = new Map<string, string[]>();
   for (const card of dashboard.creditCards) {
     if (!card.cycle.settlementWarningActive) continue;
     const dueDate = card.cycle.nextPaymentDueDate;
-    warningsByDueDate.set(dueDate, [...(warningsByDueDate.get(dueDate) ?? []), card.name]);
+    warningsByDueDate.set(dueDate, [...(warningsByDueDate.get(dueDate) ?? []), secret(card.name)]);
   }
 
   return (
@@ -83,7 +122,7 @@ export function MissionControl({
         <Alert key={dueDate} className="border-warning/40 bg-warning/10">
           <TriangleAlert aria-hidden="true" />
           <AlertDescription className="text-foreground [overflow-wrap:anywhere]">
-            {t("mission.collision", {
+            {t("dashboard.collision", {
               card: cardNames.format(names),
               dueDate: date(dueDate),
             })}
@@ -91,20 +130,44 @@ export function MissionControl({
         </Alert>
       ))}
 
-      <div className="flex justify-end">
-        <LayoutHistoryDialog onRestored={onMutated} />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {editing ? (
+          <>
+            <Button variant="outline" size="sm" disabled={saving} onClick={cancelEditing}>
+              {t("dashboard.cancel")}
+            </Button>
+            <Button size="sm" disabled={saving} onClick={saveEditing}>
+              {saving && <Spinner />}
+              {t("dashboard.saveLayout")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden lg:inline-flex"
+              onClick={() => {
+                setDraft(dashboard.layout);
+                setEditing(true);
+              }}
+            >
+              <Pencil aria-hidden="true" />
+              {t("dashboard.edit")}
+            </Button>
+            <LayoutHistoryDialog onRestored={onMutated} />
+          </>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-        {dashboard.layout.widgets.map((widget) => (
-          <Widget
-            key={widget.id}
-            widget={widget}
-            dashboard={dashboard}
-            className={SPAN_CLASSES[widget.span]}
-          />
-        ))}
-      </div>
+      <DashboardGrid
+        layout={layout}
+        editing={editing}
+        onChange={setDraft}
+        titleOf={(widget) => widgetTitle(widget, t)}
+      >
+        {(widget) => <Widget widget={widget} dashboard={dashboard} className="h-full" />}
+      </DashboardGrid>
     </div>
   );
 }
@@ -172,7 +235,7 @@ function MetricValue({
     <div className="flex flex-col gap-2">
       <p
         className={cn(
-          "font-semibold text-4xl tabular-nums tracking-tight",
+          "font-semibold text-2xl tabular-nums tracking-tight @[13rem]:text-4xl",
           value < 0 && "text-danger",
         )}
       >
@@ -180,12 +243,49 @@ function MetricValue({
       </p>
       {metricId === "freeCash" && (
         <p className="text-muted-foreground text-sm tabular-nums">
-          {tc("mission.dailyRunway", dashboard.summary.remainingDays, {
+          {tc("dashboard.dailyRunway", dashboard.summary.remainingDays, {
             amount: money(dashboard.summary.dailyAllowanceCents),
           })}
         </p>
       )}
     </div>
+  );
+}
+
+const HEADLINE_HEIGHT_PX = 60;
+const FILTER_HEIGHT_PX = 40;
+
+function ChartHeadline({
+  metricIds,
+  facts,
+}: {
+  metricIds: MetricId[];
+  facts: DashboardFacts;
+}) {
+  const { t, money } = useI18n();
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-1" style={{ minHeight: HEADLINE_HEIGHT_PX - 12 }}>
+      {metricIds.map((id) => {
+        const value = evaluateMetric(id, facts).value;
+        const signed = id === "netWorthChange" && value > 0 ? "+" : "";
+        return (
+          <div key={id} className="flex flex-col">
+            <dt className="text-xs text-muted-foreground">
+              {t(`dashboard.metric.${id}` as TranslationKey)}
+            </dt>
+            <dd
+              className={cn(
+                "font-semibold text-xl tabular-nums tracking-tight",
+                value < 0 && "text-danger",
+              )}
+            >
+              {signed}
+              {money(value)}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 
@@ -199,27 +299,52 @@ function ChartWidget({
   className?: string;
 }) {
   const { t } = useI18n();
-  const rows = useMemo(
-    () => evaluateDataset(widget.dataset, dashboard).rows,
-    [widget.dataset, dashboard],
-  );
+  const rangeFilter = widget.filters?.range;
+  const [range, setRange] = useState<RangeId>(rangeFilter?.default ?? "all");
+  const facts = useMemo(() => applyRange(dashboard, range), [dashboard, range]);
+  const rows = useMemo(() => evaluateDataset(widget.dataset, facts).rows, [widget.dataset, facts]);
   const title = widget.title ?? t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
+  const chartHeight =
+    chartHeightForRows(widgetRows(widget)) -
+    (widget.headline ? HEADLINE_HEIGHT_PX : 0) -
+    (rangeFilter ? FILTER_HEIGHT_PX : 0);
   return (
     <FlipCard
       className={className}
       title={title}
       front={
-        <Suspense
-          fallback={
-            <Skeleton
-              className="w-full"
-              style={{ height: widget.height }}
-              aria-label={t("dashboard.chartLoading")}
-            />
-          }
-        >
-          <VegaChart spec={widget.spec} rows={rows} height={widget.height} label={title} />
-        </Suspense>
+        <div className="flex flex-col gap-3">
+          {rangeFilter && (
+            <ToggleGroup
+              aria-label={t("dashboard.rangeLabel")}
+              variant="outline"
+              size="sm"
+              value={[range]}
+              onValueChange={(values) => {
+                const next = values.find((value) => value !== range);
+                if (next) setRange(next as RangeId);
+              }}
+            >
+              {rangeFilter.options.map((option) => (
+                <ToggleGroupItem key={option} value={option} className="tabular-nums">
+                  {t(`dashboard.range.${option}` as TranslationKey)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          )}
+          {widget.headline && <ChartHeadline metricIds={widget.headline} facts={facts} />}
+          <Suspense
+            fallback={
+              <Skeleton
+                className="w-full"
+                style={{ height: chartHeight }}
+                aria-label={t("dashboard.chartLoading")}
+              />
+            }
+          >
+            <VegaChart spec={widget.spec} rows={rows} height={chartHeight} label={title} />
+          </Suspense>
+        </div>
       }
       back={
         <div className="flex flex-col gap-4">
@@ -288,30 +413,30 @@ function SectionBody({
 }
 
 function BalancesSection({ dashboard }: { dashboard: DashboardView }) {
-  const { t, money, date } = useI18n();
+  const { t, money, date, secret } = useI18n();
   const { summary, accounts, creditCards, carryover } = dashboard;
   const checking = accounts.find((account) => account.type === "Checking");
   const savings = accounts.find((account) => account.type === "Savings");
   return (
     <dl className="divide-y text-sm">
-      <BalanceRow label={t("mission.checking")} value={money(checking?.balanceCents ?? 0)} />
-      <BalanceRow label={t("mission.savings")} value={money(savings?.balanceCents ?? 0)} />
+      <BalanceRow label={t("dashboard.checking")} value={money(checking?.balanceCents ?? 0)} />
+      <BalanceRow label={t("dashboard.savings")} value={money(savings?.balanceCents ?? 0)} />
       {carryover && (
         <BalanceRow
-          label={t("mission.quarantine")}
+          label={t("dashboard.quarantine")}
           value={money(summary.quarantinedCents)}
-          note={t("mission.quarantineUntil", { releaseDate: date(carryover.releaseDate) })}
+          note={t("dashboard.quarantineUntil", { releaseDate: date(carryover.releaseDate) })}
         />
       )}
       {carryover && carryover.surplusCents > 0 && (
-        <BalanceRow label={t("mission.surplus")} value={money(carryover.surplusCents)} />
+        <BalanceRow label={t("dashboard.surplus")} value={money(carryover.surplusCents)} />
       )}
       {creditCards.map((card) => (
         <BalanceRow
           key={card.accountId}
-          label={card.name}
+          label={secret(card.name)}
           value={money(card.debtCents)}
-          note={t("mission.cardDue", { date: date(card.cycle.nextPaymentDueDate) })}
+          note={t("dashboard.cardDue", { date: date(card.cycle.nextPaymentDueDate) })}
         />
       ))}
     </dl>
@@ -319,14 +444,14 @@ function BalancesSection({ dashboard }: { dashboard: DashboardView }) {
 }
 
 function LeaksSection({ dashboard }: { dashboard: DashboardView }) {
-  const { t, money } = useI18n();
+  const { t, money, secret } = useI18n();
   const { leaks, obligations } = dashboard;
   return (
     <>
       {leaks.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyDescription>{t("mission.noLeaks")}</EmptyDescription>
+            <EmptyDescription>{t("dashboard.noLeaks")}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -349,7 +474,7 @@ function LeaksSection({ dashboard }: { dashboard: DashboardView }) {
                     >
                       <div className="flex min-w-0 flex-col items-start">
                         <p className="[overflow-wrap:anywhere]">
-                          {obligation?.name ?? (messageKey ? t(messageKey) : leak.message)}
+                          {secret(obligation?.name) ?? (messageKey ? t(messageKey) : leak.message)}
                         </p>
                         {kind === "MISSING_RECEIPT" && (
                           <Button
@@ -359,7 +484,7 @@ function LeaksSection({ dashboard }: { dashboard: DashboardView }) {
                             nativeButton={false}
                             render={(props) => <a {...props} href="#/obligations" />}
                           >
-                            {t("mission.attachReceipt")}
+                            {t("dashboard.attachReceipt")}
                           </Button>
                         )}
                       </div>
@@ -385,7 +510,7 @@ function ForecastSection({ dashboard }: { dashboard: DashboardView }) {
     () => [
       {
         id: "cycle",
-        header: () => t("mission.col.cycle"),
+        header: () => t("dashboard.col.cycle"),
         cell: ({ row }) => {
           const cycle = getCycleDateWindow(row.original.payCycleId as PayCycleId);
           return (
@@ -397,16 +522,16 @@ function ForecastSection({ dashboard }: { dashboard: DashboardView }) {
       },
       {
         id: "income",
-        meta: { className: "hidden sm:table-cell" },
-        header: () => <div className="text-right">{t("mission.col.income")}</div>,
+        meta: { className: "hidden @md:table-cell" },
+        header: () => <div className="text-right">{t("dashboard.col.income")}</div>,
         cell: ({ row }) => (
           <div className="text-right tabular-nums">{money(row.original.expectedIncomeCents)}</div>
         ),
       },
       {
         id: "committed",
-        meta: { className: "hidden sm:table-cell" },
-        header: () => <div className="text-right">{t("mission.col.committed")}</div>,
+        meta: { className: "hidden @md:table-cell" },
+        header: () => <div className="text-right">{t("dashboard.col.committed")}</div>,
         cell: ({ row }) => (
           <div className="text-right text-muted-foreground tabular-nums">
             {money(row.original.expectedCommittedCents)}
@@ -415,7 +540,7 @@ function ForecastSection({ dashboard }: { dashboard: DashboardView }) {
       },
       {
         id: "projectedFree",
-        header: () => <div className="text-right">{t("mission.col.projectedFree")}</div>,
+        header: () => <div className="text-right">{t("dashboard.col.projectedFree")}</div>,
         cell: ({ row }) => (
           <div
             className={cn(
@@ -436,16 +561,18 @@ function ForecastSection({ dashboard }: { dashboard: DashboardView }) {
       {forecast.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyDescription>{t("mission.noForecast")}</EmptyDescription>
+            <EmptyDescription>{t("dashboard.noForecast")}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <DataTable
-          columns={forecastColumns}
-          data={forecast}
-          getRowId={(row) => row.payCycleId}
-          empty={null}
-        />
+        <div className="[&_th]:whitespace-normal @max-[14rem]:[&_table]:text-xs @max-[14rem]:[&_td]:px-1.5 @max-[14rem]:[&_th]:px-1.5">
+          <DataTable
+            columns={forecastColumns}
+            data={forecast}
+            getRowId={(row) => row.payCycleId}
+            empty={null}
+          />
+        </div>
       )}
     </>
   );

@@ -4,7 +4,7 @@ import type { ModuleSettingDefinition } from "../services/settings-service";
 import { accountsModule } from "./accounts";
 import { auditModule } from "./audit";
 import { categoriesModule } from "./categories";
-import { missionModule } from "./mission";
+import { dashboardModule } from "./dashboard";
 import { movementsModule } from "./movements";
 import { notificationsModule } from "./notifications";
 import { obligationsModule } from "./obligations";
@@ -14,7 +14,7 @@ import { settingsModule } from "./settings";
 import type { AgathaModule, ModuleDeps, ModuleTool, NotificationDeps } from "./types";
 
 export const agathaModules: AgathaModule[] = [
-  missionModule,
+  dashboardModule,
   obligationsModule,
   movementsModule,
   accountsModule,

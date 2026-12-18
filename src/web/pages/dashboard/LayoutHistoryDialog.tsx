@@ -21,9 +21,9 @@ import { type LayoutHistoryView, type LayoutVersionView, api } from "../../lib/a
 import { LOCALE_TAGS } from "../../lib/utils";
 
 export const SECTION_TITLE_KEYS: Record<"balances" | "leaks" | "forecast", TranslationKey> = {
-  balances: "mission.balancesTitle",
-  leaks: "mission.leaksTitle",
-  forecast: "mission.forecastTitle",
+  balances: "dashboard.balancesTitle",
+  leaks: "dashboard.leaksTitle",
+  forecast: "dashboard.forecastTitle",
 };
 
 function useWidgetLabel() {

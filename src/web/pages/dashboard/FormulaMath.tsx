@@ -119,24 +119,30 @@ export function Sources({ sources }: { sources: string[] }) {
 }
 
 export function MetricFormula({ metric }: { metric: MetricEvaluation }) {
-  const { t, money } = useI18n();
+  const { t, money, secret, privateMode } = useI18n();
   return (
     <div className="flex flex-col gap-3">
-      <math display="block" aria-label={metric.text} className="overflow-x-auto text-lg">
+      <math
+        display="block"
+        aria-label={privateMode ? undefined : metric.text}
+        className="overflow-x-auto text-lg"
+      >
         <mrow>
           <mi>{metric.symbol}</mi>
           <mo>=</mo>
           {renderExpr(metric.expr, metric.terms, "symbols")}
         </mrow>
       </math>
-      <math display="block" className="overflow-x-auto tabular-nums">
-        <mrow>
-          <mo>=</mo>
-          {renderExpr(metric.expr, metric.terms, "values")}
-          <mo>=</mo>
-          <mn>{formatFormulaValue(metric.value, metric.unit)}</mn>
-        </mrow>
-      </math>
+      {!privateMode && (
+        <math display="block" className="overflow-x-auto tabular-nums">
+          <mrow>
+            <mo>=</mo>
+            {renderExpr(metric.expr, metric.terms, "values")}
+            <mo>=</mo>
+            <mn>{formatFormulaValue(metric.value, metric.unit)}</mn>
+          </mrow>
+        </math>
+      )}
       <MismatchBadge verified={metric.verified} />
       <dl className="flex flex-col gap-2 text-sm">
         {metric.terms.map((term) => (
@@ -160,7 +166,7 @@ export function MetricFormula({ metric }: { metric: MetricEvaluation }) {
                         key={`${item.label}-${position}`}
                         className="flex justify-between gap-3 tabular-nums"
                       >
-                        <span className="[overflow-wrap:anywhere]">{item.label}</span>
+                        <span className="[overflow-wrap:anywhere]">{secret(item.label)}</span>
                         <span>{money(item.value)}</span>
                       </li>
                     ))}

@@ -6,7 +6,7 @@ export const common: Record<keyof typeof source, string> = {
   "header.title": "Agatha",
   "header.loading": "Cargando…",
   "nav.ariaLabel": "Secciones principales",
-  "nav.mission": "Dashboard",
+  "nav.dashboard": "Dashboard",
   "nav.obligations": "Obligaciones",
   "nav.movements": "Movimientos",
   "nav.audit": "Registro de auditoría",

@@ -36,16 +36,16 @@ describe("i18n dictionaries and helpers (EN / ES)", () => {
   });
 
   test("interpolates variables cleanly in both locales", () => {
-    expect(translatePlural("en", "mission.dailyRunway", 15, { amount: "$6.91" })).toBe(
+    expect(translatePlural("en", "dashboard.dailyRunway", 15, { amount: "$6.91" })).toBe(
       "$6.91 / day across 15 remaining days",
     );
-    expect(translatePlural("es", "mission.dailyRunway", 15, { amount: "$6.91" })).toBe(
+    expect(translatePlural("es", "dashboard.dailyRunway", 15, { amount: "$6.91" })).toBe(
       "$6.91 / día en 15 días restantes",
     );
-    expect(translatePlural("en", "mission.dailyRunway", 1, { amount: "$6.91" })).toBe(
+    expect(translatePlural("en", "dashboard.dailyRunway", 1, { amount: "$6.91" })).toBe(
       "$6.91 / day on the last remaining day",
     );
-    expect(translatePlural("es", "mission.dailyRunway", 1, { amount: "$6.91" })).toBe(
+    expect(translatePlural("es", "dashboard.dailyRunway", 1, { amount: "$6.91" })).toBe(
       "$6.91 / día en el último día restante",
     );
   });

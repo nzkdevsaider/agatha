@@ -19,6 +19,7 @@ export interface DashboardFacts {
     expectedCents: number;
     actualCents: number | null;
     dueDate: string;
+    fundedSeparately?: boolean;
   }>;
   creditCards: Array<{ name: string; debtCents: number }>;
   leaks: Array<{ code: string; amountCents: number }>;
@@ -28,6 +29,7 @@ export interface DashboardFacts {
     expectedCommittedCents: number;
     projectedFreeCashCents: number;
   }>;
+  netWorthHistory: Array<{ payCycleId: string; netWorthCents: number }>;
 }
 
 export type FormulaUnit = "usd" | "days";
@@ -110,11 +112,16 @@ const TERMS = {
     id: "unpaid",
     symbol: "U",
     unit: "usd",
-    description: "Expected amount of this cycle's obligations that are not paid yet",
+    description:
+      "Expected amount of this cycle's unpaid obligations paid from the main account (obligations paid from a savings account are left out)",
     sources: ["cycle_obligations.status", "recurring_templates.expected_cents"],
     compute: (facts) =>
       facts.obligations
-        .filter((obligation) => isUnpaidObligationStatus(obligation.status as ObligationStatus))
+        .filter(
+          (obligation) =>
+            isUnpaidObligationStatus(obligation.status as ObligationStatus) &&
+            !obligation.fundedSeparately,
+        )
         .map((obligation) => ({ label: obligation.name, value: obligation.expectedCents })),
   },
   priorUnpaid: {
@@ -181,6 +188,26 @@ const TERMS = {
     sources: ["cycle_obligations", "statement_snapshots.delta_cents"],
     compute: (facts) => facts.leaks.map((leak) => ({ label: leak.code, value: leak.amountCents })),
   },
+  netWorthNow: {
+    id: "netWorthNow",
+    symbol: "N",
+    unit: "usd",
+    description:
+      "Net worth at the close of this pay cycle: checking and savings minus credit card debt",
+    sources: ["accounts.opening_balance_cents", "transactions.amount_cents (up to this cycle)"],
+    compute: (facts) => facts.netWorthHistory.at(-1)?.netWorthCents ?? 0,
+  },
+  netWorthPrevious: {
+    id: "netWorthPrevious",
+    symbol: "M",
+    unit: "usd",
+    description: "Net worth at the close of the first pay cycle of the period shown",
+    sources: [
+      "accounts.opening_balance_cents",
+      "transactions.amount_cents (up to the first cycle of the period)",
+    ],
+    compute: (facts) => facts.netWorthHistory[0]?.netWorthCents ?? 0,
+  },
 } satisfies Record<string, TermDefinition>;
 
 const sumOf = (items: FormulaItem[]) => items.reduce((total, item) => total + item.value, 0);
@@ -193,6 +220,7 @@ export const METRIC_IDS = [
   "cash",
   "cardDebt",
   "netPosition",
+  "netWorthChange",
   "leaks",
 ] as const;
 
@@ -282,6 +310,15 @@ const METRICS: Record<MetricId, MetricDefinition> = {
     reported: (facts) => sumOf(TERMS.leakAmounts.compute(facts)),
     terms: [TERMS.leakAmounts],
     expr: sum("leakAmounts"),
+  },
+  netWorthChange: {
+    symbol: "V",
+    unit: "usd",
+    description:
+      "Change in net worth over the period shown: last cycle close minus the first one (the whole history unless the card filters a range)",
+    reported: (facts) => TERMS.netWorthNow.compute(facts) - TERMS.netWorthPrevious.compute(facts),
+    terms: [TERMS.netWorthNow, TERMS.netWorthPrevious],
+    expr: { kind: "op", op: "−", args: [term("netWorthNow"), term("netWorthPrevious")] },
   },
 };
 
@@ -387,7 +424,14 @@ export function evaluateMetric(id: MetricId, facts: DashboardFacts): MetricEvalu
   };
 }
 
-export const DATASET_IDS = ["forecast", "obligations", "accounts", "cards", "leaks"] as const;
+export const DATASET_IDS = [
+  "forecast",
+  "obligations",
+  "accounts",
+  "cards",
+  "leaks",
+  "netWorth",
+] as const;
 
 export type DatasetId = (typeof DATASET_IDS)[number];
 
@@ -430,7 +474,8 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
       { name: "income", description: "Expected net income of the cycle (USD)" },
       {
         name: "committed",
-        description: "Sum of the expected amounts of the cycle's obligations (USD)",
+        description:
+          "Sum of the expected amounts of the cycle's obligations paid from the main account (USD); obligations paid from a savings account are left out",
       },
       {
         name: "projectedFree",
@@ -527,6 +572,33 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
     rows: (facts) =>
       facts.leaks.map((leak) => ({ kind: leak.code, amount: dollars(leak.amountCents) })),
   },
+  netWorth: {
+    description:
+      "Net worth (checking and savings minus credit card debt) at the close of every pay cycle since the first movement (up to 48 cycles), oldest first. Supports range filters",
+    sources: [
+      "accounts.opening_balance_cents",
+      "transactions.amount_cents",
+      "transactions.pay_cycle_id",
+    ],
+    fields: [
+      { name: "cycle", description: "Pay cycle id (YYYY-MM-Q15 or YYYY-MM-Q30)" },
+      { name: "netWorth", description: "Net worth at the close of the cycle (USD)" },
+      {
+        name: "change",
+        description: "Change against the previous cycle (USD, null for the first row)",
+        formula: "change = netWorth − previous netWorth",
+      },
+    ],
+    rows: (facts) =>
+      facts.netWorthHistory.map((row, index) => {
+        const previous = facts.netWorthHistory[index - 1];
+        return {
+          cycle: row.payCycleId,
+          netWorth: dollars(row.netWorthCents),
+          change: previous ? dollars(row.netWorthCents - previous.netWorthCents) : null,
+        };
+      }),
+  },
 };
 
 export function describeDatasetCatalog(): string {
@@ -598,7 +670,10 @@ export const VegaLiteSpecSchema = z.record(z.string(), z.unknown()).superRefine(
 const WidgetIdSchema = z
   .string()
   .regex(/^[a-z0-9-]{1,40}$/, "Use 1-40 lowercase letters, digits or dashes");
-const SpanSchema = z.number().int().min(1).max(12).default(12);
+const SpanSchema = z.number().int().min(1).max(12).optional();
+const RowsSchema = z.number().int().min(1).max(6).optional();
+const GridXSchema = z.number().int().min(0).max(11).optional();
+const GridYSchema = z.number().int().min(0).max(99).optional();
 
 export const SECTION_IDS = ["balances", "leaks", "forecast"] as const;
 
@@ -624,29 +699,77 @@ export const SECTION_CONTENT: Record<
   },
 };
 
-export const DashboardWidgetSchema = z.discriminatedUnion("kind", [
-  z.object({
-    id: WidgetIdSchema,
-    kind: z.literal("metric"),
-    metric: z.enum(METRIC_IDS),
-    span: SpanSchema,
-  }),
-  z.object({
-    id: WidgetIdSchema,
-    kind: z.literal("chart"),
-    title: z.string().trim().min(1).max(80).optional(),
-    dataset: z.enum(DATASET_IDS),
-    spec: VegaLiteSpecSchema,
-    span: SpanSchema,
-    height: z.number().int().min(120).max(600).default(260),
-  }),
-  z.object({
-    id: WidgetIdSchema,
-    kind: z.literal("section"),
-    section: z.enum(SECTION_IDS),
-    span: SpanSchema,
-  }),
-]);
+export const RANGE_IDS = ["1m", "3m", "6m", "1y", "all"] as const;
+
+export type RangeId = (typeof RANGE_IDS)[number];
+
+const RANGE_CYCLES: Record<Exclude<RangeId, "all">, number> = {
+  "1m": 2,
+  "3m": 6,
+  "6m": 12,
+  "1y": 24,
+};
+
+export const TIME_SERIES_DATASETS: ReadonlySet<DatasetId> = new Set(["netWorth"]);
+
+export function applyRange(facts: DashboardFacts, range: RangeId): DashboardFacts {
+  if (range === "all") return facts;
+  return { ...facts, netWorthHistory: facts.netWorthHistory.slice(-RANGE_CYCLES[range]) };
+}
+
+const ChartFiltersSchema = z.object({
+  range: z
+    .object({
+      options: z.array(z.enum(RANGE_IDS)).min(2).max(RANGE_IDS.length),
+      default: z.enum(RANGE_IDS),
+    })
+    .refine((range) => range.options.includes(range.default), {
+      message: "The default range must be one of the options",
+    }),
+});
+
+export const DashboardWidgetSchema = z
+  .discriminatedUnion("kind", [
+    z.object({
+      id: WidgetIdSchema,
+      kind: z.literal("metric"),
+      metric: z.enum(METRIC_IDS),
+      span: SpanSchema,
+      rows: RowsSchema,
+      x: GridXSchema,
+      y: GridYSchema,
+    }),
+    z.object({
+      id: WidgetIdSchema,
+      kind: z.literal("chart"),
+      title: z.string().trim().min(1).max(80).optional(),
+      dataset: z.enum(DATASET_IDS),
+      headline: z.array(z.enum(METRIC_IDS)).min(1).max(3).optional(),
+      filters: ChartFiltersSchema.optional(),
+      spec: VegaLiteSpecSchema,
+      span: SpanSchema,
+      rows: RowsSchema,
+      x: GridXSchema,
+      y: GridYSchema,
+    }),
+    z.object({
+      id: WidgetIdSchema,
+      kind: z.literal("section"),
+      section: z.enum(SECTION_IDS),
+      span: SpanSchema,
+      rows: RowsSchema,
+      x: GridXSchema,
+      y: GridYSchema,
+    }),
+  ])
+  .superRefine((widget, ctx) => {
+    if (widget.kind === "chart" && widget.filters && !TIME_SERIES_DATASETS.has(widget.dataset)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Range filters need a time series dataset: ${[...TIME_SERIES_DATASETS].join(", ")}`,
+      });
+    }
+  });
 
 export type DashboardWidget = z.infer<typeof DashboardWidgetSchema>;
 
@@ -661,19 +784,206 @@ export const DashboardLayoutSchema = z
 
 export type DashboardLayout = z.infer<typeof DashboardLayoutSchema>;
 
+function sameContent(a: DashboardWidget, b: DashboardWidget): boolean {
+  if (a.kind === "metric" && b.kind === "metric") return a.metric === b.metric;
+  if (a.kind === "section" && b.kind === "section") return a.section === b.section;
+  return false;
+}
+
+export function applyWidgetChanges(
+  current: readonly DashboardWidget[],
+  upserts: readonly DashboardWidget[],
+  removeIds: readonly string[],
+): DashboardWidget[] {
+  const removed = new Set(removeIds);
+  const widgets = current.filter((widget) => !removed.has(widget.id));
+  for (const upsert of upserts) {
+    const index = widgets.findIndex(
+      (widget) => widget.id === upsert.id || sameContent(widget, upsert),
+    );
+    if (index === -1) widgets.push(upsert);
+    else widgets[index] = { ...upsert, id: widgets[index]?.id ?? upsert.id };
+  }
+  return widgets;
+}
+
+export interface WidgetSize {
+  span: number;
+  rows: number;
+}
+
+const SECTION_IDEAL_SIZE: Record<(typeof SECTION_IDS)[number], WidgetSize> = {
+  balances: { span: 6, rows: 2 },
+  leaks: { span: 6, rows: 2 },
+  forecast: { span: 12, rows: 2 },
+};
+
+export function idealSize(widget: DashboardWidget): WidgetSize {
+  if (widget.kind === "metric") return { span: 4, rows: 1 };
+  if (widget.kind === "chart") return { span: 6, rows: 2 };
+  return SECTION_IDEAL_SIZE[widget.section];
+}
+
+export function widgetRows(widget: DashboardWidget): number {
+  return widget.rows ?? idealSize(widget).rows;
+}
+
+export function widgetSpan(widget: DashboardWidget): number {
+  return widget.span ?? idealSize(widget).span;
+}
+
+export const GRID_COLUMNS = 12;
+const MAX_GRID_ROWS = 100;
+
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, Math.round(value)));
+
+export interface WidgetPlacement {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function firstFreeRow(taken: Set<string>, x: number, w: number, h: number, fromY = 0): number {
+  for (let y = fromY; y < MAX_GRID_ROWS; y++) {
+    let free = true;
+    for (let row = y; row < y + h && free; row++) {
+      for (let column = x; column < x + w && free; column++) {
+        free = !taken.has(`${column},${row}`);
+      }
+    }
+    if (free) return y;
+  }
+  return MAX_GRID_ROWS;
+}
+
+function nearestFreeCell(taken: Set<string>, preferredX: number, w: number, h: number) {
+  let best = { x: 0, y: MAX_GRID_ROWS };
+  for (let x = 0; x <= GRID_COLUMNS - w; x++) {
+    const y = firstFreeRow(taken, x, w, h);
+    const closer = Math.abs(x - preferredX) < Math.abs(best.x - preferredX);
+    if (y < best.y || (y === best.y && closer)) best = { x, y };
+  }
+  return best;
+}
+
+function occupy(taken: Set<string>, { x, y, w, h }: WidgetPlacement) {
+  for (let row = y; row < y + h; row++) {
+    for (let column = x; column < x + w; column++) taken.add(`${column},${row}`);
+  }
+}
+
+export function arrangeWidgets(
+  widgets: DashboardWidget[],
+  { priorityId, minSpan = 1 }: { priorityId?: string; minSpan?: number } = {},
+): WidgetPlacement[] {
+  const taken = new Set<string>();
+  const placed = new Map<string, WidgetPlacement>();
+  const sized = widgets.map((widget, index) => ({
+    widget,
+    index,
+    w: Math.min(GRID_COLUMNS, Math.max(widgetSpan(widget), minSpan)),
+    h: widgetRows(widget),
+  }));
+  const positioned = sized
+    .filter(({ widget }) => widget.x !== undefined && widget.y !== undefined)
+    .sort(
+      (a, b) =>
+        (a.widget.y ?? 0) - (b.widget.y ?? 0) ||
+        Number(b.widget.id === priorityId) - Number(a.widget.id === priorityId) ||
+        (a.widget.x ?? 0) - (b.widget.x ?? 0) ||
+        a.index - b.index,
+    );
+  const place = (id: string, cell: { x: number; y: number }, w: number, h: number) => {
+    const placement = { id, ...cell, w, h };
+    occupy(taken, placement);
+    placed.set(id, placement);
+  };
+  for (const { widget, w, h } of positioned) {
+    const x = clamp(widget.x ?? 0, 0, GRID_COLUMNS - w);
+    const y = firstFreeRow(taken, x, w, h);
+    place(widget.id, y <= (widget.y ?? 0) ? { x, y } : nearestFreeCell(taken, x, w, h), w, h);
+  }
+  for (const { widget, w, h } of sized) {
+    if (!placed.has(widget.id)) place(widget.id, nearestFreeCell(taken, 0, w, h), w, h);
+  }
+  return widgets.map((widget) => placed.get(widget.id) as WidgetPlacement);
+}
+
+function withPositions(
+  widgets: DashboardWidget[],
+  priorityId: string,
+  minSpan: number,
+): DashboardLayout {
+  const placements = arrangeWidgets(widgets, { priorityId, minSpan });
+  return {
+    widgets: widgets.map((widget, index) => ({
+      ...widget,
+      x: placements[index]?.x,
+      y: placements[index]?.y,
+    })),
+  };
+}
+
+export function placeWidget(
+  layout: DashboardLayout,
+  id: string,
+  cell: { x: number; y: number },
+  minSpan = 1,
+): DashboardLayout {
+  const current = arrangeWidgets(layout.widgets, { minSpan });
+  return withPositions(
+    layout.widgets.map((widget, index) =>
+      widget.id === id
+        ? {
+            ...widget,
+            x: clamp(cell.x, 0, GRID_COLUMNS - (current[index]?.w ?? widgetSpan(widget))),
+            y: Math.max(0, Math.round(cell.y)),
+          }
+        : { ...widget, x: current[index]?.x, y: current[index]?.y },
+    ),
+    id,
+    minSpan,
+  );
+}
+
+export function resizeWidget(
+  layout: DashboardLayout,
+  id: string,
+  size: WidgetSize,
+  minSpan = 1,
+): DashboardLayout {
+  const current = arrangeWidgets(layout.widgets, { minSpan });
+  return withPositions(
+    layout.widgets.map((widget, index) => ({
+      ...widget,
+      x: current[index]?.x,
+      y: current[index]?.y,
+      ...(widget.id === id
+        ? {
+            span: clamp(size.span, Math.min(minSpan, GRID_COLUMNS), GRID_COLUMNS),
+            rows: clamp(size.rows, 1, 6),
+          }
+        : {}),
+    })),
+    id,
+    minSpan,
+  );
+}
+
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
   widgets: [
-    { id: "free-cash", kind: "metric", metric: "freeCash", span: 4 },
-    { id: "daily-allowance", kind: "metric", metric: "dailyAllowance", span: 4 },
-    { id: "committed", kind: "metric", metric: "committed", span: 4 },
-    { id: "balances", kind: "section", section: "balances", span: 6 },
-    { id: "leaks", kind: "section", section: "leaks", span: 6 },
+    { id: "free-cash", kind: "metric", metric: "freeCash" },
+    { id: "daily-allowance", kind: "metric", metric: "dailyAllowance" },
+    { id: "committed", kind: "metric", metric: "committed" },
+    { id: "balances", kind: "section", section: "balances" },
+    { id: "leaks", kind: "section", section: "leaks" },
     {
       id: "forecast-chart",
       kind: "chart",
       dataset: "forecast",
-      span: 12,
-      height: 260,
       spec: {
         mark: { type: "bar", tooltip: true },
         encoding: {
@@ -682,6 +992,6 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
         },
       },
     },
-    { id: "forecast", kind: "section", section: "forecast", span: 12 },
+    { id: "forecast", kind: "section", section: "forecast" },
   ],
 };

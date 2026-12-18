@@ -20,6 +20,7 @@ import type { SettingsService } from "./settings-service";
 const LAYOUT_KEY = "dashboard.layout";
 const HISTORY_KEY = "dashboard.layoutHistory";
 const HISTORY_LIMIT = 10;
+const NET_WORTH_MAX_CYCLES = 48;
 
 export type LayoutSource = "user" | "ai" | "default";
 
@@ -111,7 +112,11 @@ export class DashboardService {
       cyclesCount: 6,
       today,
     });
-    return { ...cycle, forecast: projection.rows };
+    const netWorthHistory = this.queryService.getNetWorthHistory({
+      payCycleId,
+      maxCycles: NET_WORTH_MAX_CYCLES,
+    });
+    return { ...cycle, forecast: projection.rows, netWorthHistory };
   }
 
   metrics(facts: DashboardFacts): Record<MetricId, MetricEvaluation> {

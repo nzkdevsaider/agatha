@@ -4,7 +4,7 @@ export const common = {
   "header.title": "Agatha",
   "header.loading": "Loading…",
   "nav.ariaLabel": "Main sections",
-  "nav.mission": "Dashboard",
+  "nav.dashboard": "Dashboard",
   "nav.obligations": "Obligations",
   "nav.movements": "Movements",
   "nav.audit": "Audit log",

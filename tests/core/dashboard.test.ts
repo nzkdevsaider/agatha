@@ -3,6 +3,8 @@ import {
   DEFAULT_DASHBOARD_LAYOUT,
   type DashboardFacts,
   DashboardLayoutSchema,
+  DashboardWidgetSchema,
+  applyRange,
   evaluateDataset,
   evaluateFormula,
   evaluateMetric,
@@ -51,9 +53,68 @@ const facts: DashboardFacts = {
       projectedFreeCashCents: 60000,
     },
   ],
+  netWorthHistory: [
+    { payCycleId: "2026-11-Q30", netWorthCents: 30000 },
+    { payCycleId: "2026-12-Q15", netWorthCents: 40155 },
+  ],
 };
 
 describe("dashboard formulas", () => {
+  test("the net worth dataset lists each cycle close with its change against the previous one", () => {
+    expect(evaluateDataset("netWorth", facts).rows).toEqual([
+      { cycle: "2026-11-Q30", netWorth: 300, change: null },
+      { cycle: "2026-12-Q15", netWorth: 401.55, change: 101.55 },
+    ]);
+  });
+
+  test("a range keeps only the last cycles of the history and the change follows the range", () => {
+    const longHistory: DashboardFacts = {
+      ...facts,
+      netWorthHistory: [
+        { payCycleId: "2026-09-Q30", netWorthCents: 10000 },
+        { payCycleId: "2026-10-Q15", netWorthCents: 15000 },
+        { payCycleId: "2026-10-Q30", netWorthCents: 20000 },
+        { payCycleId: "2026-11-Q15", netWorthCents: 25000 },
+        { payCycleId: "2026-11-Q30", netWorthCents: 30000 },
+        { payCycleId: "2026-12-Q15", netWorthCents: 40155 },
+      ],
+    };
+
+    const lastMonth = applyRange(longHistory, "1m");
+    expect(lastMonth.netWorthHistory.map((row) => row.payCycleId)).toEqual([
+      "2026-11-Q30",
+      "2026-12-Q15",
+    ]);
+    expect(evaluateMetric("netWorthChange", lastMonth).value).toBe(10155);
+    expect(evaluateMetric("netWorthChange", applyRange(longHistory, "all")).value).toBe(30155);
+    expect(applyRange(longHistory, "all")).toBe(longHistory);
+  });
+
+  test("range filters are accepted only on time series datasets", () => {
+    const chart = {
+      id: "net-worth",
+      kind: "chart",
+      spec: { mark: "line" },
+      filters: { range: { options: ["1m", "3m", "all"], default: "3m" } },
+    };
+    expect(DashboardWidgetSchema.safeParse({ ...chart, dataset: "netWorth" }).success).toBe(true);
+    expect(DashboardWidgetSchema.safeParse({ ...chart, dataset: "accounts" }).success).toBe(false);
+    expect(
+      DashboardWidgetSchema.safeParse({
+        ...chart,
+        dataset: "netWorth",
+        filters: { range: { options: ["1m"], default: "all" } },
+      }).success,
+    ).toBe(false);
+  });
+
+  test("the net worth change is proven as the last net worth of the period minus the first", () => {
+    const metric = evaluateMetric("netWorthChange", facts);
+    expect(metric.value).toBe(10155);
+    expect(metric.verified).toBe(true);
+    expect(metric.text).toBe("V = N − M = 401.55 − 300.00 = 101.55");
+  });
+
   test("free cash is proven as checking minus reserve, unpaid and prior unpaid", () => {
     const metric = evaluateMetric("freeCash", facts);
     expect(metric.value).toBe(31155);

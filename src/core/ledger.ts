@@ -89,6 +89,29 @@ export function computeAccountBalances(
   return balances;
 }
 
+export function computeNetWorthByCycle(
+  accounts: ReadonlyArray<{ id: string; type: string; openingBalanceCents: Cents }>,
+  entries: readonly LedgerEntryInput[],
+  cycleIds: readonly PayCycleId[],
+): Array<{ payCycleId: PayCycleId; netWorthCents: Cents }> {
+  const opening = Object.fromEntries(
+    accounts.map((account) => [account.id, account.openingBalanceCents]),
+  );
+  return cycleIds.map((payCycleId) => {
+    const balances = computeAccountBalances(
+      opening,
+      entries.filter((entry) => entry.payCycleId <= payCycleId),
+    );
+    let netWorth = 0;
+    for (const account of accounts) {
+      const balance = balances[account.id] ?? 0;
+      if (account.type === "Checking" || account.type === "Savings") netWorth += balance;
+      if (account.type === "CreditCard") netWorth -= Math.max(0, -balance);
+    }
+    return { payCycleId, netWorthCents: cents(netWorth) };
+  });
+}
+
 /**
  * Verifies that every transfer group present in the ledger sums to zero.
  */

@@ -4,7 +4,7 @@ import { banks } from "./en/banks";
 import { cards } from "./en/cards";
 import { categories } from "./en/categories";
 import { common } from "./en/common";
-import { mission } from "./en/mission";
+import { dashboard } from "./en/dashboard";
 import { notifications } from "./en/notifications";
 import { obligations } from "./en/obligations";
 import { records } from "./en/records";
@@ -13,7 +13,7 @@ import { subscriptions } from "./en/subscriptions";
 
 export const en = {
   ...common,
-  ...mission,
+  ...dashboard,
   ...obligations,
   ...records,
   ...assistant,

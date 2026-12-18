@@ -46,13 +46,13 @@ export function FlipCard({
               inert={hidden}
               aria-hidden={hidden}
               className={cn(
-                "[backface-visibility:hidden]",
+                "@container h-full [backface-visibility:hidden]",
                 isBack && "absolute inset-0 overflow-y-auto [transform:rotateY(180deg)]",
                 hidden && "pointer-events-none",
               )}
             >
               <CardHeader>
-                <CardTitle className="text-muted-foreground">
+                <CardTitle className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
                   <h2>{isBack ? `${title} · ${t("dashboard.whereFrom")}` : title}</h2>
                 </CardTitle>
                 <CardAction>
@@ -68,7 +68,9 @@ export function FlipCard({
                   </Button>
                 </CardAction>
               </CardHeader>
-              <CardContent className="min-w-0">{isBack ? back : front}</CardContent>
+              <CardContent className="min-w-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                {isBack ? back : front}
+              </CardContent>
             </Card>
           );
         })}

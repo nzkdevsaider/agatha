@@ -5,7 +5,7 @@ import { banks } from "./es/banks";
 import { cards } from "./es/cards";
 import { categories } from "./es/categories";
 import { common } from "./es/common";
-import { mission } from "./es/mission";
+import { dashboard } from "./es/dashboard";
 import { notifications } from "./es/notifications";
 import { obligations } from "./es/obligations";
 import { records } from "./es/records";
@@ -14,7 +14,7 @@ import { subscriptions } from "./es/subscriptions";
 
 export const es: Record<TranslationKey, string> = {
   ...common,
-  ...mission,
+  ...dashboard,
   ...obligations,
   ...records,
   ...assistant,
