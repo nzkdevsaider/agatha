@@ -187,6 +187,10 @@ export const ProposalPayloadSchema = z.discriminatedUnion("action", [
     data: CreateTransactionInputSchema,
   }),
   z.object({
+    action: z.literal("create_transactions"),
+    data: z.object({ transactions: z.array(CreateTransactionInputSchema).min(1).max(50) }),
+  }),
+  z.object({
     action: z.literal("pay_obligation"),
     obligationId: z.string().min(1),
     data: PayObligationInputSchema,
@@ -471,7 +475,7 @@ export const OfxCommitRequestSchema = z.object({
 
 export type OfxCommitRequest = z.infer<typeof OfxCommitRequestSchema>;
 
-export const AiProviderSchema = z.enum(["ollama", "gemini", "custom"]);
+export const AiProviderSchema = z.enum(["ollama", "gemini", "opencode", "custom"]);
 
 export type AiProvider = z.infer<typeof AiProviderSchema>;
 

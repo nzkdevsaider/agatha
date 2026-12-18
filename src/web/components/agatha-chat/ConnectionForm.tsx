@@ -4,6 +4,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import {
   Select,
   SelectContent,
   SelectGroup,
@@ -14,7 +20,8 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { fv, useZodForm } from "@/lib/zod-form";
-import { useCallback, useEffect, useState } from "react";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useI18n } from "../../i18n";
 import { type AiProvider, type AiPublicConfigView, api } from "../../lib/api";
@@ -38,7 +45,9 @@ const connectionSchema = z.object({
     .transform((value) => value || undefined),
 });
 
-const PROVIDERS: AiProvider[] = ["ollama", "gemini", "custom"];
+const API_KEY_REVEAL_MS = 3000;
+
+const PROVIDERS: AiProvider[] = ["ollama", "gemini", "opencode", "custom"];
 
 const PRESETS: Record<AiProvider, ProviderFields> = {
   ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
@@ -46,6 +55,7 @@ const PRESETS: Record<AiProvider, ProviderFields> = {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: "gemini-2.5-flash",
   },
+  opencode: { baseUrl: "https://opencode.ai/inference/openai/v1", model: "glm-5.3" },
   custom: { baseUrl: "", model: "" },
 };
 
@@ -64,7 +74,17 @@ export function ConnectionForm() {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [apiKeyVisible, setApiKeyVisible] = useState(false);
+  const hideApiKeyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const form = useZodForm(connectionSchema, { baseUrl, model, apiKey });
+
+  useEffect(() => () => clearTimeout(hideApiKeyTimer.current), []);
+
+  function revealApiKey() {
+    clearTimeout(hideApiKeyTimer.current);
+    setApiKeyVisible(true);
+    hideApiKeyTimer.current = setTimeout(() => setApiKeyVisible(false), API_KEY_REVEAL_MS);
+  }
 
   const providerItems = PROVIDERS.map((value) => ({ value, label: t(`ai.provider.${value}`) }));
 
@@ -118,7 +138,12 @@ export function ConnectionForm() {
     setError(null);
     setTesting(true);
     try {
-      const res = await api.testAiConnection();
+      const res = await api.testAiConnection({
+        provider,
+        baseUrl: baseUrl.trim(),
+        model: model.trim(),
+        apiKey: apiKey.trim() || undefined,
+      });
       if (res.ok) {
         toast.add({ title: tc("ai.connected", res.availableModels.length), type: "success" });
       } else {
@@ -145,15 +170,6 @@ export function ConnectionForm() {
       className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4"
     >
       <FieldGroup>
-        {config && (
-          <p className="text-sm text-muted-foreground">
-            {t("ai.activeProvider", {
-              provider: t(`ai.provider.${config.provider}`),
-              model: config.model,
-            })}
-          </p>
-        )}
-
         <Field>
           <FieldLabel htmlFor="ai-provider">{t("ai.providerLabel")}</FieldLabel>
           <Select
@@ -212,16 +228,29 @@ export function ConnectionForm() {
 
         <Field>
           <FieldLabel htmlFor={form.field("apiKey").id}>{t("ai.apiKeyLabel")}</FieldLabel>
-          <Input
-            {...form.field("apiKey")}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            placeholder={t("ai.apiKeyPlaceholder")}
-            value={apiKey}
-            onChange={(event) => setApiKey(event.target.value)}
-          />
+          <InputGroup>
+            <InputGroupInput
+              {...form.field("apiKey")}
+              type={apiKeyVisible ? "text" : "password"}
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              placeholder={hasApiKey ? t("ai.apiKeySavedPlaceholder") : t("ai.apiKeyPlaceholder")}
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={t("ai.showApiKey")}
+                aria-pressed={apiKeyVisible}
+                disabled={!apiKey}
+                onClick={revealApiKey}
+              >
+                {apiKeyVisible ? <EyeOffIcon /> : <EyeIcon />}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
           {config && (
             <FieldDescription>
               {hasApiKey ? t("ai.apiKeySaved") : t("ai.apiKeyNone")}

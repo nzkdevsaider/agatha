@@ -1,0 +1,84 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { AiChatService } from "../../src/services/ai-chat-service";
+import { type TestEnv, createTestEnv } from "../helpers/test-env";
+
+describe("AI connection test", () => {
+  let env: TestEnv;
+
+  beforeEach(() => {
+    env = createTestEnv();
+  });
+
+  afterEach(() => {
+    env.cleanup();
+  });
+
+  function recordingFetch(calls: Array<{ url: string; auth?: string }>) {
+    return (async (url: string, init?: RequestInit) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      calls.push({ url, auth: headers.Authorization });
+      return new Response(JSON.stringify({ data: [{ id: "glm-5.3" }] }), { status: 200 });
+    }) as typeof fetch;
+  }
+
+  test("tests the draft connection without changing the saved one", async () => {
+    const calls: Array<{ url: string; auth?: string }> = [];
+    const ai = new AiChatService(
+      env,
+      { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
+      recordingFetch(calls),
+    );
+
+    const res = await ai.testConnection({
+      provider: "opencode",
+      baseUrl: "https://opencode.ai/inference/openai/v1/",
+      model: "glm-5.3",
+      apiKey: "draft-key",
+    });
+
+    expect(res).toMatchObject({
+      ok: true,
+      baseUrl: "https://opencode.ai/inference/openai/v1",
+      model: "glm-5.3",
+    });
+    expect(calls).toEqual([
+      { url: "https://opencode.ai/inference/openai/v1/models", auth: "Bearer draft-key" },
+    ]);
+    expect(ai.getPublicConfig()).toMatchObject({
+      provider: "ollama",
+      baseUrl: "http://127.0.0.1:11434/v1",
+    });
+  });
+
+  test("reuses the saved key of the drafted provider when the key field is blank", async () => {
+    const calls: Array<{ url: string; auth?: string }> = [];
+    const ai = new AiChatService(env, undefined, recordingFetch(calls));
+    ai.updateConfig({
+      provider: "opencode",
+      baseUrl: "https://opencode.ai/inference/openai/v1",
+      model: "glm-5.3",
+      apiKey: "saved-key",
+    });
+    ai.updateConfig({ provider: "ollama", baseUrl: "http://127.0.0.1:11434/v1" });
+
+    await ai.testConnection({ provider: "opencode", model: "glm-5.3" });
+
+    expect(calls[0]).toEqual({
+      url: "https://opencode.ai/inference/openai/v1/models",
+      auth: "Bearer saved-key",
+    });
+  });
+
+  test("without a draft it tests the saved connection", async () => {
+    const calls: Array<{ url: string; auth?: string }> = [];
+    const ai = new AiChatService(
+      env,
+      { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
+      recordingFetch(calls),
+    );
+
+    await ai.testConnection();
+
+    expect(calls[0]?.url).toBe("http://127.0.0.1:11434/v1/models");
+  });
+});

@@ -692,6 +692,7 @@ export class CatalogService {
       );
     }
 
+    if (input.accountId) this.requireLinkedAccount(input.accountId);
     let resolvedType = input.type ?? existing.type;
     let resolvedAccountId = input.accountId ?? existing.accountId;
     let resolvedCounterpartyId = pick(input.counterpartyAccountId, existing.counterpartyAccountId);

@@ -5,7 +5,7 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { SparklesIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { ChatPanel } from "./agatha-chat/ChatPanel";
 import { cornerClasses, popoverPlacement } from "./agatha-chat/corner";
@@ -31,6 +31,8 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
   const isDesktop = useIsDesktop();
   const [open, setOpen] = useState(false);
   const session = useChatSession(onMutated);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = () => composerRef.current ?? true;
   const { corner, elementRef, consumeSuppressedClick, handlers } = useDraggableCorner({
     onDragStart: () => setOpen(false),
   });
@@ -87,12 +89,14 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
           side={side}
           align={align}
           sideOffset={12}
+          initialFocus={focusComposer}
           finalFocus={elementRef}
-          className="h-[min(37.5rem,80vh)] max-h-(--available-height) w-[min(25rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0"
+          className="h-[min(37.5rem,80vh)] max-h-(--available-height) w-[min(25rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0 shadow-2xl"
         >
           <ChatPanel
             title={<PopoverTitle className="text-base">{t("ai.panelTitle")}</PopoverTitle>}
             session={session}
+            composerRef={composerRef}
             onClose={closePanel}
           />
         </PopoverContent>
@@ -101,12 +105,14 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
       <Dialog open={open && !isDesktop} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
+          initialFocus={focusComposer}
           finalFocus={elementRef}
-          className="top-0 left-0 flex h-dvh max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 sm:max-w-none"
+          className="top-0 left-0 flex h-dvh max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:max-w-none"
         >
           <ChatPanel
             title={<DialogTitle>{t("ai.panelTitle")}</DialogTitle>}
             session={session}
+            composerRef={composerRef}
             onClose={closePanel}
           />
         </DialogContent>

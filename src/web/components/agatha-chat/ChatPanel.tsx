@@ -1,78 +1,64 @@
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { SquarePenIcon, XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { SettingsIcon, XIcon } from "lucide-react";
+import { type ReactNode, type RefObject, useState } from "react";
 import { useI18n } from "../../i18n";
 import { ChatView } from "./ChatView";
 import { ConnectionForm } from "./ConnectionForm";
-import { HistoryView } from "./HistoryView";
 import type { ChatSession } from "./useChatSession";
-
-type PanelTab = "chat" | "history" | "connection";
 
 export function ChatPanel({
   title,
   session,
+  composerRef,
   onClose,
 }: {
   title: ReactNode;
   session: ChatSession;
+  composerRef: RefObject<HTMLTextAreaElement | null>;
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<PanelTab>("chat");
+  const [showConnection, setShowConnection] = useState(false);
 
   return (
-    <>
-      <div className="flex items-center justify-between gap-2 p-3 pb-2">
-        {title}
-        <div className="flex items-center gap-1">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2.5 border-b px-3 py-2.5">
+        <Avatar size="lg">
+          <AvatarFallback className="bg-primary font-medium text-primary-foreground">
+            AG
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1">{title}</div>
+        <div className="-mr-1 flex items-center gap-0.5">
           <Button
             type="button"
-            variant="ghost"
+            variant={showConnection ? "secondary" : "ghost"}
             size="icon-sm"
-            aria-label={t("ai.newConversation")}
-            title={t("ai.newConversation")}
-            disabled={session.messages.length === 0}
-            onClick={() => {
-              session.newConversation();
-              setTab("chat");
-            }}
+            aria-label={t("ai.tabConnection")}
+            aria-pressed={showConnection}
+            title={t("ai.tabConnection")}
+            onClick={() => setShowConnection((open) => !open)}
           >
-            <SquarePenIcon aria-hidden="true" />
+            <SettingsIcon aria-hidden="true" />
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon-sm"
             aria-label={t("common.close")}
+            title={t("common.close")}
             onClick={onClose}
           >
             <XIcon aria-hidden="true" />
           </Button>
         </div>
       </div>
-      <div className="px-3 pb-3">
-        <ToggleGroup
-          aria-label={t("ai.tabsLabel")}
-          variant="outline"
-          size="sm"
-          value={[tab]}
-          onValueChange={(values) => {
-            const next = values.find((value): value is PanelTab => value !== tab);
-            if (next) setTab(next);
-          }}
-        >
-          <ToggleGroupItem value="chat">{t("ai.tabChat")}</ToggleGroupItem>
-          <ToggleGroupItem value="history">{t("ai.tabHistory")}</ToggleGroupItem>
-          <ToggleGroupItem value="connection">{t("ai.tabConnection")}</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-      <Separator />
-      {tab === "chat" && <ChatView session={session} />}
-      {tab === "history" && <HistoryView archive={session.archive} />}
-      {tab === "connection" && <ConnectionForm />}
-    </>
+      {showConnection ? (
+        <ConnectionForm />
+      ) : (
+        <ChatView session={session} composerRef={composerRef} />
+      )}
+    </div>
   );
 }

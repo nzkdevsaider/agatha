@@ -37,6 +37,20 @@ describe("AI chat token budget", () => {
     expect(bodies[0]?.reasoning_effort).toBe("none");
   });
 
+  test("tool schemas use numeric exclusive bounds so Gemini accepts them", async () => {
+    let tools = "";
+    const mockFetch = (async (_url: string, init?: RequestInit) => {
+      tools = JSON.stringify(JSON.parse(String(init?.body)).tools);
+      return completion({ content: "Hola" });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
+
+    expect(tools).toContain('"exclusiveMinimum":0');
+    expect(tools).not.toMatch(/"exclusive(Minimum|Maximum)":(true|false)/);
+  });
+
   test("the system prompt asks for brief replies that do not repeat staged changes", async () => {
     let systemPrompt = "";
     const mockFetch = (async (_url: string, init?: RequestInit) => {
@@ -188,10 +202,12 @@ describe("AI chat token budget", () => {
       "category",
       "dueDate",
       "expectedCents",
+      "fundedSeparately",
       "hasReceipt",
       "id",
       "name",
       "obligationTypeName",
+      "paidFromAccountId",
       "paidOn",
       "status",
     ]);

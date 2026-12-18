@@ -203,18 +203,12 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       cycleParam ? PayCycleIdSchema.parse(cycleParam) : getPayCycleForDate(today)
     ) as PayCycleId;
 
-    const cycle = deps.queryService.getCycleSummary({ payCycleId, today, redactPii: false });
-    const projection = deps.queryService.getProjection({
-      startCycleId: payCycleId,
-      cyclesCount: 6,
-      today,
-    });
+    const facts = dashboardService.facts(today, payCycleId);
     const { layout } = dashboardService.getLayout();
     return c.json({
-      ...cycle,
-      forecast: projection.rows,
+      ...facts,
       layout,
-      metrics: dashboardService.metrics({ ...cycle, forecast: projection.rows }),
+      metrics: dashboardService.metrics(facts),
       notificationCount: notificationService.list(today).length,
       autoBackup: deps.autoBackup?.getStatus() ?? null,
     });
@@ -593,7 +587,10 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.post("/api/ai/test", async (c) => {
-    const status = await aiChat.testConnection();
+    const raw = await c.req.text();
+    const status = await aiChat.testConnection(
+      raw ? AiConfigUpdateSchema.parse(JSON.parse(raw)) : {},
+    );
     return c.json(status, status.ok ? 200 : 502);
   });
 

@@ -111,7 +111,7 @@ const PROPOSE_MUTATION_TOOL = {
   function: {
     name: "propose_mutation",
     description:
-      "Stages a tentative movement (transaction, obligation payment, or credit card reconciliation) for explicit user approval in the Notification Bell. Never mutates balances directly. Always provide integer amountCents (e.g., $181.13 = 18113) or amountDollars (e.g., 181.13).",
+      "Stages a tentative movement (transaction, obligation payment, or credit card reconciliation) for explicit user approval in the Notification Bell. Never mutates balances directly. Several transactions reported together go in ONE call with action 'create_transactions' so the user approves them once. Always provide integer amountCents (e.g., $181.13 = 18113) or amountDollars (e.g., 181.13).",
     parameters: {
       type: "object",
       required: ["summary"],
@@ -124,16 +124,22 @@ const PROPOSE_MUTATION_TOOL = {
         payload: {
           type: "object",
           description:
-            "Preferred structured payload: { action: 'create_transaction', data: { accountId, type: 'Income'|'RealExpense'|'Transfer', amountCents, category, description, occurredOn: 'YYYY-MM-DD', counterpartyAccountId? } } or { action: 'pay_obligation', obligationId, data: { actualCents, paidOn: 'YYYY-MM-DD', accountId, counterpartyAccountId? } }",
+            "Preferred structured payload: { action: 'create_transaction', data: { accountId, type: 'Income'|'RealExpense'|'Transfer', amountCents, category, description, occurredOn: 'YYYY-MM-DD', counterpartyAccountId? } } or, for two or more transactions, { action: 'create_transactions', data: { transactions: [ <create_transaction data>, ... ] } } or { action: 'pay_obligation', obligationId, data: { actualCents, paidOn: 'YYYY-MM-DD', accountId, counterpartyAccountId? } }",
           properties: {
             action: {
               type: "string",
-              enum: ["create_transaction", "pay_obligation", "reconcile_credit_card"],
+              enum: [
+                "create_transaction",
+                "create_transactions",
+                "pay_obligation",
+                "reconcile_credit_card",
+              ],
             },
             obligationId: { type: "string" },
             data: {
               type: "object",
               properties: {
+                transactions: { type: "array", items: { type: "object" } },
                 accountId: { type: "string" },
                 counterpartyAccountId: { type: "string" },
                 type: {
@@ -155,6 +161,26 @@ const PROPOSE_MUTATION_TOOL = {
     },
   },
 };
+
+function withNumericExclusiveBounds(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(withNumericExclusiveBounds);
+  if (!schema || typeof schema !== "object") return schema;
+  const node: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) node[key] = withNumericExclusiveBounds(value);
+  for (const [exclusive, bound] of [
+    ["exclusiveMinimum", "minimum"],
+    ["exclusiveMaximum", "maximum"],
+  ] as const) {
+    if (typeof node[exclusive] !== "boolean") continue;
+    if (node[exclusive] && typeof node[bound] === "number") {
+      node[exclusive] = node[bound];
+      delete node[bound];
+    } else {
+      delete node[exclusive];
+    }
+  }
+  return node;
+}
 
 export class AiChatService {
   private config: AiRuntimeConfig;
@@ -185,10 +211,12 @@ export class AiChatService {
         function: {
           name: tool.name,
           description: tool.description,
-          parameters: zodToJsonSchema(z.object(tool.input), {
-            target: "openApi3",
-            $refStrategy: "none",
-          }),
+          parameters: withNumericExclusiveBounds(
+            zodToJsonSchema(z.object(tool.input), {
+              target: "openApi3",
+              $refStrategy: "none",
+            }),
+          ),
         },
       })),
       PROPOSE_MUTATION_TOOL,
@@ -266,48 +294,48 @@ export class AiChatService {
     return this.getPublicConfig();
   }
 
-  private buildHeaders(): Record<string, string> {
+  private buildHeaders(apiKey = this.config.apiKey): Record<string, string> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (this.config.apiKey) {
-      headers.Authorization = `Bearer ${this.config.apiKey}`;
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
     }
     return headers;
   }
 
-  async testConnection(): Promise<{
+  private resolveDraft(draft: AiConfigUpdate): AiProfile {
+    const provider = draft.provider ?? this.provider;
+    const saved = provider === this.provider ? this.config : this.profiles[provider];
+    return {
+      baseUrl: (draft.baseUrl ?? saved?.baseUrl ?? this.config.baseUrl).replace(/\/+$/, ""),
+      model: draft.model ?? saved?.model ?? this.config.model,
+      apiKey: draft.apiKey || saved?.apiKey || "",
+    };
+  }
+
+  async testConnection(draft: AiConfigUpdate = {}): Promise<{
     ok: boolean;
     baseUrl: string;
     model: string;
     availableModels: string[];
     error?: string;
   }> {
+    const { baseUrl, model, apiKey } = this.resolveDraft(draft);
     try {
-      const res = await this.fetchImpl(`${this.config.baseUrl}/models`, {
+      const res = await this.fetchImpl(`${baseUrl}/models`, {
         method: "GET",
-        headers: this.buildHeaders(),
+        headers: this.buildHeaders(apiKey),
       });
       if (!res.ok) {
-        return {
-          ok: false,
-          baseUrl: this.config.baseUrl,
-          model: this.config.model,
-          availableModels: [],
-          error: `HTTP ${res.status}`,
-        };
+        return { ok: false, baseUrl, model, availableModels: [], error: `HTTP ${res.status}` };
       }
       const json = (await res.json()) as { data?: Array<{ id: string }> };
       const availableModels = (json.data ?? []).map((m) => m.id).slice(0, 20);
-      return {
-        ok: true,
-        baseUrl: this.config.baseUrl,
-        model: this.config.model,
-        availableModels,
-      };
+      return { ok: true, baseUrl, model, availableModels };
     } catch (err) {
       return {
         ok: false,
-        baseUrl: this.config.baseUrl,
-        model: this.config.model,
+        baseUrl,
+        model,
         availableModels: [],
         error: err instanceof Error ? err.message : "Connection failed",
       };
@@ -361,7 +389,6 @@ export class AiChatService {
     accounts: Array<{ id: string; type: string; name: string; last4?: string | null }>,
   ): unknown {
     const checkingId = accounts.find((a) => a.type === "Checking")?.id ?? "acc-checking";
-    const savingsId = accounts.find((a) => a.type === "Savings")?.id ?? "acc-savings";
     const creditId = accounts.find((a) => a.type === "CreditCard")?.id ?? "acc-credit";
 
     const rawPayload = (args.payload as Record<string, unknown> | undefined) ?? args;
@@ -416,6 +443,38 @@ export class AiChatService {
       };
     }
 
+    if (action === "create_transactions") {
+      const rawTransactions = Array.isArray(rawData.transactions) ? rawData.transactions : [];
+      return {
+        action: "create_transactions",
+        data: {
+          transactions: rawTransactions.map((rawTransaction) =>
+            this.normalizeTransactionData(
+              rawTransaction as Record<string, unknown>,
+              summary,
+              today,
+              accounts,
+            ),
+          ),
+        },
+      };
+    }
+
+    return {
+      action: "create_transaction",
+      data: this.normalizeTransactionData(rawData, summary, today, accounts),
+    };
+  }
+
+  private normalizeTransactionData(
+    rawData: Record<string, unknown>,
+    summary: string,
+    today: CivilDate,
+    accounts: Array<{ id: string; type: string; name: string; last4?: string | null }>,
+  ) {
+    const checkingId = accounts.find((a) => a.type === "Checking")?.id ?? "acc-checking";
+    const savingsId = accounts.find((a) => a.type === "Savings")?.id ?? "acc-savings";
+    const creditId = accounts.find((a) => a.type === "CreditCard")?.id ?? "acc-credit";
     const description =
       typeof rawData.description === "string" && rawData.description.trim().length > 0
         ? rawData.description.trim()
@@ -464,23 +523,20 @@ export class AiChatService {
     );
 
     return {
-      action: "create_transaction",
-      data: {
-        accountId,
-        counterpartyAccountId: txType === "Transfer" ? counterpartyAccountId : undefined,
-        type: txType,
-        amountCents,
-        category:
-          typeof rawData.category === "string" && rawData.category.trim().length > 0
-            ? rawData.category.trim()
-            : txType === "Income"
-              ? "Payroll"
-              : txType === "Transfer"
-                ? "Savings"
-                : "General",
-        description,
-        occurredOn: this.normalizeCivilDate(rawData.occurredOn ?? rawData.date, today),
-      },
+      accountId,
+      counterpartyAccountId: txType === "Transfer" ? counterpartyAccountId : undefined,
+      type: txType,
+      amountCents,
+      category:
+        typeof rawData.category === "string" && rawData.category.trim().length > 0
+          ? rawData.category.trim()
+          : txType === "Income"
+            ? "Payroll"
+            : txType === "Transfer"
+              ? "Savings"
+              : "General",
+      description,
+      occurredOn: this.normalizeCivilDate(rawData.occurredOn ?? rawData.date, today),
     };
   }
 
@@ -532,12 +588,22 @@ export class AiChatService {
         description: string;
         type: string;
       }> = [];
-      if (parsed.payload.action === "create_transaction") {
-        const targetAmt = Math.abs(parsed.payload.data.amountCents);
-        const targetDate = parsed.payload.data.occurredOn;
+      const stagedTransactions =
+        parsed.payload.action === "create_transaction"
+          ? [parsed.payload.data]
+          : parsed.payload.action === "create_transactions"
+            ? parsed.payload.data.transactions
+            : [];
+      if (stagedTransactions.length > 0) {
         const recent = this.queryService.queryTransactions({ limit: 50, offset: 0 }).items;
         potentialDuplicates = recent
-          .filter((tx) => Math.abs(tx.amountCents) === targetAmt && tx.occurredOn === targetDate)
+          .filter((tx) =>
+            stagedTransactions.some(
+              (staged) =>
+                Math.abs(tx.amountCents) === Math.abs(staged.amountCents) &&
+                tx.occurredOn === staged.occurredOn,
+            ),
+          )
           .slice(0, 5)
           .map((tx) => ({
             id: tx.id,
@@ -632,14 +698,15 @@ export class AiChatService {
       "4. Always call the provided tools (list_accounts, get_cycle_summary, query_transactions, propose_mutation) — never invent numbers.",
       "5. CRITICAL MONEY UNIT RULE: Every field ending in 'Cents' is integer cents (1/100 USD). Divide by 100 before presenting (e.g., -54496 cents = -$544.96, NEVER -$54,496.00). Prefer reading formattedUsd.",
       "6. DUPLICATE PROTECTION (MANDATORY): BEFORE calling propose_mutation, ALWAYS call query_transactions first to check if a transaction with the same amount/date/purpose already exists. If a matching or very similar movement already exists, DO NOT call propose_mutation yet — ask the user first whether it is a duplicate or a separate distinct movement.",
-      "7. When the user confirms or reports a new (non-duplicate) payment, expense, income, transfer, or credit card reconciliation, call propose_mutation using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given.",
+      "7. When the user confirms or reports a new (non-duplicate) payment, expense, income, transfer, or credit card reconciliation, call propose_mutation using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given. When the user reports two or more transactions at once, stage them all with ONE propose_mutation call (action 'create_transactions'), never one call per transaction.",
       "8. Never claim a balance was updated directly: tell the user the tentative movements were staged for approval in the top-bar Notification Bell.",
       "9. CATEGORIES: call list_categories and query_transactions, infer the most suitable category for each movement from its description and counterparty, and stage every change with ONE propose_category_changes call: 'renames' renames an existing category by its categoryId (its movements follow it, never create a new category to rename one; renaming into a name that already exists merges both and deletes the old one, use it for duplicates such as an English category and its Spanish copy) and 'assignments' sets a transaction's category (reuse an existing name when one fits; a new short name is created on approval). This only changes labels, never amounts.",
       '10. NEVER ask for permission in plain text before a change ("¿Procedo?"). Stage it right away with propose_mutation, propose_category_changes or propose_account_changes: the user sees Approve/Reject buttons in the chat and in Notifications. Then tell the user in one sentence that it is ready for approval.',
       "REPLY STYLE (MANDATORY): answer in at most two short sentences. Do not list or repeat the staged changes (the user sees them in the approval card), do not explain your plan or your reasoning, and use a table or a list only when the user asks for data.",
       "11. Batch tool calls: request every independent tool call of a step together in the same response.",
       "12. ACCOUNTS AND BANKS: to create an account (checking, savings or credit card), edit one (name, bank, last4, due/closing day, interest) or create/rename a bank, call list_accounts and list_banks, then stage every change with ONE propose_account_changes call. Opening balances are integer cents.",
-      "13. DASHBOARD: when the user asks what something on screen is or where a number comes from, call describe_dashboard and explain the formula, each symbol and its data sources with the real values. To reshape the dashboard (add, remove, reorder or resize widgets, create Vega-Lite charts) call describe_dashboard, then set_dashboard_layout with the full new widget list; undo_dashboard_layout and reset_dashboard_layout revert it. Layout changes apply immediately, so just tell the user what changed.",
+      "13. DASHBOARD: when the user asks what something on screen is or where a number comes from, call describe_dashboard and explain the formula, each symbol and its data sources with the real values. To reshape the dashboard (add, remove, reorder or resize widgets, create Vega-Lite charts) call describe_dashboard, then set_dashboard_layout with only the widgets to add or change (the rest stay as they are; delete only what the user explicitly asks, through remove); undo_dashboard_layout and reset_dashboard_layout revert it. Layout changes apply immediately, so just tell the user what changed.",
+      "14. SPENDING QUESTIONS: when the user asks whether they can afford something, how much to spend or how to budget an amount, call check_spending with that amount (without an amount, call get_cycle_summary and get_projection). Judge only by its numbers: free cash after the purchase, the recomputed daily allowance and the next cycles' projected free cash. Obligations with fundedSeparately=true are paid from money already set aside in a savings account (coveredBySavings): never count them against free cash. Never invent percentage limits or call a margin small unless the numbers show it. The daily allowance is free cash divided by the remaining days and is recomputed after every expense. If the user says money is set aside for an obligation that Agatha still pays from the main account, tell them to edit that obligation and pick the savings account in 'Paga con'.",
       langInstruction,
     ].join("\n");
 

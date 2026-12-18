@@ -1,12 +1,18 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupText,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
-import { SendIcon, SquareIcon } from "lucide-react";
-import { useEffect } from "react";
+import { ArrowUpIcon, SquareIcon } from "lucide-react";
+import { type RefObject, useEffect } from "react";
 import { z } from "zod";
 import { useI18n } from "../../i18n";
 import { fv, useZodForm } from "../../lib/zod-form";
@@ -17,11 +23,18 @@ const messageSchema = z.object({ message: fv.text(4000) });
 
 const STARTER_KEYS = ["ai.starter1", "ai.starter2", "ai.starter3"] as const;
 
-export function ChatView({ session }: { session: ChatSession }) {
+export function ChatView({
+  session,
+  composerRef,
+}: {
+  session: ChatSession;
+  composerRef: RefObject<HTMLTextAreaElement | null>;
+}) {
   const { t } = useI18n();
   const { messages, input, setInput, sending, deciding, error, send, stop, decide } = session;
   const { syncProposalStatuses } = session;
   const form = useZodForm(messageSchema, { message: input });
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
 
   useEffect(() => {
     void syncProposalStatuses();
@@ -30,22 +43,23 @@ export function ChatView({ session }: { session: ChatSession }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {messages.length === 0 ? (
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-          <p className="text-sm text-muted-foreground">{t("ai.emptyPrompt")}</p>
-          <div className="flex flex-col gap-2">
+        <div className="flex flex-1 flex-col justify-end gap-3 overflow-y-auto p-4">
+          <p className="text-sm text-pretty text-muted-foreground">{t("ai.emptyPrompt")}</p>
+          <ul className="flex flex-col gap-1.5" aria-label={t("ai.startersLabel")}>
             {STARTER_KEYS.map((key) => (
-              <Button
-                key={key}
-                type="button"
-                variant="outline"
-                disabled={sending}
-                onClick={() => void send(t(key))}
-                className="h-auto justify-start py-2 text-left whitespace-normal"
-              >
-                {t(key)}
-              </Button>
+              <li key={key}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={sending}
+                  onClick={() => void send(t(key))}
+                  className="h-auto w-full justify-start py-2 text-left font-normal whitespace-normal"
+                >
+                  {t(key)}
+                </Button>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       ) : (
         <div className="min-h-0 flex-1">
@@ -84,34 +98,61 @@ export function ChatView({ session }: { session: ChatSession }) {
           form.reset();
           void send();
         })}
-        className="flex items-start gap-2 border-t p-3"
+        className="p-3 pt-2"
       >
-        <Field className="min-w-0 flex-1" data-invalid={form.invalid("message")}>
+        <Field data-invalid={form.invalid("message")}>
           <FieldLabel htmlFor={form.field("message").id} className="sr-only">
             {t("ai.inputLabel")}
           </FieldLabel>
-          <Input
-            {...form.field("message")}
-            type="text"
-            autoComplete="off"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder={t("ai.inputPlaceholder")}
-            readOnly={sending}
-          />
+          <InputGroup>
+            <InputGroupTextarea
+              {...form.field("message")}
+              ref={composerRef}
+              rows={1}
+              autoComplete="off"
+              enterKeyHint={coarsePointer ? "enter" : "send"}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.shiftKey || coarsePointer) return;
+                event.preventDefault();
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (!sending) form.formRef.current?.requestSubmit();
+              }}
+              placeholder={t("ai.inputPlaceholder")}
+              readOnly={sending}
+              className="max-h-40 min-h-0"
+            />
+            <InputGroupAddon align="block-end" className="justify-between">
+              <InputGroupText className="text-xs pointer-coarse:invisible">
+                {t("ai.composerHint")}
+              </InputGroupText>
+              {sending ? (
+                <InputGroupButton
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t("ai.stopBtn")}
+                  title={t("ai.stopBtn")}
+                  onClick={stop}
+                >
+                  <SquareIcon aria-hidden="true" />
+                </InputGroupButton>
+              ) : (
+                <InputGroupButton
+                  type="submit"
+                  variant="default"
+                  size="icon-sm"
+                  aria-label={t("ai.sendBtn")}
+                  title={t("ai.sendBtn")}
+                  disabled={input.trim().length === 0}
+                >
+                  <ArrowUpIcon aria-hidden="true" />
+                </InputGroupButton>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
           <FieldError id={form.errorId("message")}>{form.error("message")}</FieldError>
         </Field>
-        {sending ? (
-          <Button type="button" variant="outline" onClick={stop}>
-            <SquareIcon data-icon="inline-start" aria-hidden="true" />
-            {t("ai.stopBtn")}
-          </Button>
-        ) : (
-          <Button type="submit">
-            <SendIcon data-icon="inline-start" aria-hidden="true" />
-            {t("ai.sendBtn")}
-          </Button>
-        )}
       </form>
     </div>
   );

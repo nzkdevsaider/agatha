@@ -9,10 +9,11 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 import { CheckIcon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useI18n } from "../../i18n";
 import { Markdown } from "./Markdown";
 import { ProposalDiff } from "./ProposalDiff";
@@ -76,6 +77,34 @@ function ProposalCard({
   );
 }
 
+function ScrollToEndOnSend({ lastUserMessageId }: { lastUserMessageId: string | undefined }) {
+  const { scrollToEnd } = useMessageScroller();
+  const previousId = useRef(lastUserMessageId);
+
+  useEffect(() => {
+    if (previousId.current === lastUserMessageId) return;
+    previousId.current = lastUserMessageId;
+    scrollToEnd({ behavior: "auto" });
+  }, [lastUserMessageId, scrollToEnd]);
+
+  return null;
+}
+
+const MS_PER_DAY = 86_400_000;
+
+function startOfLocalDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+function dayLabel(sentAt: Date, locale: string): string {
+  const daysAgo = Math.round((startOfLocalDay(new Date()) - startOfLocalDay(sentAt)) / MS_PER_DAY);
+  const label =
+    daysAgo === 0 || daysAgo === 1
+      ? new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-daysAgo, "day")
+      : sentAt.toLocaleDateString(locale, { dateStyle: "medium" });
+  return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
+}
+
 export function ChatMessages({
   messages,
   onDecide,
@@ -87,49 +116,67 @@ export function ChatMessages({
   deciding?: string | null;
   trailing?: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const lastUserMessageId = [...messages].reverse().find((m) => m.role === "user")?.id;
 
   return (
     <MessageScrollerProvider autoScroll>
+      <ScrollToEndOnSend lastUserMessageId={lastUserMessageId} />
       <MessageScroller>
         <MessageScrollerViewport>
           <MessageScrollerContent role="log" aria-live="polite" className="gap-4 p-4">
-            {messages.map((m) => (
-              <MessageScrollerItem key={m.id} messageId={m.id} scrollAnchor={m.role === "user"}>
-                <Message align={m.role === "user" ? "end" : "start"}>
-                  <MessageContent>
-                    <Bubble
-                      variant={m.role === "user" ? "default" : "muted"}
-                      align={m.role === "user" ? "end" : "start"}
-                      className={m.role === "user" ? undefined : "max-w-full"}
-                    >
-                      <BubbleContent
-                        className={
-                          m.role === "user"
-                            ? "whitespace-pre-wrap [overflow-wrap:anywhere]"
-                            : undefined
-                        }
+            {messages.map((m, index) => {
+              const sentAt = new Date(m.sentAt);
+              const previous = messages[index - 1];
+              const startsDay =
+                !previous || startOfLocalDay(new Date(previous.sentAt)) !== startOfLocalDay(sentAt);
+              return (
+                <MessageScrollerItem key={m.id} messageId={m.id}>
+                  {startsDay && (
+                    <p className="mb-4 text-center text-xs text-muted-foreground">
+                      {dayLabel(sentAt, locale)}
+                    </p>
+                  )}
+                  <Message align={m.role === "user" ? "end" : "start"}>
+                    <MessageContent>
+                      <Bubble
+                        variant={m.role === "user" ? "default" : "muted"}
+                        align={m.role === "user" ? "end" : "start"}
+                        className={m.role === "user" ? undefined : "max-w-full"}
                       >
-                        {m.role === "user" ? m.content : <Markdown>{m.content}</Markdown>}
-                      </BubbleContent>
-                    </Bubble>
-                    {m.proposals?.map((proposal) => (
-                      <ProposalCard
-                        key={proposal.id}
-                        proposal={proposal}
-                        onDecide={onDecide}
-                        busy={deciding === proposal.id}
-                      />
-                    ))}
-                    {m.toolsUsed && m.toolsUsed.length > 0 && (
-                      <MessageFooter className="[overflow-wrap:anywhere]">
-                        {t("ai.toolsUsed", { tools: [...new Set(m.toolsUsed)].join(", ") })}
+                        <BubbleContent
+                          className={
+                            m.role === "user"
+                              ? "whitespace-pre-wrap [overflow-wrap:anywhere]"
+                              : undefined
+                          }
+                        >
+                          {m.role === "user" ? m.content : <Markdown>{m.content}</Markdown>}
+                        </BubbleContent>
+                      </Bubble>
+                      {m.proposals?.map((proposal) => (
+                        <ProposalCard
+                          key={proposal.id}
+                          proposal={proposal}
+                          onDecide={onDecide}
+                          busy={deciding === proposal.id}
+                        />
+                      ))}
+                      <MessageFooter className="gap-1.5 font-normal tabular-nums [overflow-wrap:anywhere]">
+                        <time dateTime={m.sentAt}>
+                          {sentAt.toLocaleTimeString(locale, { timeStyle: "short" })}
+                        </time>
+                        {m.toolsUsed && m.toolsUsed.length > 0 && (
+                          <span>
+                            · {t("ai.toolsUsed", { tools: [...new Set(m.toolsUsed)].join(", ") })}
+                          </span>
+                        )}
                       </MessageFooter>
-                    )}
-                  </MessageContent>
-                </Message>
-              </MessageScrollerItem>
-            ))}
+                    </MessageContent>
+                  </Message>
+                </MessageScrollerItem>
+              );
+            })}
             {trailing}
           </MessageScrollerContent>
         </MessageScrollerViewport>

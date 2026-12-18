@@ -27,6 +27,20 @@ export function movementOfPayload(payload: ProposalPayload | undefined): Movemen
         amountCents: payload.data.amountCents,
         description: payload.data.description,
       };
+    case "create_transactions": {
+      const { transactions } = payload.data;
+      const accountIds = new Set(transactions.map((transaction) => transaction.accountId));
+      return {
+        date: transactions[0]?.occurredOn,
+        accountId: accountIds.size === 1 ? transactions[0]?.accountId : undefined,
+        category: [...new Set(transactions.map((transaction) => transaction.category))].join(", "),
+        amountCents: transactions.reduce(
+          (total, transaction) => total + transaction.amountCents,
+          0,
+        ),
+        description: transactions.map((transaction) => transaction.description).join(", "),
+      };
+    }
     case "pay_obligation":
       return {
         date: payload.data.paidOn,

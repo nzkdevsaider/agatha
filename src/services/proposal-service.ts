@@ -180,6 +180,11 @@ export class ProposalService {
     if (payload.action === "create_transaction") {
       return computeTransactionLegs(payload.data);
     }
+    if (payload.action === "create_transactions") {
+      return payload.data.transactions.flatMap((transaction) =>
+        computeTransactionLegs(transaction),
+      );
+    }
     if (payload.action === "pay_obligation") {
       const ob = this.handle.db
         .select()
@@ -426,6 +431,12 @@ export class ProposalService {
         const res = this.ledgerService.commitTransactionInTx(payload.data, actor);
         committedTransactionId = res.transactionId;
         nextRevision = res.ledgerRevision;
+      } else if (payload.action === "create_transactions") {
+        for (const transaction of payload.data.transactions) {
+          const res = this.ledgerService.commitTransactionInTx(transaction, actor);
+          committedTransactionId ??= res.transactionId;
+          nextRevision = res.ledgerRevision;
+        }
       } else if (payload.action === "pay_obligation") {
         const res = this.ledgerService.payObligationInTx(payload.obligationId, payload.data, actor);
         committedTransactionId = res.transactionId;

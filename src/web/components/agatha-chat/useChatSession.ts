@@ -1,34 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { ApiError, api } from "../../lib/api";
+import {
+  type ArchivedConversation,
+  type ChatMsg,
+  type ProposalStatus,
+  mergeArchivedConversations,
+  recentTurns,
+} from "./thread";
 
-export type ProposalStatus = "pending" | "approved" | "rejected";
-
-export interface ChatProposal {
-  id: string;
-  summary: string;
-  status: ProposalStatus;
-}
-
-export interface ChatMsg {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  sentAt: string;
-  toolsUsed?: string[];
-  proposals?: ChatProposal[];
-}
-
-export interface ArchivedConversation {
-  id: string;
-  startedAt: string;
-  messages: ChatMsg[];
-}
+export type { ChatMsg, ChatProposal, ProposalStatus } from "./thread";
 
 const CURRENT_KEY = "agatha.chat.current";
-const ARCHIVE_KEY = "agatha.chat.archive";
-const ARCHIVE_LIMIT = 30;
-const MAX_HISTORY_MESSAGES = 30;
+const LEGACY_ARCHIVE_KEY = "agatha.chat.archive";
+const CONTEXT_TURNS = 10;
 const MAX_MESSAGE_CHARS = 4000;
 
 function readStored<T>(key: string, fallback: T): T {
@@ -40,10 +25,22 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
-function writeStored(key: string, value: unknown) {
+function writeStored(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadThread(): ChatMsg[] {
+  const current = readStored<ChatMsg[]>(CURRENT_KEY, []);
+  const archive = readStored<ArchivedConversation[]>(LEGACY_ARCHIVE_KEY, []);
+  if (archive.length === 0) return current;
+  const thread = mergeArchivedConversations(archive, current);
+  if (writeStored(CURRENT_KEY, thread)) localStorage.removeItem(LEGACY_ARCHIVE_KEY);
+  return thread;
 }
 
 function withProposalStatus(
@@ -71,16 +68,16 @@ const DASHBOARD_LAYOUT_TOOLS = new Set([
 
 export function useChatSession(onMutated: () => Promise<void>) {
   const { locale, t } = useI18n();
-  const [messages, setMessages] = useState<ChatMsg[]>(() => readStored(CURRENT_KEY, []));
-  const [archive, setArchive] = useState<ArchivedConversation[]>(() => readStored(ARCHIVE_KEY, []));
+  const [messages, setMessages] = useState<ChatMsg[]>(loadThread);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => writeStored(CURRENT_KEY, messages), [messages]);
-  useEffect(() => writeStored(ARCHIVE_KEY, archive), [archive]);
+  useEffect(() => {
+    writeStored(CURRENT_KEY, messages);
+  }, [messages]);
 
   async function send(textOverride?: string) {
     const content = (textOverride ?? input).trim();
@@ -101,7 +98,7 @@ export function useChatSession(onMutated: () => Promise<void>) {
     try {
       const res = await api.sendAiChat(
         {
-          messages: history.slice(-MAX_HISTORY_MESSAGES).map((m) => ({
+          messages: recentTurns(history, CONTEXT_TURNS).map((m) => ({
             role: m.role,
             content: m.content.slice(0, MAX_MESSAGE_CHARS),
           })),
@@ -175,20 +172,8 @@ export function useChatSession(onMutated: () => Promise<void>) {
     setMessages((prev) => withProposalStatus(prev, statusById));
   }, []);
 
-  function newConversation() {
-    stop();
-    const [first] = messages;
-    if (first) {
-      const archived = { id: `c-${crypto.randomUUID()}`, startedAt: first.sentAt, messages };
-      setArchive((prev) => [archived, ...prev].slice(0, ARCHIVE_LIMIT));
-    }
-    setMessages([]);
-    setError(null);
-  }
-
   return {
     messages,
-    archive,
     input,
     setInput,
     sending,
@@ -198,7 +183,6 @@ export function useChatSession(onMutated: () => Promise<void>) {
     stop,
     decide,
     syncProposalStatuses,
-    newConversation,
   };
 }
 
