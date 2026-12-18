@@ -635,6 +635,47 @@ function findForbiddenKey(value: unknown): string | null {
   return null;
 }
 
+const VEGA_LITE_MARKS = new Set([
+  "arc",
+  "area",
+  "bar",
+  "boxplot",
+  "circle",
+  "errorband",
+  "errorbar",
+  "geoshape",
+  "image",
+  "line",
+  "point",
+  "rect",
+  "rule",
+  "square",
+  "text",
+  "tick",
+  "trail",
+]);
+
+function findUnknownMarks(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(findUnknownMarks);
+  if (!node || typeof node !== "object") return [];
+  return Object.entries(node).flatMap(([key, value]) => {
+    if (key !== "mark") return findUnknownMarks(value);
+    const type = typeof value === "string" ? value : (value as { type?: unknown } | null)?.type;
+    return typeof type === "string" && !VEGA_LITE_MARKS.has(type) ? [type] : [];
+  });
+}
+
+export function checkChartMarks(widget: DashboardWidget, ctx: z.RefinementCtx) {
+  if (widget.kind !== "chart") return;
+  for (const mark of findUnknownMarks(widget.spec)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["spec"],
+      message: `"${mark}" is not a Vega-Lite mark (use one of: ${[...VEGA_LITE_MARKS].join(", ")}). To show rows as a table, send a custom card with a Table element instead of a chart`,
+    });
+  }
+}
+
 export const VegaLiteSpecSchema = z.record(z.string(), z.unknown()).superRefine((spec, ctx) => {
   if (!SPEC_ROOT_KEYS.some((key) => key in spec)) {
     ctx.addIssue({

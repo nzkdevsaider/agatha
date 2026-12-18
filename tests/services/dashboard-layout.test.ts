@@ -438,6 +438,33 @@ describe("set_dashboard_layout tool", () => {
     expect(tool?.description).toContain("use a custom card with a Table, not a chart");
   });
 
+  test("a chart with a mark Vega-Lite does not have is refused and points to a table card", () => {
+    const before = service.getLayout().layout;
+    const tableChart = {
+      id: "accounts-table-card",
+      kind: "chart",
+      title: "Saldos",
+      dataset: "accounts",
+      spec: {
+        mark: { type: "table" },
+        encoding: { columns: [{ field: "name", label: "Cuenta", format: "text" }] },
+      },
+    };
+    const layered = {
+      ...tableChart,
+      id: "layered",
+      spec: { layer: [{ mark: "bar" }, { mark: { type: "grid" } }] },
+    };
+
+    expect(() => setLayout({ widgets: [tableChart] })).toThrow(
+      /table\\?" is not a Vega-Lite mark.*custom card with a Table/,
+    );
+    expect(() => setLayout({ widgets: [layered] })).toThrow(/grid\\?" is not a Vega-Lite mark/);
+    expect(service.getLayout().layout).toEqual(before);
+    service.setLayout({ widgets: [tableChart] } as never);
+    expect(service.getLayout().layout.widgets.map((w) => w.id)).toEqual(["accounts-table-card"]);
+  });
+
   test("a custom card with a spec outside the catalog is rejected and the layout stays", () => {
     const before = service.getLayout().layout;
     const invalid = {
