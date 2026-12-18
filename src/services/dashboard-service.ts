@@ -72,16 +72,22 @@ const SECTION_TITLE_KEYS: Record<(typeof SECTION_IDS)[number], DashboardTextKey>
   forecast: "dashboard.forecastTitle",
 };
 
+function defaultNameKey(widget: Exclude<DashboardWidget, { kind: "custom" }>): DashboardTextKey {
+  if (widget.kind === "metric") return `dashboard.metric.${widget.metric}`;
+  if (widget.kind === "section") return SECTION_TITLE_KEYS[widget.section];
+  return `dashboard.dataset.${widget.dataset}`;
+}
+
+export function widgetName(widget: DashboardWidget, locale: "es" | "en"): string {
+  if (widget.kind === "custom") return widget.title;
+  if (widget.title) return widget.title;
+  return (locale === "es" ? esDashboard : enDashboard)[defaultNameKey(widget)];
+}
+
 function shownAs(widget: DashboardWidget): string {
   if (widget.kind === "custom") return widget.title;
   if (widget.title) return widget.title;
-  const key: DashboardTextKey =
-    widget.kind === "metric"
-      ? `dashboard.metric.${widget.metric}`
-      : widget.kind === "section"
-        ? SECTION_TITLE_KEYS[widget.section]
-        : `dashboard.dataset.${widget.dataset}`;
-  return `${esDashboard[key]} / ${enDashboard[key]}`;
+  return `${widgetName(widget, "es")} / ${widgetName(widget, "en")}`;
 }
 
 function explainMetric(metric: MetricEvaluation): string {

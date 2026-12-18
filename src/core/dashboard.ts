@@ -817,10 +817,21 @@ function sameContent(a: DashboardWidget, b: DashboardWidget): boolean {
   return false;
 }
 
+function keepingTitleOf(
+  existing: DashboardWidget,
+  next: DashboardWidget,
+  defaultTitleOf: (widget: DashboardWidget) => string,
+): DashboardWidget {
+  const { title: _ignored, ...untitled } = next;
+  const title = existing.title ?? (next.kind === "custom" ? defaultTitleOf(existing) : undefined);
+  return (title ? { ...untitled, title } : untitled) as DashboardWidget;
+}
+
 export function applyWidgetChanges(
   current: readonly DashboardWidget[],
   upserts: readonly DashboardWidget[],
   removeIds: readonly string[],
+  defaultTitleOf: (widget: DashboardWidget) => string,
 ): DashboardWidget[] {
   const removed = new Set(removeIds);
   const widgets = current.filter((widget) => !removed.has(widget.id));
@@ -831,8 +842,12 @@ export function applyWidgetChanges(
     const existing = widgets[index];
     if (index === -1 || !existing) widgets.push(upsert);
     else if (existing.kind !== upsert.kind)
-      widgets[index] = { ...placementOf(existing), ...upsert, id: existing.id };
-    else widgets[index] = { ...upsert, id: existing.id };
+      widgets[index] = keepingTitleOf(
+        existing,
+        { ...placementOf(existing), ...upsert, id: existing.id },
+        defaultTitleOf,
+      );
+    else widgets[index] = keepingTitleOf(existing, { ...upsert, id: existing.id }, defaultTitleOf);
   }
   return widgets;
 }

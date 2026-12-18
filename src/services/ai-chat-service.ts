@@ -744,7 +744,12 @@ export class AiChatService {
       }
       history.push(assistantMsg);
       for (const call of assistantMsg.tool_calls) {
-        const content = this.runToolCall(call, stagedProposals, today, liveCycle.accounts);
+        const content = this.runToolCall(
+          withConversationLocale(call, request.locale),
+          stagedProposals,
+          today,
+          liveCycle.accounts,
+        );
         const failure = call.function.name.startsWith("propose_") ? toolError(content) : null;
         if (failure) proposalErrors.push(failure);
         history.push({ role: "tool", tool_call_id: call.id, content });
@@ -802,5 +807,20 @@ export class AiChatService {
       });
       return JSON.stringify({ error: errMsg });
     }
+  }
+}
+
+const LOCALIZED_TOOLS = new Set(["set_dashboard_layout"]);
+
+function withConversationLocale(call: OpenAiToolCall, locale: "en" | "es"): OpenAiToolCall {
+  if (!LOCALIZED_TOOLS.has(call.function.name)) return call;
+  try {
+    const args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+    return {
+      ...call,
+      function: { ...call.function, arguments: JSON.stringify({ ...args, locale }) },
+    };
+  } catch {
+    return call;
   }
 }

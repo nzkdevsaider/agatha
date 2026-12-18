@@ -3,6 +3,7 @@ import type { CivilDate } from "../../src/core/calendar";
 import { DEFAULT_DASHBOARD_LAYOUT } from "../../src/core/dashboard";
 import { createModuleTools } from "../../src/modules/registry";
 import { createAgathaApp } from "../../src/server/routes";
+import { AiChatService } from "../../src/services/ai-chat-service";
 import { DashboardService } from "../../src/services/dashboard-service";
 import { type TestEnv, createTestEnv } from "../helpers/test-env";
 
@@ -245,7 +246,7 @@ describe("set_dashboard_layout tool", () => {
   });
 
   test("a renamed metric card is described by its own title", () => {
-    setLayout({
+    service.setLayout({
       widgets: [{ id: "committed", kind: "metric", metric: "committed", title: "Lo comprometido" }],
     });
 
@@ -287,12 +288,119 @@ describe("set_dashboard_layout tool", () => {
     expect(service.getLayout().layout.widgets[0]).toEqual({
       id: "free-cash",
       kind: "metric",
+      title: "Efectivo libre",
       metric: "freeCash",
       span: 9,
       rows: 1,
       x: 0,
       y: 0,
     });
+  });
+
+  test("the AI never changes the title of a card that already exists", () => {
+    service.setLayout({
+      widgets: [
+        { id: "titled", kind: "metric", metric: "cash", title: "Mi efectivo" },
+        { id: "plain", kind: "metric", metric: "committed" },
+      ],
+    });
+
+    setLayout({
+      widgets: [
+        { id: "titled", kind: "metric", metric: "cardDebt", title: "Otro nombre" },
+        { id: "plain", kind: "metric", metric: "committed", title: "Nuevo nombre" },
+        { id: "fresh", kind: "metric", metric: "leaks", title: "Fugas del mes" },
+      ],
+    });
+
+    expect(service.getLayout().layout.widgets).toEqual([
+      { id: "titled", kind: "metric", metric: "cardDebt", title: "Mi efectivo" },
+      { id: "plain", kind: "metric", metric: "committed" },
+      { id: "fresh", kind: "metric", metric: "leaks", title: "Fugas del mes" },
+    ] as never);
+  });
+
+  test("an untitled card redesigned as a custom card keeps the name it showed, in the chat language", () => {
+    const spec = {
+      root: "value",
+      elements: { value: { type: "MetricValue", props: { metric: "committed" }, children: [] } },
+    };
+    service.setLayout({
+      widgets: [
+        { id: "plain", kind: "metric", metric: "committed" },
+        { id: "titled", kind: "custom", title: "Mi resumen", spec },
+      ],
+    });
+
+    setLayout({
+      locale: "en",
+      widgets: [
+        { id: "plain", kind: "custom", title: "Invented", spec },
+        { id: "titled", kind: "custom", title: "Renombrada", spec },
+      ],
+    });
+
+    expect(service.getLayout().layout.widgets.map((w) => w.title)).toEqual([
+      "Committed this cycle",
+      "Mi resumen",
+    ]);
+  });
+
+  test("the chat redesigns an untitled card under its name in the conversation language", async () => {
+    let calls = 0;
+    const mockFetch = (async () => {
+      calls += 1;
+      const message =
+        calls === 1
+          ? {
+              content: null,
+              tool_calls: [
+                {
+                  id: "call-1",
+                  type: "function",
+                  function: {
+                    name: "set_dashboard_layout",
+                    arguments: JSON.stringify({
+                      locale: "es",
+                      widgets: [
+                        {
+                          id: "committed",
+                          kind: "custom",
+                          title: "Invented",
+                          spec: {
+                            root: "value",
+                            elements: {
+                              value: {
+                                type: "MetricValue",
+                                props: { metric: "committed" },
+                                children: [],
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    }),
+                  },
+                },
+              ],
+            }
+          : { content: "Done." };
+      return new Response(
+        JSON.stringify({ choices: [{ message: { role: "assistant", ...message } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+    const ai = new AiChatService(
+      env as never,
+      { baseUrl: "http://127.0.0.1:1/v1", model: "test" },
+      mockFetch,
+    );
+
+    await ai.chat({ messages: [{ role: "user", content: "Redesign committed" }], locale: "en" });
+
+    const committed = service.getLayout().layout.widgets.find((w) => w.id === "committed");
+    expect(committed?.kind).toBe("custom");
+    expect(committed?.title).toBe("Committed this cycle");
   });
 
   test("a custom card with a spec outside the catalog is rejected and the layout stays", () => {
