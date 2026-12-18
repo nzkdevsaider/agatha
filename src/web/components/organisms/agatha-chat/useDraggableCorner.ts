@@ -1,3 +1,4 @@
+import { animate } from "motion";
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   type ChatCorner,
@@ -8,7 +9,7 @@ import {
 } from "./corner";
 
 const DRAG_THRESHOLD_PX = 6;
-const SNAP_DURATION_MS = 200;
+const SNAP_DURATION_SECONDS = 0.2;
 
 const ARROW_DIRECTIONS = {
   ArrowLeft: "left",
@@ -26,12 +27,10 @@ interface Gesture {
 function animateSnap(element: HTMLElement, from: DOMRect) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const to = element.getBoundingClientRect();
-  element.animate(
-    [
-      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
-      { transform: "none" },
-    ],
-    { duration: SNAP_DURATION_MS, easing: "ease-out" },
+  animate(
+    element,
+    { x: [from.left - to.left, 0], y: [from.top - to.top, 0] },
+    { duration: SNAP_DURATION_SECONDS, ease: "easeOut" },
   );
 }
 

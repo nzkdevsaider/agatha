@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { useI18n } from "../../../i18n";
 import { type ProposalChangeView, api } from "../../../lib/api";
@@ -17,9 +17,12 @@ const KIND_LABEL = {
   updateAccount: "ai.diff.updateAccount",
 } as const;
 
+const MotionChevronDown = motion.create(ChevronDownIcon);
+
 export function ProposalDiff({ proposalId }: { proposalId: string }) {
   const { t, tc } = useI18n();
   const [open, setOpen] = useState(false);
+  const reducedMotion = useReducedMotion();
   const [changes, setChanges] = useState<ProposalChangeView[] | null>(null);
   const [failed, setFailed] = useState(false);
   const panelId = `diff-${proposalId}`;
@@ -47,10 +50,12 @@ export function ProposalDiff({ proposalId }: { proposalId: string }) {
         onClick={() => void toggle()}
         className="self-start px-1"
       >
-        <ChevronDownIcon
+        <MotionChevronDown
           data-icon="inline-start"
           aria-hidden="true"
-          className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")}
+          initial={false}
+          animate={{ rotate: open ? 180 : 0 }}
+          transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeOut" }}
         />
         {open ? t("ai.diff.hide") : t("ai.diff.show")}
       </Button>

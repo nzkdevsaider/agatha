@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { Sigma, Undo2 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, createContext, useContext, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import { AstroidIcon } from "../icons/astroid";
@@ -23,6 +24,7 @@ export function FlipCard({
   const { t } = useI18n();
   const widgetId = useContext(WidgetIdContext);
   const [flipped, setFlipped] = useState(false);
+  const reducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
 
   function toggle() {
@@ -37,11 +39,11 @@ export function FlipCard({
 
   return (
     <div ref={containerRef} className={cn("[perspective:1600px]", className)}>
-      <div
-        className={cn(
-          "relative h-full transition-transform duration-500 ease-out [transform-style:preserve-3d] motion-reduce:transition-none",
-          flipped && "[transform:rotateY(180deg)]",
-        )}
+      <motion.div
+        className="relative h-full [transform-style:preserve-3d]"
+        initial={false}
+        animate={{ rotateY: flipped ? 180 : 0 }}
+        transition={{ duration: reducedMotion ? 0 : 0.5, ease: "easeOut" }}
       >
         {[false, true].map((isBack) => {
           const hidden = isBack !== flipped;
@@ -92,7 +94,7 @@ export function FlipCard({
             </Card>
           );
         })}
-      </div>
+      </motion.div>
     </div>
   );
 }

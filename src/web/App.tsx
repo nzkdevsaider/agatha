@@ -1,12 +1,12 @@
 import { AppShell } from "@/components/templates/AppShell";
 import { Toaster } from "@/components/ui/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { NotificationBell } from "./components/organisms/NotificationBell";
 import { SettingsDialog } from "./components/organisms/SettingsDialog";
 import { AgathaChat } from "./components/organisms/agatha-chat/AgathaChat";
 import { useI18n } from "./i18n";
 import { type DashboardView, api } from "./lib/api";
-import { withViewTransition } from "./lib/view-transition";
 import { type WebModule, findModuleByHash, webModules } from "./modules/registry";
 
 function useHashModule(onNavigated: () => void): WebModule {
@@ -16,7 +16,8 @@ function useHashModule(onNavigated: () => void): WebModule {
   useEffect(() => {
     const onHashChange = () => {
       const next = findModuleByHash(window.location.hash);
-      void withViewTransition(() => setModule(next)).then(() => onNavigatedRef.current());
+      flushSync(() => setModule(next));
+      onNavigatedRef.current();
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);

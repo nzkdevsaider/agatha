@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { motion, useReducedMotion } from "motion/react";
 import {
   type ComponentProps,
   type HTMLAttributes,
@@ -52,6 +53,9 @@ export const CreditCardFlipper = ({
 }: CreditCardFlipperProps & { children?: ReactNode }) => {
   const supportsHover = useSupportsHover();
   const [isFlipped, setIsFlipped] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const showsBack = supportsHover ? isHovered : isFlipped;
 
   const handleClick = () => {
     if (!supportsHover) {
@@ -62,22 +66,25 @@ export const CreditCardFlipper = ({
   return (
     <CreditCardFlipContext.Provider value={true}>
       {/* biome-ignore lint/nursery/noStaticElementInteractions: tap to flip for touch devices */}
-      <div
+      <motion.div
         aria-label="Flip credit card"
         className={cn(
           "h-full w-full",
           "@xs:rounded-2xl rounded-lg",
-          "transform-3d transition duration-700 ease-in-out",
-          supportsHover &&
-            "group-hover/kibo-credit-card:-rotate-y-180 group-hover/kibo-credit-card:shadow-lg",
-          !supportsHover && isFlipped && "-rotate-y-180 shadow-lg",
+          "transform-3d",
+          showsBack && "shadow-lg",
           className,
         )}
+        initial={false}
+        animate={{ rotateY: showsBack ? -180 : 0 }}
+        transition={{ duration: reducedMotion ? 0 : 0.7, ease: "easeInOut" }}
+        onHoverStart={() => setIsHovered(true)}
+        onHoverEnd={() => setIsHovered(false)}
         onClick={handleClick}
-        {...props}
+        {...(props as ComponentProps<typeof motion.div>)}
       >
         {children}
-      </div>
+      </motion.div>
     </CreditCardFlipContext.Provider>
   );
 };

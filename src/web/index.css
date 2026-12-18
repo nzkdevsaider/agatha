@@ -202,10 +202,6 @@
   }
 }
 
-[data-slot="sidebar-container"] {
-  view-transition-name: app-sidebar;
-}
-
 html[data-private] .vega-embed,
 html[data-private] [data-slot="bubble"] {
   filter: blur(10px);
@@ -215,27 +211,6 @@ html[data-private] [data-slot="bubble"] {
 
 html[data-private] #vg-tooltip-element {
   display: none;
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 160ms;
-  animation-timing-function: var(--ease-out);
-}
-
-::view-transition-old(app-sidebar),
-::view-transition-new(app-sidebar),
-::view-transition-old(app-header),
-::view-transition-new(app-header) {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
