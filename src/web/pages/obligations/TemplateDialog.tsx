@@ -249,7 +249,13 @@ function TemplateForm({
   const isAccountType = handlerKind === "account";
   const [category, setCategory] = useState(isAccountType ? "Transfers" : "Utilities");
   const [paysWith, setPaysWith] = useState<string | null>(
-    cashAccounts[0] ? `account:${cashAccounts[0].id}` : null,
+    editing
+      ? editing.cardId
+        ? `card:${editing.cardId}`
+        : `account:${editing.accountId}`
+      : cashAccounts[0]
+        ? `account:${cashAccounts[0].id}`
+        : null,
   );
   const [cardId, setCardId] = useState<string | null>(activeCards[0]?.id ?? null);
   const [payFromId, setPayFromId] = useState<string | null>(cashAccounts[0]?.id ?? null);
@@ -290,12 +296,16 @@ function TemplateForm({
         counterpartyAccountId: destinationId,
       };
     }
-    const [kind, targetId = ""] = (paysWith ?? "").split(":");
     return {
       type: "RealExpense" as const,
       category: category.trim() || "Utilities",
-      ...(kind === "card" ? { cardId: targetId } : { accountId: targetId }),
+      ...paysWithFields(),
     };
+  }
+
+  function paysWithFields() {
+    const [kind, targetId = ""] = (paysWith ?? "").split(":");
+    return kind === "card" ? { cardId: targetId } : { accountId: targetId, cardId: null };
   }
 
   const mode: TemplateMode = editing
@@ -332,7 +342,10 @@ function TemplateForm({
     setError(null);
     try {
       if (editing) {
-        await api.updateTemplate(editing.id, common);
+        await api.updateTemplate(editing.id, {
+          ...common,
+          ...(isCardType || isAccountType ? {} : paysWithFields()),
+        });
       } else {
         await api.createTemplate({
           ...common,
@@ -360,6 +373,33 @@ function TemplateForm({
     setAssignedCycle(next);
     setDueDay((current) => dueDayForCycle(next, current));
   }
+
+  const paysWithField = (
+    <Field data-invalid={form.invalid("paysWith")}>
+      <FieldLabel htmlFor={form.field("paysWith").id}>{t("obligations.field.paysWith")}</FieldLabel>
+      <OptionSelect
+        form={form}
+        name="paysWith"
+        placeholder={t("obligations.placeholder.paysWith")}
+        value={paysWith}
+        onChange={setPaysWith}
+        groups={[
+          {
+            label: t("obligations.group.cards"),
+            items: cardItems.map((item) => ({ ...item, value: `card:${item.value}` })),
+          },
+          {
+            label: t("obligations.group.accounts"),
+            items: accountItems.map((item) => ({
+              ...item,
+              value: `account:${item.value}`,
+            })),
+          },
+        ]}
+      />
+      <FieldError id={form.errorId("paysWith")}>{form.error("paysWith")}</FieldError>
+    </Field>
+  );
 
   return (
     <form
@@ -433,6 +473,7 @@ function TemplateForm({
             <FieldError id={form.errorId("maxGraceDays")}>{form.error("maxGraceDays")}</FieldError>
           </Field>
         </div>
+        {editing && !isCardType && !isAccountType && paysWithField}
         {!editing && (
           <>
             <Field>
@@ -547,32 +588,7 @@ function TemplateForm({
               </>
             ) : (
               <>
-                <Field data-invalid={form.invalid("paysWith")}>
-                  <FieldLabel htmlFor={form.field("paysWith").id}>
-                    {t("obligations.field.paysWith")}
-                  </FieldLabel>
-                  <OptionSelect
-                    form={form}
-                    name="paysWith"
-                    placeholder={t("obligations.placeholder.paysWith")}
-                    value={paysWith}
-                    onChange={setPaysWith}
-                    groups={[
-                      {
-                        label: t("obligations.group.cards"),
-                        items: cardItems.map((item) => ({ ...item, value: `card:${item.value}` })),
-                      },
-                      {
-                        label: t("obligations.group.accounts"),
-                        items: accountItems.map((item) => ({
-                          ...item,
-                          value: `account:${item.value}`,
-                        })),
-                      },
-                    ]}
-                  />
-                  <FieldError id={form.errorId("paysWith")}>{form.error("paysWith")}</FieldError>
-                </Field>
+                {paysWithField}
                 <Field>
                   <FieldLabel htmlFor={`${id}-category`}>
                     {t("obligations.field.category")}

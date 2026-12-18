@@ -53,6 +53,28 @@ describe("GET /api/transactions filters", () => {
     expect((await descriptions("?q=transport")).items).toEqual(["Uber ride"]);
   });
 
+  test("q with a number matches amounts that start with it", async () => {
+    env = createTestEnv();
+    const amounts = [
+      { description: "Forty flat", amountCents: 4000, occurredOn: "2026-12-01" },
+      { description: "Forty ninety", amountCents: 4099, occurredOn: "2026-12-02" },
+      { description: "Hundred forty", amountCents: 14000, occurredOn: "2026-12-03" },
+      { description: "Four", amountCents: 400, occurredOn: "2026-12-04" },
+    ];
+    for (const expense of amounts) {
+      env.ledgerService.commitTransaction({
+        accountId: "acc-checking",
+        type: "RealExpense",
+        category: "Misc",
+        ...expense,
+      } as Parameters<TestEnv["ledgerService"]["commitTransaction"]>[0]);
+    }
+    expect((await descriptions("?q=40")).items).toEqual(["Forty ninety", "Forty flat"]);
+    expect((await descriptions("?q=40.9")).items).toEqual(["Forty ninety"]);
+    expect((await descriptions("?q=%2440.00")).items).toEqual(["Forty flat"]);
+    expect((await descriptions("?q=Four")).items).toEqual(["Four"]);
+  });
+
   test("total counts every match while the page stays limited", async () => {
     env = createTestEnv();
     seedExpenses(env);

@@ -102,7 +102,7 @@ export function buildRollingForecast(params: {
     const obligations = materializeCycleObligations(params.templates, cursor, params.today);
     let committed = 0;
     for (const ob of obligations) {
-      committed += ob.expectedCents;
+      if (!ob.fundedSeparately) committed += ob.expectedCents;
     }
     const committedCents = cents(committed);
     rows.push({

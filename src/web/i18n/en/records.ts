@@ -80,7 +80,7 @@ export const records = {
   "ledger.filterFrom": "From",
   "ledger.filterTo": "To",
   "ledger.filterSearch": "Search",
-  "ledger.filterSearchPlaceholder": "e.g. Groceries…",
+  "ledger.filterSearchPlaceholder": "e.g. Groceries or 40…",
   "ledger.filterAccount": "Account",
   "ledger.filterAllAccounts": "All accounts",
   "ledger.filterType": "Type",

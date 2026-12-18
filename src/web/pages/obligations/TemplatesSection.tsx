@@ -51,7 +51,7 @@ interface TemplatesSectionProps {
 }
 
 export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps) {
-  const { t, tc, money } = useI18n();
+  const { t, tc, money, secret } = useI18n();
   const [templates, setTemplates] = useState<TemplateView[]>([]);
   const [obligationTypes, setObligationTypes] = useState<ObligationTypeView[]>([]);
   const [cards, setCards] = useState<CardView[]>([]);
@@ -124,7 +124,9 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
           return (
             <div className="flex min-w-0 max-w-96 flex-col gap-0.5 whitespace-normal">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium [overflow-wrap:anywhere]">{template.name}</span>
+                <span className="font-medium [overflow-wrap:anywhere]">
+                  {secret(template.name)}
+                </span>
                 {!template.isActive && <Badge variant="outline">{t("obligations.inactive")}</Badge>}
               </div>
               <span className="text-muted-foreground text-xs tabular-nums">
@@ -200,7 +202,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         },
       },
     ],
-    [money, obligationTypes, setActive, t, tc],
+    [money, obligationTypes, setActive, t, tc, secret],
   );
 
   return (

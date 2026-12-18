@@ -91,6 +91,7 @@ export interface RecurringTemplateInput {
   cadence: "semi_monthly" | "monthly" | "annual";
   dueMonth: number | null; // 1..12 for annual
   isActive: boolean;
+  fundedSeparately?: boolean;
 }
 
 export interface MaterializedObligation {
@@ -106,6 +107,7 @@ export interface MaterializedObligation {
   graceDaysRemaining: number | null;
   status: ObligationStatus;
   hasReceipt: boolean;
+  fundedSeparately?: boolean;
 }
 
 export interface CarryoverAllocationInput {
@@ -211,6 +213,7 @@ export function materializeCycleObligations(
       graceDaysRemaining: evaluation.graceDaysRemaining,
       status: evaluation.status,
       hasReceipt: false,
+      ...(tpl.fundedSeparately && { fundedSeparately: true }),
     });
   }
 
@@ -255,6 +258,26 @@ export function computeCarryoverAllocation(
   };
 }
 
+function dailyAllowanceFor(freeCash: Cents, remainingDays: number): Cents {
+  return remainingDays > 0 ? cents(Math.round(freeCash / remainingDays)) : cents(0);
+}
+
+export function assessSpending(input: {
+  freeCashCents: Cents;
+  remainingDays: number;
+  amountCents: Cents;
+}) {
+  const freeCashAfter = cents(input.freeCashCents - input.amountCents);
+  return {
+    amountCents: input.amountCents,
+    freeCashBeforeCents: input.freeCashCents,
+    freeCashAfterCents: freeCashAfter,
+    dailyAllowanceBeforeCents: dailyAllowanceFor(input.freeCashCents, input.remainingDays),
+    dailyAllowanceAfterCents: dailyAllowanceFor(freeCashAfter, input.remainingDays),
+    fitsInFreeCash: freeCashAfter >= 0,
+  };
+}
+
 export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
   let totalCommitted = 0;
   let unpaidCommitted = 0;
@@ -262,7 +285,7 @@ export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
   for (const ob of input.obligations) {
     const amount = ob.actualCents ?? ob.expectedCents;
     totalCommitted += amount;
-    if (isUnpaidObligationStatus(ob.status)) {
+    if (isUnpaidObligationStatus(ob.status) && !ob.fundedSeparately) {
       unpaidCommitted += ob.expectedCents;
     }
   }
@@ -275,7 +298,7 @@ export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
   // so freeCash equals availableChecking without double-subtracting discretionarySpentCents.
   const freeCash = availableChecking;
   const remainingDays = getRemainingDaysInCycle(input.payCycleId, input.today);
-  const dailyAllowance = remainingDays > 0 ? cents(Math.round(freeCash / remainingDays)) : cents(0);
+  const dailyAllowance = dailyAllowanceFor(freeCash, remainingDays);
 
   return {
     payCycleId: input.payCycleId,

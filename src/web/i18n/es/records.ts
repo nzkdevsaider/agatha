@@ -82,7 +82,7 @@ export const records: Record<keyof typeof source, string> = {
   "ledger.filterFrom": "Desde",
   "ledger.filterTo": "Hasta",
   "ledger.filterSearch": "Buscar",
-  "ledger.filterSearchPlaceholder": "Ej.: Supermercado…",
+  "ledger.filterSearchPlaceholder": "Ej.: Supermercado o 40…",
   "ledger.filterAccount": "Cuenta",
   "ledger.filterAllAccounts": "Todas las cuentas",
   "ledger.filterType": "Tipo",

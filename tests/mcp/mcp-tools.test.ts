@@ -88,10 +88,30 @@ describe("MCP tools", () => {
     expect(JSON.parse(textOf(result)).data.rows[0].payCycleId).toBe("2027-02-Q30");
   });
 
+  test("check_spending reports free cash and daily allowance after a purchase", async () => {
+    const { client } = await connect();
+    const result = await client.callTool({
+      name: "check_spending",
+      arguments: { amountCents: 13000, today: "2026-12-16" },
+    });
+    const { data } = JSON.parse(textOf(result));
+    expect(data.payCycleId).toBe("2026-12-Q15");
+    expect(data.freeCashAfterCents).toBe(data.freeCashBeforeCents - 13000);
+    expect(data.dailyAllowanceAfterCents).toBe(
+      Math.round(data.freeCashAfterCents / data.remainingDays),
+    );
+    expect(data.nextCycles.map((row: { payCycleId: string }) => row.payCycleId)).toEqual([
+      "2026-12-Q30",
+      "2027-01-Q15",
+    ]);
+    expect(data.coveredBySavings).toEqual([]);
+  });
+
   test("lists every read tool next to propose_mutation", async () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
     expect(names).toEqual([
+      "check_spending",
       "create_category",
       "describe_dashboard",
       "get_cycle_summary",

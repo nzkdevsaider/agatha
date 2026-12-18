@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { type SQL, and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, gte, lt, lte, or, sql } from "drizzle-orm";
 import {
   type CivilDate,
   type PayCycleId,
@@ -8,6 +8,7 @@ import {
   getPayCycleForDate,
   makeCivilDate,
   parsePayCycleId,
+  prevPayCycle,
 } from "../core/calendar";
 import {
   computeCreditCardCycleInfo,
@@ -27,6 +28,7 @@ import {
   materializeCycleObligations,
 } from "../core/cycles";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
+import { computeNetWorthByCycle } from "../core/ledger";
 import { type Cents, cents, formatUsd, sumCents } from "../core/money";
 import {
   NO_BANK_FILTER,
@@ -91,7 +93,19 @@ export class QueryProjectionService {
     private readonly options: { expectedNetIncomePerCycleCents?: Cents } = {},
   ) {}
 
+  private savingsAccountIds(): Set<string> {
+    return new Set(
+      this.handle.db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.type, "Savings"))
+        .all()
+        .map((account) => account.id),
+    );
+  }
+
   private getTemplates(): RecurringTemplateInput[] {
+    const savingsIds = this.savingsAccountIds();
     return this.handle.db
       .select()
       .from(recurringTemplates)
@@ -110,6 +124,7 @@ export class QueryProjectionService {
         cadence: r.cadence as "semi_monthly" | "monthly" | "annual",
         dueMonth: r.dueMonth ?? null,
         isActive: r.isActive,
+        fundedSeparately: savingsIds.has(r.accountId),
       }));
   }
 
@@ -118,6 +133,7 @@ export class QueryProjectionService {
     today: CivilDate,
     rawTemplatesById: Map<string, typeof recurringTemplates.$inferSelect>,
     typesById: Map<string, typeof obligationTypes.$inferSelect>,
+    savingsIds: ReadonlySet<string>,
   ): EnrichedObligation {
     const tpl = rawTemplatesById.get(row.recurringTemplateId);
     const maxGraceDays = Math.max(0, Math.trunc(tpl?.maxGraceDays ?? 0));
@@ -151,6 +167,7 @@ export class QueryProjectionService {
       receiptId: row.receiptId,
       paidOn: row.paidOn,
       accountId: tpl?.accountId ?? "acc-checking",
+      fundedSeparately: tpl ? savingsIds.has(tpl.accountId) : false,
       counterpartyAccountId: tpl?.counterpartyAccountId ?? null,
       obligationTypeId: obType?.id ?? "type-services",
       obligationTypeSlug: obType?.slug ?? "services",
@@ -171,6 +188,7 @@ export class QueryProjectionService {
         .all()
         .map((t) => [t.id, t]),
     );
+    const savingsIds = this.savingsAccountIds();
     const typesById = new Map(
       this.handle.db
         .select()
@@ -206,7 +224,9 @@ export class QueryProjectionService {
       .where(eq(cycleObligations.payCycleId, payCycleId))
       .all();
 
-    return rows.map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById));
+    return rows.map((row) =>
+      this.enrichObligationRow(row, today, rawTemplatesById, typesById, savingsIds),
+    );
   }
 
   getPendingPreviousObligations(
@@ -221,6 +241,7 @@ export class QueryProjectionService {
         .all()
         .map((t) => [t.id, t]),
     );
+    const savingsIds = this.savingsAccountIds();
     const typesById = new Map(
       this.handle.db
         .select()
@@ -236,10 +257,12 @@ export class QueryProjectionService {
       .all();
 
     const unpaid = rows
-      .map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById))
+      .map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById, savingsIds))
       .filter((ob) => isUnpaidObligationStatus(ob.status) && ob.dueDate <= today);
 
-    const totalUnpaidCents = cents(unpaid.reduce((sum, ob) => sum + ob.expectedCents, 0));
+    const totalUnpaidCents = cents(
+      unpaid.reduce((sum, ob) => sum + (ob.fundedSeparately ? 0 : ob.expectedCents), 0),
+    );
     return {
       items: unpaid.slice(0, limit),
       totalCount: unpaid.length,
@@ -256,6 +279,7 @@ export class QueryProjectionService {
         .all()
         .map((t) => [t.id, t]),
     );
+    const savingsIds = this.savingsAccountIds();
     const typesById = new Map(
       this.handle.db
         .select()
@@ -273,7 +297,7 @@ export class QueryProjectionService {
       .where(and(...conditions))
       .orderBy(desc(cycleObligations.dueDate), desc(cycleObligations.id))
       .all()
-      .map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById))
+      .map((row) => this.enrichObligationRow(row, today, rawTemplatesById, typesById, savingsIds))
       .filter((ob) => !filter.status || ob.status === filter.status);
     return {
       today,
@@ -292,6 +316,7 @@ export class QueryProjectionService {
         .all()
         .map((t) => [t.id, t]),
     );
+    const savingsIds = this.savingsAccountIds();
     const typesById = new Map(
       this.handle.db
         .select()
@@ -309,7 +334,13 @@ export class QueryProjectionService {
     const result: VirtualTentativeMovement[] = [];
     for (const row of rows) {
       if (row.tentativeDismissed) continue;
-      const enriched = this.enrichObligationRow(row, today, rawTemplatesById, typesById);
+      const enriched = this.enrichObligationRow(
+        row,
+        today,
+        rawTemplatesById,
+        typesById,
+        savingsIds,
+      );
       if (!isUnpaidObligationStatus(enriched.status)) continue;
       if (enriched.dueDate > today) continue;
 
@@ -509,6 +540,28 @@ export class QueryProjectionService {
     };
   }
 
+  getNetWorthHistory(params: { payCycleId: PayCycleId; maxCycles: number }) {
+    const entries = this.ledgerService.getAllLedgerEntries();
+    const firstCycle = entries.reduce<PayCycleId>(
+      (first, entry) => (entry.payCycleId < first ? entry.payCycleId : first),
+      params.payCycleId,
+    );
+    const cycleIds = [params.payCycleId];
+    while (cycleIds.length < params.maxCycles && (cycleIds[0] as PayCycleId) > firstCycle) {
+      cycleIds.unshift(prevPayCycle(cycleIds[0] as PayCycleId));
+    }
+    const accountRows = this.handle.db.select().from(accounts).all();
+    return computeNetWorthByCycle(
+      accountRows.map((account) => ({
+        id: account.id,
+        type: account.type,
+        openingBalanceCents: cents(account.openingBalanceCents),
+      })),
+      entries,
+      cycleIds,
+    );
+  }
+
   getProjection(params?: {
     startCycleId?: PayCycleId;
     cyclesCount?: number;
@@ -556,8 +609,18 @@ export class QueryProjectionService {
       : sql`${transactions.accountId} in (select id from accounts where trim(bank) = ${bank} collate nocase)`;
   }
 
+  private amountFilter(query: string) {
+    const match = /^\$?(\d+)(?:[.,](\d{0,2}))?$/.exec(query);
+    if (!match) return undefined;
+    const [, whole, fraction = ""] = match;
+    const lowCents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+    const highCents = lowCents + 10 ** (2 - fraction.length) - 1;
+    return sql`abs(${transactions.amountCents}) between ${lowCents} and ${highCents}`;
+  }
+
   queryTransactions(filter: QueryTransactionsFilter) {
     const pattern = filter.q ? `%${filter.q.replace(/[!%_]/g, "!$&")}%` : null;
+    const amountMatch = filter.q ? this.amountFilter(filter.q) : undefined;
     const where = and(
       filter.payCycleId ? eq(transactions.payCycleId, filter.payCycleId) : undefined,
       filter.accountId ? eq(transactions.accountId, filter.accountId) : undefined,
@@ -574,7 +637,11 @@ export class QueryProjectionService {
         : undefined,
       filter.bank ? this.bankFilter(filter.bank) : undefined,
       pattern
-        ? sql`(${transactions.description} like ${pattern} escape '!' or ${transactions.category} like ${pattern} escape '!')`
+        ? or(
+            sql`${transactions.description} like ${pattern} escape '!'`,
+            sql`${transactions.category} like ${pattern} escape '!'`,
+            amountMatch,
+          )
         : undefined,
     );
 

@@ -99,7 +99,7 @@ export function ObligationTable({
   showCycle = false,
   footer,
 }: ObligationTableProps) {
-  const { t, tc, money, date } = useI18n();
+  const { t, tc, money, date, secret } = useI18n();
 
   const columns = useMemo<ColumnDef<DataTableFeatures, ObligationView>[]>(() => {
     const statusLabel = (ob: ObligationView) => {
@@ -162,8 +162,8 @@ export function ObligationTable({
         <div className={cn("flex flex-wrap items-center gap-2", align)}>
           {attached ? (
             <span className="inline-flex min-w-0 max-w-40 items-center gap-1 text-sm">
-              <span className="truncate" title={attached.name}>
-                {attached.name}
+              <span className="truncate" title={secret(attached.name)}>
+                {secret(attached.name)}
               </span>
               <Button
                 variant="ghost"
@@ -192,7 +192,7 @@ export function ObligationTable({
           const ob = row.original;
           return (
             <div className="flex min-w-0 flex-col gap-1 whitespace-normal">
-              <span className="font-medium [overflow-wrap:anywhere]">{ob.name}</span>
+              <span className="font-medium [overflow-wrap:anywhere]">{secret(ob.name)}</span>
               <span className="text-muted-foreground text-xs tabular-nums">
                 {[
                   localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName),
@@ -240,6 +240,7 @@ export function ObligationTable({
     onPay,
     onUndo,
     receipts,
+    secret,
     showCycle,
     t,
     tc,
