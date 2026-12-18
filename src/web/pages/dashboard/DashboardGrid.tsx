@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { GripVertical, MoveDiagonal2 } from "lucide-react";
+import { GripVertical, MoveDiagonal2, Trash2 } from "lucide-react";
 import { MotionConfig, motion, useDragControls } from "motion/react";
 import {
   type CSSProperties,
@@ -89,12 +89,14 @@ export function DashboardGrid({
   layout,
   editing,
   onChange,
+  onRemove,
   titleOf,
   children,
 }: {
   layout: DashboardLayout;
   editing: boolean;
   onChange: (layout: DashboardLayout) => void;
+  onRemove: (widget: DashboardWidget) => void;
   titleOf: (widget: DashboardWidget) => string;
   children: (widget: DashboardWidget) => ReactNode;
 }) {
@@ -167,6 +169,7 @@ export function DashboardGrid({
             onSelect={() => setSelectedId(selectedId === widget.id ? null : widget.id)}
             onActive={(isActive) => setActiveId(isActive ? widget.id : null)}
             onChange={onChange}
+            onRemove={() => onRemove(widget)}
             onAnnounce={announce}
           >
             {children(widget)}
@@ -190,6 +193,7 @@ function Tile({
   onSelect,
   onActive,
   onChange,
+  onRemove,
   onAnnounce,
   children,
 }: {
@@ -204,6 +208,7 @@ function Tile({
   onSelect: () => void;
   onActive: (active: boolean) => void;
   onChange: (layout: DashboardLayout) => void;
+  onRemove: () => void;
   onAnnounce: (message: string) => void;
   children: ReactNode;
 }) {
@@ -391,6 +396,18 @@ function Tile({
             onKeyDown={moveWithKeys}
           >
             <GripVertical aria-hidden="true" />
+          </Button>
+          <Button
+            variant="destructive"
+            size="icon-sm"
+            className="absolute top-3.5 right-12"
+            aria-label={t("dashboard.removeWidget", { title })}
+            title={t("dashboard.removeWidget", { title })}
+            disabled={layout.widgets.length <= 1}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={onRemove}
+          >
+            <Trash2 aria-hidden="true" />
           </Button>
           <Button
             variant="secondary"

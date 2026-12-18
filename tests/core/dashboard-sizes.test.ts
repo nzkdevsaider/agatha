@@ -6,7 +6,9 @@ import {
   arrangeWidgets,
   idealSize,
   placeWidget,
+  removeWidget,
   resizeWidget,
+  restoreWidget,
   widgetRows,
   widgetSpan,
 } from "../../src/core/dashboard";
@@ -167,5 +169,37 @@ describe("dashboard grid placement", () => {
     expect(DashboardLayoutSchema.safeParse({ widgets: [{ ...metric("a"), y: -1 }] }).success).toBe(
       false,
     );
+  });
+});
+
+describe("removing and restoring a widget while editing", () => {
+  const widgets: DashboardLayout["widgets"] = [
+    { id: "a", kind: "metric", metric: "freeCash", x: 0, y: 0 },
+    { id: "b", kind: "metric", metric: "committed", x: 4, y: 0 },
+    { id: "c", kind: "section", section: "balances", x: 0, y: 1 },
+  ];
+
+  test("removing drops only that widget and keeps the rest untouched", () => {
+    expect(removeWidget({ widgets }, "b").widgets).toEqual([widgets[0], widgets[2]] as never);
+  });
+
+  test("the last widget cannot be removed", () => {
+    const single = { widgets: [widgets[0]] } as DashboardLayout;
+    expect(removeWidget(single, "a")).toBe(single);
+  });
+
+  test("restoring puts the widget back at its place and keeps later edits", () => {
+    const removed = removeWidget({ widgets }, "b");
+    const edited = { widgets: removed.widgets.map((w) => (w.id === "c" ? { ...w, span: 12 } : w)) };
+    expect(restoreWidget(edited, widgets[1] as never, 1).widgets).toEqual([
+      widgets[0],
+      widgets[1],
+      { ...widgets[2], span: 12 },
+    ] as never);
+  });
+
+  test("restoring a widget that is already back changes nothing", () => {
+    const layout = { widgets };
+    expect(restoreWidget(layout, widgets[1] as never, 1)).toBe(layout);
   });
 });

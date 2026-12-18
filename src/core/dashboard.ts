@@ -951,6 +951,22 @@ function withPositions(
   };
 }
 
+export function removeWidget(layout: DashboardLayout, id: string): DashboardLayout {
+  if (layout.widgets.length <= 1) return layout;
+  return { widgets: layout.widgets.filter((widget) => widget.id !== id) };
+}
+
+export function restoreWidget(
+  layout: DashboardLayout,
+  widget: DashboardWidget,
+  index: number,
+): DashboardLayout {
+  if (layout.widgets.some((existing) => existing.id === widget.id)) return layout;
+  const widgets = [...layout.widgets];
+  widgets.splice(Math.min(index, widgets.length), 0, widget);
+  return { widgets };
+}
+
 export function placeWidget(
   layout: DashboardLayout,
   id: string,

@@ -9,7 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, TriangleAlert } from "lucide-react";
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useMemo, useRef, useState } from "react";
 import { type PayCycleId, getCycleDateWindow } from "../../core/calendar";
 import {
   type DashboardFacts,
@@ -22,6 +22,8 @@ import {
   applyRange,
   evaluateDataset,
   evaluateMetric,
+  removeWidget,
+  restoreWidget,
   widgetRows,
 } from "../../core/dashboard";
 import { metricsInSpec } from "../../core/widget-catalog";
@@ -81,6 +83,8 @@ function groupLeaksByKind(leaks: LeakView[]): Array<[string, LeakView[]]> {
   return [...groups];
 }
 
+const UNDO_TOAST_TIMEOUT_MS = 10_000;
+
 export function DashboardPage({
   dashboard,
   onMutated,
@@ -93,10 +97,31 @@ export function DashboardPage({
   const [draft, setDraft] = useState<DashboardLayout | null>(null);
   const [saving, setSaving] = useState(false);
   const layout = draft ?? dashboard.layout;
+  const removalToastIds = useRef<string[]>([]);
 
   function cancelEditing() {
+    for (const toastId of removalToastIds.current) toast.close(toastId);
+    removalToastIds.current = [];
     setDraft(null);
     setEditing(false);
+  }
+
+  function removeFromDraft(widget: DashboardWidget) {
+    const index = layout.widgets.findIndex((candidate) => candidate.id === widget.id);
+    setDraft((current) => (current ? removeWidget(current, widget.id) : current));
+    const toastId: string = toast.add({
+      title: t("dashboard.widgetRemoved", { title: widgetTitle(widget, t) }),
+      type: "success",
+      timeout: UNDO_TOAST_TIMEOUT_MS,
+      actionProps: {
+        children: t("dashboard.restoreWidget"),
+        onClick: () => {
+          setDraft((current) => (current ? restoreWidget(current, widget, index) : current));
+          toast.close(toastId);
+        },
+      },
+    });
+    removalToastIds.current.push(toastId);
   }
 
   async function saveEditing() {
@@ -174,6 +199,7 @@ export function DashboardPage({
         layout={layout}
         editing={editing}
         onChange={setDraft}
+        onRemove={removeFromDraft}
         titleOf={(widget) => widgetTitle(widget, t)}
       >
         {(widget) => <Widget widget={widget} dashboard={dashboard} className="h-full" />}
