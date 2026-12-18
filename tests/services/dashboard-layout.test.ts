@@ -255,6 +255,69 @@ describe("set_dashboard_layout tool", () => {
     env.cleanup();
   });
 
+  test("a card element without children is saved with no children", () => {
+    setLayout({
+      widgets: [
+        {
+          id: "owed",
+          kind: "custom",
+          title: "Owed",
+          spec: {
+            root: "body",
+            elements: {
+              body: { type: "Stack", props: { gap: "sm" }, children: ["note"] },
+              note: { type: "Text", props: { content: "Hi", tone: null } },
+            },
+          },
+        },
+      ],
+    });
+
+    const saved = service
+      .getLayout()
+      .layout.widgets.find((widget) => widget.id === "owed") as unknown as {
+      spec: { elements: Record<string, { children: string[] }> };
+    };
+    expect(saved.spec.elements.note?.children).toEqual([]);
+  });
+
+  test("saving a card reports which of its elements always show", () => {
+    const result = setLayout({
+      widgets: [
+        {
+          id: "owed",
+          kind: "custom",
+          title: "Owed",
+          spec: {
+            root: "body",
+            elements: {
+              body: { type: "Stack", props: { gap: "sm" }, children: ["list", "done"] },
+              list: {
+                type: "Table",
+                props: {
+                  dataset: "unpaidObligations",
+                  columns: [{ field: "name", label: "Name", format: "text" }],
+                  filter: null,
+                  sort: null,
+                  limit: null,
+                },
+                children: [],
+                visible: [{ $state: "/rows/unpaidObligations", gt: 0 }],
+              },
+              done: { type: "Text", props: { content: "All paid", tone: null }, children: [] },
+            },
+          },
+        },
+      ],
+    }) as {
+      alwaysShown: Array<{ widget: string; element: string; type: string; content?: string }>;
+    };
+
+    expect(result.alwaysShown).toEqual([
+      { widget: "owed", element: "done", type: "Text", content: "All paid" },
+    ]);
+  });
+
   test("adding a widget keeps every existing widget untouched", () => {
     setLayout({ widgets: [netWorthChart] });
 

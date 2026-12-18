@@ -941,12 +941,54 @@ export function selectRows<Row extends DatasetRow>(
   return selection.limit ? kept.slice(0, selection.limit) : kept;
 }
 
-const CustomWidgetSpecSchema = z.record(z.string(), z.unknown()).superRefine((spec, ctx) => {
-  const issues = findWidgetSpecIssues(spec);
-  for (const issue of issues.length > 0 ? issues : findTableFieldIssues(spec)) {
-    ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
-  }
-});
+function withChildren(spec: unknown): unknown {
+  if (typeof spec !== "object" || spec === null) return spec;
+  const { elements } = spec as { elements?: unknown };
+  if (typeof elements !== "object" || elements === null || Array.isArray(elements)) return spec;
+  return {
+    ...spec,
+    elements: Object.fromEntries(
+      Object.entries(elements).map(([key, element]) => [
+        key,
+        typeof element === "object" && element !== null && !("children" in element)
+          ? { ...element, children: [] }
+          : element,
+      ]),
+    ),
+  };
+}
+
+const CustomWidgetSpecSchema = z.preprocess(
+  withChildren,
+  z.record(z.string(), z.unknown()).superRefine((spec, ctx) => {
+    const issues = findWidgetSpecIssues(spec);
+    for (const issue of issues.length > 0 ? issues : findTableFieldIssues(spec)) {
+      ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
+    }
+  }),
+);
+
+export function alwaysShownElements(widgets: readonly DashboardWidget[]) {
+  return widgets.flatMap((widget) => {
+    if (widget.kind !== "custom") return [];
+    const { root, elements } = widget.spec as {
+      root: string;
+      elements: Record<string, { type: string; props: Record<string, unknown>; visible?: unknown }>;
+    };
+    return Object.entries(elements).flatMap(([key, element]) => {
+      if (key === root || element.type === "Stack" || element.visible) return [];
+      const text = element.props.content ?? element.props.text;
+      return [
+        {
+          widget: widget.id,
+          element: key,
+          type: element.type,
+          ...(typeof text === "string" ? { content: text } : {}),
+        },
+      ];
+    });
+  });
+}
 
 export const WIDGET_TITLE_MAX_LENGTH = 80;
 

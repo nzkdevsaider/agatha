@@ -87,7 +87,7 @@ export function describeWidgetCatalog(): string {
   ).join("\n");
   return [
     'A custom card is a spec {"root": key, "elements": {key: {"type", "props", "children": [keys]}}}.',
-    "Every prop must be present; use null for an empty optional prop. Only Stack has children.",
+    "Every prop must be present; use null for an empty optional prop. Only Stack lists child keys; every other element has children [].",
     `Optional "visible" on any element: 1-4 conditions, all must hold, each {"$state": path, op: number}, op one of ${COMPARISON_OPS.join(", ")}. Paths: /rows/<dataset> (row count), /metrics/<metric> (USD in dollars). E.g. {"$state": "/rows/unpaidObligations", "gt": 0} hides an empty Table; {"$state": "/metrics/freeCash", "lt": 0}.`,
     `metric is one of: ${METRIC_IDS.join(", ")}.`,
     components,
