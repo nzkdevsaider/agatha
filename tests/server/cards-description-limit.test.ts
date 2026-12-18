@@ -50,6 +50,33 @@ describe("cards without a name", () => {
     });
   });
 
+  test("the dashboard shows what is available on a credit card: its limit minus its debt", async () => {
+    env = createTestEnv();
+    const app = createTestApp(env);
+    const created = await app.request(
+      "/api/cards",
+      post({
+        kind: "credit",
+        bank: "Banistmo",
+        last4: "4242",
+        creditLimitCents: 100000,
+        openingDebtCents: 85662,
+      }),
+    );
+    const card = ((await created.json()) as { item: CardView & { accountId: string } }).item;
+
+    const { accounts } = (await (
+      await app.request("/api/dashboard?today=2026-12-16")
+    ).json()) as { accounts: Array<{ id: string; balanceCents: number; creditLimitCents: number }> };
+    const account = accounts.find((item) => item.id === card.accountId);
+    expect(account).toMatchObject({ balanceCents: -85662, creditLimitCents: 100000 });
+    const { evaluateDataset } = await import("../../src/core/dashboard");
+    const row = evaluateDataset("accounts", {
+      accounts: [{ name: "Banistmo", type: "CreditCard", ...account }],
+    } as never).rows[0];
+    expect(row).toMatchObject({ limit: 1000, available: 143.38 });
+  });
+
   test("the bank is required", async () => {
     env = createTestEnv();
     const res = await createTestApp(env).request(

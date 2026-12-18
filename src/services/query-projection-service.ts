@@ -38,6 +38,7 @@ import {
 import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
+  cards,
   carryoverRules,
   cycleObligations,
   mutationProposals,
@@ -501,11 +502,21 @@ export class QueryProjectionService {
       };
     });
 
+    const creditLimits = new Map<string, number>();
+    for (const card of this.handle.db.select().from(cards).all()) {
+      if (card.kind !== "credit" || !card.isActive || card.creditLimitCents === null) continue;
+      creditLimits.set(
+        card.accountId,
+        Math.max(creditLimits.get(card.accountId) ?? 0, card.creditLimitCents),
+      );
+    }
+
     const formattedAccounts = accountRows.map((a) => ({
       id: a.id,
       name: a.name,
       type: a.type,
       balanceCents: balances[a.id] ?? cents(0),
+      creditLimitCents: creditLimits.get(a.id) ?? null,
       provider: a.provider,
       bank: redactPii ? "[REDACTED]" : a.bank,
       last4: redactPii ? "****" : a.last4,

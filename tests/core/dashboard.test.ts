@@ -23,7 +23,13 @@ const facts: DashboardFacts = {
   accounts: [
     { id: "acc-checking", name: "Cuenta principal", type: "Checking", balanceCents: 48155 },
     { id: "acc-savings", name: "Emergencia", type: "Savings", balanceCents: 7000 },
-    { id: "acc-credit", name: "Visa", type: "CreditCard", balanceCents: -15000 },
+    {
+      id: "acc-credit",
+      name: "Visa",
+      type: "CreditCard",
+      balanceCents: -15000,
+      creditLimitCents: 100000,
+    },
   ],
   obligations: [
     {
@@ -60,6 +66,28 @@ const facts: DashboardFacts = {
 };
 
 describe("dashboard formulas", () => {
+  test("accounts show what is available: the card limit minus its debt, the balance otherwise", () => {
+    const noLimit = {
+      ...facts,
+      accounts: [{ id: "acc-amex", name: "Amex", type: "CreditCard", balanceCents: -5000 }],
+    };
+
+    expect(evaluateDataset("accounts", facts).rows).toEqual([
+      {
+        name: "Cuenta principal",
+        type: "Checking",
+        balance: 481.55,
+        limit: null,
+        available: 481.55,
+      },
+      { name: "Emergencia", type: "Savings", balance: 70, limit: null, available: 70 },
+      { name: "Visa", type: "CreditCard", balance: -150, limit: 1000, available: 850 },
+    ]);
+    expect(evaluateDataset("accounts", noLimit).rows).toEqual([
+      { name: "Amex", type: "CreditCard", balance: -50, limit: null, available: null },
+    ]);
+  });
+
   test("the net worth dataset lists each cycle close with its change against the previous one", () => {
     expect(evaluateDataset("netWorth", facts).rows).toEqual([
       { cycle: "2026-11-Q30", netWorth: 300, change: null },

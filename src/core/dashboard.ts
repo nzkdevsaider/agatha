@@ -15,7 +15,13 @@ export interface DashboardFacts {
     remainingDays: number;
     dailyAllowanceCents: number;
   };
-  accounts: Array<{ id: string; name: string; type: string; balanceCents: number }>;
+  accounts: Array<{
+    id: string;
+    name: string;
+    type: string;
+    balanceCents: number;
+    creditLimitCents?: number | null;
+  }>;
   obligations: Array<{
     name: string;
     category: string;
@@ -448,6 +454,14 @@ interface DatasetDefinition {
 }
 
 const dollars = (valueCents: number) => valueCents / 100;
+const dollarsOrNull = (valueCents: number | null | undefined) =>
+  valueCents === null || valueCents === undefined ? null : dollars(valueCents);
+
+function availableCents(account: DashboardFacts["accounts"][number]): number | null {
+  if (account.type !== "CreditCard") return account.balanceCents;
+  if (account.creditLimitCents === null || account.creditLimitCents === undefined) return null;
+  return account.creditLimitCents - Math.max(0, -account.balanceCents);
+}
 
 const DATASETS: Record<DatasetId, DatasetDefinition> = {
   forecast: {
@@ -524,12 +538,21 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
         description: "Ledger balance (USD)",
         formula: "balance = opening balance + Σ movements of the account",
       },
+      { name: "limit", description: "Credit limit of a credit card (USD), null otherwise" },
+      {
+        name: "available",
+        description:
+          "What the user can spend (USD): for a credit card the limit minus its debt (null when it has no limit), the balance otherwise",
+        formula: "available = limit − debt (credit card); available = balance (other accounts)",
+      },
     ],
     rows: (facts) =>
       facts.accounts.map((account) => ({
         name: account.name,
         type: account.type,
         balance: dollars(account.balanceCents),
+        limit: account.type === "CreditCard" ? dollarsOrNull(account.creditLimitCents) : null,
+        available: dollarsOrNull(availableCents(account)),
       })),
   },
   cards: {
