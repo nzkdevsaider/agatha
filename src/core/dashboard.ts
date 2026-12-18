@@ -825,7 +825,7 @@ export function applyWidgetChanges(
     const existing = widgets[index];
     if (index === -1 || !existing) widgets.push(upsert);
     else if (existing.kind !== upsert.kind)
-      widgets[index] = { ...upsert, ...placementOf(existing) };
+      widgets[index] = { ...placementOf(existing), ...upsert, id: existing.id };
     else widgets[index] = { ...upsert, id: existing.id };
   }
   return widgets;

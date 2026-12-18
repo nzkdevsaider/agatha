@@ -105,6 +105,37 @@ export interface WidgetSpecIssue {
   message: string;
 }
 
+function findTreeIssues({ root, elements }: z.infer<typeof WidgetSpecSchema>): WidgetSpecIssue[] {
+  if (!Object.hasOwn(elements, root)) {
+    return [{ path: ["root"], message: `Root element "${root}" not found in elements` }];
+  }
+  const parentOf = new Map<string, string>();
+  for (const [key, element] of Object.entries(elements)) {
+    for (const child of element.children) {
+      const path = ["elements", key, "children"];
+      if (!Object.hasOwn(elements, child)) {
+        return [{ path, message: `Child "${child}" does not exist in elements` }];
+      }
+      if (child === root || parentOf.has(child)) {
+        return [
+          { path, message: `"${child}" must have exactly one parent and cannot be the root` },
+        ];
+      }
+      parentOf.set(child, key);
+    }
+  }
+  const reached = new Set<string>();
+  const pending = [root];
+  for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
+    reached.add(key);
+    pending.push(...(elements[key]?.children ?? []));
+  }
+  const unreachable = Object.keys(elements).filter((key) => !reached.has(key));
+  return unreachable.length > 0
+    ? [{ path: ["elements"], message: `Not reachable from the root: ${unreachable.join(", ")}` }]
+    : [];
+}
+
 export function findWidgetSpecIssues(spec: unknown): WidgetSpecIssue[] {
   if (JSON.stringify(spec).length > MAX_SPEC_LENGTH) {
     return [{ path: [], message: "Spec is too large" }];
@@ -113,6 +144,8 @@ export function findWidgetSpecIssues(spec: unknown): WidgetSpecIssue[] {
   if (!parsed.success) {
     return parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message }));
   }
+  const treeIssues = findTreeIssues(parsed.data);
+  if (treeIssues.length > 0) return treeIssues;
   return validateSpec(spec as Spec)
     .issues.filter((issue) => issue.severity === "error")
     .map((issue) => ({

@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { DashboardWidgetSchema } from "../../src/core/dashboard";
-import { describeWidgetCatalog, metricsInSpec, widgetCatalog } from "../../src/core/widget-catalog";
+import {
+  describeWidgetCatalog,
+  findWidgetSpecIssues,
+  metricsInSpec,
+  widgetCatalog,
+} from "../../src/core/widget-catalog";
 
 const freeCashSpec = {
   root: "stack",
@@ -82,7 +87,7 @@ describe("widget catalog", () => {
     });
     const orphan = DashboardWidgetSchema.safeParse({ ...widget, spec: missingChild });
     expect(JSON.stringify(orphan.error?.issues)).toContain(
-      'child \\"ghost\\" which does not exist',
+      'Child \\"ghost\\" does not exist in elements',
     );
     const bound = withElement("value", {
       type: "MetricValue",
@@ -93,6 +98,29 @@ describe("widget catalog", () => {
     expect(binding.error?.issues.map((issue) => issue.path.join("."))).toContain(
       "spec.elements.value.props.metric",
     );
+  });
+
+  test("a custom spec must be a tree: no cycles, no shared children, nothing unreachable", () => {
+    const stack = (children: string[]) => ({ type: "Stack", props: { gap: null }, children });
+    const value = { type: "MetricValue", props: { metric: "freeCash" }, children: [] };
+    const invalidSpecs = {
+      selfCycle: { root: "a", elements: { a: stack(["a"]) } },
+      mutualCycle: { root: "a", elements: { a: stack(["b"]), b: stack(["a"]) } },
+      duplicateChild: { root: "a", elements: { a: stack(["v", "v"]), v: value } },
+      sharedChild: {
+        root: "a",
+        elements: { a: stack(["b", "c"]), b: stack(["v"]), c: stack(["v"]), v: value },
+      },
+      orphan: { root: "a", elements: { a: stack(["v"]), v: value, lost: value } },
+      inheritedKey: { root: "a", elements: { a: stack(["constructor"]) } },
+    };
+    for (const [name, spec] of Object.entries(invalidSpecs)) {
+      expect({ name, issues: findWidgetSpecIssues(spec).length > 0 }).toEqual({
+        name,
+        issues: true,
+      });
+    }
+    expect(findWidgetSpecIssues(freeCashSpec)).toEqual([]);
   });
 
   test("describes every component briefly enough to send to the model", () => {

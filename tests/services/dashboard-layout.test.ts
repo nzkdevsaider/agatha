@@ -270,6 +270,20 @@ describe("set_dashboard_layout tool", () => {
       { ...custom, span: 5, rows: 1, x: 2, y: 0 },
       { id: "committed", kind: "metric", metric: "committed" },
     ] as never);
+
+    setLayout({
+      widgets: [{ id: "free-cash", kind: "metric", metric: "freeCash", span: 9, x: 0 }],
+    });
+
+    expect(service.getLayout().layout.widgets[0]).toEqual({
+      id: "free-cash",
+      kind: "metric",
+      metric: "freeCash",
+      span: 9,
+      rows: 1,
+      x: 0,
+      y: 0,
+    });
   });
 
   test("a custom card with a spec outside the catalog is rejected and the layout stays", () => {
