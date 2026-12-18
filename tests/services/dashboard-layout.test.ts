@@ -502,6 +502,29 @@ describe("set_dashboard_layout tool", () => {
     expect(service.getLayout().layout.widgets.map((w) => w.id)).toEqual(["accounts-table-card"]);
   });
 
+  test("a chart can filter and sort its rows with Vega-Lite", () => {
+    setLayout({
+      widgets: [
+        {
+          id: "top-spending",
+          kind: "chart",
+          title: { es: "Mayores gastos", en: "Top spending" },
+          dataset: "spendingByCategory",
+          spec: {
+            transform: [{ filter: "datum.amount > 10" }],
+            mark: "bar",
+            encoding: {
+              x: { field: "category", type: "nominal", sort: "-y" },
+              y: { field: "amount", type: "quantitative" },
+            },
+          },
+        },
+      ],
+    });
+
+    expect(service.getLayout().layout.widgets.at(-1)?.id).toBe("top-spending");
+  });
+
   test("sending a card exactly as it is fails instead of reporting a change", () => {
     const before = service.getHistory().items.length;
     const balances = service.getLayout().layout.widgets.find((w) => w.id === "balances");

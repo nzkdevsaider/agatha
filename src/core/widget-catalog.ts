@@ -4,6 +4,24 @@ import { z } from "zod";
 import { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId } from "./metric-ids";
 
 const MetricIdSchema = z.enum(METRIC_IDS);
+
+export const COMPARISON_OPS = ["eq", "neq", "gt", "gte", "lt", "lte"] as const;
+
+export type ComparisonOp = (typeof COMPARISON_OPS)[number];
+
+const FieldNameSchema = z.string().regex(/^[A-Za-z]{1,30}$/, "Use a field name of the dataset");
+
+const TableFilterSchema = z
+  .object({
+    field: FieldNameSchema,
+    op: z.enum(COMPARISON_OPS),
+    value: z.union([z.string().max(60), z.number(), z.null()]),
+  })
+  .strict();
+
+const TableSortSchema = z
+  .object({ field: FieldNameSchema, direction: z.enum(["asc", "desc"]) })
+  .strict();
 const DatasetIdSchema = z.enum(DATASET_IDS);
 
 const TableColumnSchema = z
@@ -50,9 +68,12 @@ const COMPONENTS = {
     props: z.object({
       dataset: DatasetIdSchema,
       columns: z.array(TableColumnSchema).min(1).max(5),
+      filter: z.array(TableFilterSchema).min(1).max(4).nullable().optional(),
+      sort: TableSortSchema.nullable().optional(),
+      limit: z.number().int().min(1).max(50).nullable().optional(),
     }),
     description:
-      "A table with every row of one dataset (see datasets in describe_dashboard). columns: field (a field of that dataset), label (header in the user's language), format usd for money fields, cycle for pay cycle ids (shown as month and Q15/Q30), text otherwise. To show only some rows, pick the dataset that already holds them (for example unpaidObligations or previousUnpaidObligations); a card can stack a Text heading and a Table per group. Use it for lists such as accounts with their balances, cards or obligations.",
+      "A table with the rows of one dataset (see datasets in describe_dashboard). columns: field, label (user's language), format usd (money), cycle (pay cycle id) or text. Optional: filter [{field, op, value}] keeps rows matching all (same ops; dates as YYYY-MM-DD text), sort {field, direction asc|desc}, limit; null when unused. Use it for lists (accounts, cards, obligations).",
   },
 };
 
@@ -67,7 +88,7 @@ export function describeWidgetCatalog(): string {
   return [
     'A custom card is a spec {"root": key, "elements": {key: {"type", "props", "children": [keys]}}}.',
     "Every prop must be present; use null for an empty optional prop. Only Stack has children.",
-    'Any element can have "visible": a list of conditions on how many rows a dataset has, all of which must hold: {"$state": "/rows/<dataset id>", "eq": 0} while it is empty, {"$state": "/rows/<dataset id>", "gt": 0} while it has rows. Example: hide a Table while its dataset is empty, or show a Text only when two datasets are both empty. Without visible the element always shows.',
+    `Optional "visible" on any element: 1-4 conditions, all must hold, each {"$state": path, op: number}, op one of ${COMPARISON_OPS.join(", ")}. Paths: /rows/<dataset> (row count), /metrics/<metric> (USD in dollars). E.g. {"$state": "/rows/unpaidObligations", "gt": 0} hides an empty Table; {"$state": "/metrics/freeCash", "lt": 0}.`,
     `metric is one of: ${METRIC_IDS.join(", ")}.`,
     components,
   ].join("\n");
@@ -100,19 +121,35 @@ const ElementKeySchema = z
   .string()
   .regex(/^[a-z0-9-]{1,40}$/, "Use 1-40 lowercase letters, digits or dashes");
 
-const ROW_COUNT_PATH = new RegExp(`^/rows/(${DATASET_IDS.join("|")})$`);
-const RowCountPathSchema = z.string().regex(ROW_COUNT_PATH, "Use /rows/<dataset id>");
+const STATE_PATH = new RegExp(
+  `^/(rows/(${DATASET_IDS.join("|")})|metrics/(${METRIC_IDS.join("|")}))$`,
+);
+const StatePathSchema = z
+  .string()
+  .regex(STATE_PATH, "Use /rows/<dataset id> or /metrics/<metric id>");
 
-const RowCountConditionSchema = z.union([
-  z.object({ $state: RowCountPathSchema, eq: z.number().int().min(0) }).strict(),
-  z.object({ $state: RowCountPathSchema, gt: z.number().int().min(0) }).strict(),
-]);
+const ConditionSchema = z.union(
+  COMPARISON_OPS.map((op) => z.object({ $state: StatePathSchema, [op]: z.number() }).strict()),
+);
 
-export function rowCountState(
-  datasets: readonly DatasetId[],
+export type CardState = {
+  rows: Record<string, number>;
+  metrics: Record<string, number>;
+};
+
+export function cardState(
   rowsOf: (dataset: DatasetId) => readonly unknown[],
-): { rows: Record<string, number> } {
-  return { rows: Object.fromEntries(datasets.map((id) => [id, rowsOf(id).length])) };
+  metricOf: (metric: MetricId) => { value: number; unit: string },
+): CardState {
+  return {
+    rows: Object.fromEntries(DATASET_IDS.map((id) => [id, rowsOf(id).length])),
+    metrics: Object.fromEntries(
+      METRIC_IDS.map((id) => {
+        const metric = metricOf(id);
+        return [id, metric.unit === "usd" ? metric.value / 100 : metric.value];
+      }),
+    ),
+  };
 }
 
 function elementSchema<Name extends keyof typeof COMPONENTS>(name: Name) {
@@ -121,7 +158,7 @@ function elementSchema<Name extends keyof typeof COMPONENTS>(name: Name) {
       type: z.literal(name),
       props: COMPONENTS[name].props.strict(),
       children: z.array(ElementKeySchema).max(name === "Stack" ? MAX_STACK_CHILDREN : 0),
-      visible: z.array(RowCountConditionSchema).min(1).max(4).optional(),
+      visible: z.array(ConditionSchema).min(1).max(4).optional(),
     })
     .strict();
 }

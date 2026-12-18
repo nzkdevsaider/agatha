@@ -53,6 +53,60 @@ describe("widget catalog", () => {
     expect(gated({ $or: [{ $state: "/rows/leaks", eq: 0 }] })).not.toEqual([]);
   });
 
+  test("an element can also depend on a metric value with any comparison, one comparison per condition", () => {
+    const gated = (visible: unknown) =>
+      findWidgetSpecIssues(
+        withElement("days", {
+          type: "Badge",
+          props: { text: "En rojo", tone: "danger" },
+          children: [],
+          visible,
+        }),
+      );
+
+    for (const op of ["eq", "neq", "gt", "gte", "lt", "lte"]) {
+      expect(gated([{ $state: "/metrics/freeCash", [op]: 0 }])).toEqual([]);
+    }
+    expect(gated([{ $state: "/rows/leaks", gte: 2 }])).toEqual([]);
+    expect(gated([{ $state: "/metrics/freeCash", lt: 0, gt: -5 }])).not.toEqual([]);
+    expect(gated([{ $state: "/metrics/notAMetric", lt: 0 }])).not.toEqual([]);
+  });
+
+  test("a table can filter, sort and limit its rows by fields of its dataset", () => {
+    const table = (props: Record<string, unknown>) =>
+      DashboardWidgetSchema.safeParse({
+        id: "pending",
+        kind: "custom",
+        title: "Pendientes",
+        spec: {
+          root: "t",
+          elements: {
+            t: {
+              type: "Table",
+              props: {
+                dataset: "obligations",
+                columns: [{ field: "name", label: "Nombre", format: "text" }],
+                ...props,
+              },
+              children: [],
+            },
+          },
+        },
+      }).success;
+
+    expect(table({})).toBe(true);
+    expect(
+      table({
+        filter: [{ field: "status", op: "neq", value: "PaidWithProof" }],
+        sort: { field: "amount", direction: "desc" },
+        limit: 5,
+      }),
+    ).toBe(true);
+    expect(table({ filter: [{ field: "nope", op: "eq", value: 1 }] })).toBe(false);
+    expect(table({ sort: { field: "nope", direction: "asc" } })).toBe(false);
+    expect(table({ filter: [{ field: "status", op: "like", value: "x" }] })).toBe(false);
+  });
+
   test("rejects a metric outside the catalog", () => {
     const spec = withElement("value", {
       type: "MetricValue",

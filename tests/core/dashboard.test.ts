@@ -8,6 +8,7 @@ import {
   evaluateDataset,
   evaluateFormula,
   evaluateMetric,
+  selectRows,
 } from "../../src/core/dashboard";
 
 const facts: DashboardFacts = {
@@ -261,6 +262,37 @@ describe("dashboard formulas", () => {
       { cycle: "2026-12-Q30", income: 1000, committed: 400, projectedFree: 600 },
     ]);
     expect(forecast.verified).toBe(true);
+  });
+});
+
+describe("table row selection", () => {
+  const rows = [
+    { name: "Luz", amount: 12, dueDate: "2026-12-20", status: "Upcoming" },
+    { name: "Agua", amount: 25, dueDate: "2026-12-16", status: "Overdue" },
+    { name: "Internet", amount: 8, dueDate: "2026-12-18", status: "PaidWithProof" },
+    { name: "Gas", amount: 30, dueDate: "2026-12-22", status: "Upcoming" },
+  ];
+
+  test("keeps the rows matching every filter, sorted and limited", () => {
+    expect(
+      selectRows(rows, {
+        filter: [
+          { field: "status", op: "neq", value: "PaidWithProof" },
+          { field: "amount", op: "gte", value: 12 },
+        ],
+        sort: { field: "amount", direction: "desc" },
+        limit: 2,
+      }).map((row) => row.name),
+    ).toEqual(["Gas", "Agua"]);
+  });
+
+  test("compares dates as text and keeps the dataset order without sort", () => {
+    expect(
+      selectRows(rows, { filter: [{ field: "dueDate", op: "lt", value: "2026-12-20" }] }).map(
+        (row) => row.name,
+      ),
+    ).toEqual(["Agua", "Internet"]);
+    expect(selectRows(rows, {})).toEqual(rows);
   });
 });
 

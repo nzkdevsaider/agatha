@@ -6,13 +6,13 @@ import { JSONUIProvider, Renderer, defineRegistry } from "@json-render/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { createContext, useContext } from "react";
 import {
-  DATASET_IDS,
   type DatasetId,
   type DatasetRow,
   type MetricEvaluation,
   type MetricId,
+  selectRows,
 } from "../../../../core/dashboard";
-import { rowCountState, widgetCatalog } from "../../../../core/widget-catalog";
+import { cardState, widgetCatalog } from "../../../../core/widget-catalog";
 import { useI18n } from "../../../i18n";
 
 interface MetricPresenter {
@@ -92,7 +92,7 @@ const { registry } = defineRegistry(widgetCatalog, {
         `${date(`${payCycleId.slice(0, 7)}-01`, { month: "short", year: "numeric" })} · ${payCycleId.slice(8)}`;
       return (
         <DataTable<DatasetRow>
-          data={rowsOf(props.dataset)}
+          data={selectRows(rowsOf(props.dataset), props)}
           empty={<p className="p-3 text-muted-foreground text-sm">—</p>}
           columns={props.columns.map(
             ({ field, label, format }): ColumnDef<DataTableFeatures, DatasetRow> => ({
@@ -118,7 +118,7 @@ const { registry } = defineRegistry(widgetCatalog, {
 });
 
 export function CustomWidgetContent({ spec, ...presenter }: MetricPresenter & { spec: unknown }) {
-  const state = rowCountState(DATASET_IDS, presenter.rowsOf);
+  const state = cardState(presenter.rowsOf, presenter.metricOf);
   return (
     <MetricPresenterContext.Provider value={presenter}>
       <JSONUIProvider key={JSON.stringify(state)} registry={registry} initialState={state}>

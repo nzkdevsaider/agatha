@@ -161,6 +161,76 @@ describe("custom widget content", () => {
     expect(allPaid).not.toContain("Ciclos anteriores");
   });
 
+  test("a table shows only its filtered rows in order, and a metric condition hides an element", () => {
+    const cardFacts = {
+      ...facts,
+      obligations: [
+        {
+          name: "Luz",
+          category: "U",
+          status: "Upcoming",
+          expectedCents: 1200,
+          actualCents: null,
+          dueDate: "2026-12-20",
+        },
+        {
+          name: "Agua",
+          category: "U",
+          status: "Overdue",
+          expectedCents: 2500,
+          actualCents: null,
+          dueDate: "2026-12-16",
+        },
+        {
+          name: "Internet",
+          category: "U",
+          status: "PaidWithProof",
+          expectedCents: 800,
+          actualCents: 800,
+          dueDate: "2026-12-18",
+        },
+      ],
+    } as DashboardFacts;
+    const html = renderToString(
+      <I18nProvider>
+        <CustomWidgetContent
+          spec={{
+            root: "stack",
+            elements: {
+              stack: { type: "Stack", props: { gap: "sm" }, children: ["table", "alert"] },
+              table: {
+                type: "Table",
+                props: {
+                  dataset: "obligations",
+                  columns: [{ field: "name", label: "Nombre", format: "text" }],
+                  filter: [{ field: "status", op: "neq", value: "PaidWithProof" }],
+                  sort: { field: "amount", direction: "desc" },
+                  limit: null,
+                },
+                children: [],
+              },
+              alert: {
+                type: "Text",
+                props: { content: "Efectivo en rojo", tone: null },
+                children: [],
+                visible: [{ $state: "/metrics/freeCash", lt: 0 }],
+              },
+            },
+          }}
+          rowsOf={(id: DatasetId) => evaluateDataset(id, cardFacts).rows}
+          formatUsd={(dollars: number) => `$${dollars}`}
+          metricOf={(id: MetricId) => evaluateMetric(id, cardFacts)}
+          labelOf={(id: MetricId) => id}
+          format={(metric) => String(metric.value)}
+        />
+      </I18nProvider>,
+    );
+    expect(html).not.toContain("Internet");
+    expect(html.indexOf("Agua")).toBeGreaterThan(-1);
+    expect(html.indexOf("Agua")).toBeLessThan(html.indexOf("Luz"));
+    expect(html).not.toContain("Efectivo en rojo");
+  });
+
   test("a cycle column shows the month and the half of the pay cycle instead of its id", () => {
     const cycleFacts = {
       ...facts,

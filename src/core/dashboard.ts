@@ -3,7 +3,7 @@ import { type CivilDate, addDays, daysBetweenInclusive } from "./calendar";
 import { type ObligationStatus, isUnpaidObligationStatus } from "./cycles";
 import { LOCALES, type Locale } from "./locales";
 import { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId } from "./metric-ids";
-import { datasetsInSpec, findWidgetSpecIssues } from "./widget-catalog";
+import { type ComparisonOp, datasetsInSpec, findWidgetSpecIssues } from "./widget-catalog";
 
 export { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId };
 
@@ -867,17 +867,71 @@ function findTableFieldIssues(spec: Record<string, unknown>) {
     if (element.type !== "Table") return [];
     const dataset = element.props.dataset as DatasetId;
     const known = new Set(DATASETS[dataset].fields.map((field) => field.name));
-    return (element.props.columns as Array<{ field: string }>).flatMap(({ field }, index) =>
+    const props = element.props as {
+      columns: Array<{ field: string }>;
+      filter?: Array<{ field: string }> | null;
+      sort?: { field: string } | null;
+    };
+    const used: Array<{ field: string; path: PropertyKey[] }> = [
+      ...props.columns.map(({ field }, index) => ({ field, path: ["columns", index, "field"] })),
+      ...(props.filter ?? []).map(({ field }, index) => ({
+        field,
+        path: ["filter", index, "field"],
+      })),
+      ...(props.sort ? [{ field: props.sort.field, path: ["sort", "field"] }] : []),
+    ];
+    return used.flatMap(({ field, path }) =>
       known.has(field)
         ? []
         : [
             {
-              path: ["elements", key, "props", "columns", index, "field"],
+              path: ["elements", key, "props", ...path],
               message: `Field "${field}" is not in dataset "${dataset}" (fields: ${[...known].join(", ")})`,
             },
           ],
     );
   });
+}
+
+type CellValue = DatasetRow[string];
+
+export interface RowSelection {
+  filter?: Array<{ field: string; op: ComparisonOp; value: CellValue }> | null;
+  sort?: { field: string; direction: "asc" | "desc" } | null;
+  limit?: number | null;
+}
+
+function compareCells(a: CellValue, b: CellValue): number {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return String(a).localeCompare(String(b));
+}
+
+function matches(cell: CellValue, op: ComparisonOp, value: CellValue): boolean {
+  if (op === "eq") return cell === value;
+  if (op === "neq") return cell !== value;
+  if (cell === null || value === null) return false;
+  const order = compareCells(cell, value);
+  if (op === "gt") return order > 0;
+  if (op === "gte") return order >= 0;
+  if (op === "lt") return order < 0;
+  return order <= 0;
+}
+
+export function selectRows<Row extends DatasetRow>(
+  rows: readonly Row[],
+  selection: RowSelection,
+): Row[] {
+  const kept = rows.filter((row) =>
+    (selection.filter ?? []).every(({ field, op, value }) =>
+      matches(row[field] ?? null, op, value),
+    ),
+  );
+  const { sort } = selection;
+  if (sort) {
+    const sign = sort.direction === "asc" ? 1 : -1;
+    kept.sort((a, b) => sign * compareCells(a[sort.field] ?? null, b[sort.field] ?? null));
+  }
+  return selection.limit ? kept.slice(0, selection.limit) : kept;
 }
 
 const CustomWidgetSpecSchema = z.record(z.string(), z.unknown()).superRefine((spec, ctx) => {
