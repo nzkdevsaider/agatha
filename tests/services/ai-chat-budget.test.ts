@@ -80,6 +80,19 @@ describe("AI chat token budget", () => {
     );
   });
 
+  test("the system prompt tells the model to redesign a card as a custom card under its id", async () => {
+    let systemPrompt = "";
+    const mockFetch = (async (_url: string, init?: RequestInit) => {
+      systemPrompt = JSON.parse(String(init?.body)).messages[0].content;
+      return completion({ content: "Hola" });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
+
+    expect(systemPrompt).toContain("replace it with a custom card that keeps its id");
+  });
+
   test("a reply that claims success after a failed proposal tells the user nothing was staged", async () => {
     let calls = 0;
     const mockFetch = (async (_url: string, _init?: RequestInit) => {

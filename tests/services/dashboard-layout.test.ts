@@ -244,6 +244,57 @@ describe("set_dashboard_layout tool", () => {
     expect(widgets).toHaveLength(DEFAULT_DASHBOARD_LAYOUT.widgets.length);
   });
 
+  test("restyling a metric card as a custom card with its id keeps its place and size", () => {
+    service.setLayout({
+      widgets: [
+        { id: "free-cash", kind: "metric", metric: "freeCash", span: 5, rows: 1, x: 2, y: 0 },
+        { id: "committed", kind: "metric", metric: "committed" },
+      ],
+    });
+    const custom = {
+      id: "free-cash",
+      kind: "custom",
+      title: "Efectivo libre",
+      spec: {
+        root: "stack",
+        elements: {
+          stack: { type: "Stack", props: { gap: "sm" }, children: ["value"] },
+          value: { type: "MetricValue", props: { metric: "freeCash" }, children: [] },
+        },
+      },
+    };
+
+    setLayout({ widgets: [custom] });
+
+    expect(service.getLayout().layout.widgets).toEqual([
+      { ...custom, span: 5, rows: 1, x: 2, y: 0 },
+      { id: "committed", kind: "metric", metric: "committed" },
+    ] as never);
+  });
+
+  test("a custom card with a spec outside the catalog is rejected and the layout stays", () => {
+    const before = service.getLayout().layout;
+    const invalid = {
+      id: "free-cash",
+      kind: "custom",
+      title: "Efectivo libre",
+      spec: {
+        root: "value",
+        elements: { value: { type: "Iframe", props: {}, children: [] } },
+      },
+    };
+
+    expect(() => setLayout({ widgets: [invalid] })).toThrow();
+    expect(service.getLayout().layout).toEqual(before);
+  });
+
+  test("describe_dashboard carries the custom card catalog", () => {
+    const described = createModuleTools(env as never)
+      .find((tool) => tool.name === "describe_dashboard")
+      ?.execute({ today: "2026-12-16" }) as { catalog: { customCards: string } };
+    expect(described.catalog.customCards).toContain("MetricLine");
+  });
+
   test("only the ids listed in remove are deleted", () => {
     const [first, ...rest] = DEFAULT_DASHBOARD_LAYOUT.widgets;
 

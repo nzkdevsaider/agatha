@@ -798,6 +798,13 @@ export const DashboardLayoutSchema = z
 
 export type DashboardLayout = z.infer<typeof DashboardLayoutSchema>;
 
+function placementOf(widget: DashboardWidget) {
+  const { id, span, rows, x, y } = widget;
+  return Object.fromEntries(
+    Object.entries({ id, span, rows, x, y }).filter(([, value]) => value !== undefined),
+  ) as Pick<DashboardWidget, "id" | "span" | "rows" | "x" | "y">;
+}
+
 function sameContent(a: DashboardWidget, b: DashboardWidget): boolean {
   if (a.kind === "metric" && b.kind === "metric") return a.metric === b.metric;
   if (a.kind === "section" && b.kind === "section") return a.section === b.section;
@@ -815,8 +822,11 @@ export function applyWidgetChanges(
     const index = widgets.findIndex(
       (widget) => widget.id === upsert.id || sameContent(widget, upsert),
     );
-    if (index === -1) widgets.push(upsert);
-    else widgets[index] = { ...upsert, id: widgets[index]?.id ?? upsert.id };
+    const existing = widgets[index];
+    if (index === -1 || !existing) widgets.push(upsert);
+    else if (existing.kind !== upsert.kind)
+      widgets[index] = { ...upsert, ...placementOf(existing) };
+    else widgets[index] = { ...upsert, id: existing.id };
   }
   return widgets;
 }
