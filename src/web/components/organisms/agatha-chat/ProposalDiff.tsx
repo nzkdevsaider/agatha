@@ -55,7 +55,12 @@ export function ProposalDiff({ proposalId }: { proposalId: string }) {
         {open ? t("ai.diff.hide") : t("ai.diff.show")}
       </Button>
       {open && (
-        <div id={panelId} className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+        <section
+          id={panelId}
+          aria-label={t("ai.diff.show")}
+          tabIndex={0}
+          className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
           {failed && <p className="text-xs text-destructive">{t("ai.diff.failed")}</p>}
           {!failed && !changes && <Spinner aria-label={t("ai.diff.loading")} />}
           {changes && (
@@ -83,7 +88,7 @@ export function ProposalDiff({ proposalId }: { proposalId: string }) {
               </ul>
             </>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

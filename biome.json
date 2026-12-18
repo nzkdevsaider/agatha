@@ -19,6 +19,10 @@
     {
       "include": ["src/web/components/ui/**", "src/web/components/molecules/credit-card/**", "src/web/hooks/**"],
       "linter": { "enabled": false }
+    },
+    {
+      "include": ["src/web/components/organisms/agatha-chat/ProposalDiff.tsx"],
+      "linter": { "rules": { "a11y": { "noNoninteractiveTabindex": "off" } } }
     }
   ],
   "files": {

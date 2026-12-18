@@ -1,3 +1,4 @@
+import { Field, FieldLabel } from "@/components/ui/field";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { banks } from "../../stories/fixtures";
@@ -11,9 +12,10 @@ const meta = {
   render: (args) => {
     const [value, setValue] = useState(args.value);
     return (
-      <div className="w-72">
+      <Field className="w-72">
+        <FieldLabel htmlFor={args.id}>Bank</FieldLabel>
         <BankSelect {...args} value={value} onChange={setValue} />
-      </div>
+      </Field>
     );
   },
 } satisfies Meta<typeof BankSelect>;
