@@ -1,7 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { webModules } from "@/modules/registry";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { AppShell } from "./AppShell";
 
 const meta = {
@@ -37,7 +37,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+export const Default: Story = {
+  play: async ({ canvas }) => {
+    const [wordmark] = canvas.getAllByRole("img", { name: "Agatha" });
+    await expect(wordmark?.getBoundingClientRect().height).toBe(28);
+  },
+};
 
 export const WithError: Story = {
   args: { error: "The server could not be reached. Showing the last known data." },

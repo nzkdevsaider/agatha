@@ -45,7 +45,7 @@ function AppSidebar({
               render={(props) => <a {...props} href="#/dashboard" />}
               onClick={closeOnMobile}
             >
-              <AgathaWordmark className="ml-1 h-7 group-data-[collapsible=icon]:hidden" />
+              <AgathaWordmark className="ml-1 h-7! w-auto! group-data-[collapsible=icon]:hidden" />
               <AgathaMark className="mx-auto hidden h-5 group-data-[collapsible=icon]:block" />
             </SidebarMenuButton>
           </SidebarMenuItem>
