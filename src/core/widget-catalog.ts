@@ -1,7 +1,7 @@
-import { defineCatalog } from "@json-render/core";
+import { type Spec, defineCatalog, validateSpec } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
-import { METRIC_IDS, type MetricId } from "./dashboard";
+import { METRIC_IDS, type MetricId } from "./metric-ids";
 
 const MetricIdSchema = z.enum(METRIC_IDS);
 
@@ -62,4 +62,61 @@ export function metricsInSpec(spec: { elements: Record<string, unknown> }): Metr
     if (MetricIdSchema.safeParse(metric).success) found.add(metric as MetricId);
   }
   return [...found];
+}
+
+const MAX_SPEC_LENGTH = 10_000;
+const MAX_ELEMENTS = 20;
+const MAX_STACK_CHILDREN = 12;
+const ElementKeySchema = z
+  .string()
+  .regex(/^[a-z0-9-]{1,40}$/, "Use 1-40 lowercase letters, digits or dashes");
+
+function elementSchema<Name extends keyof typeof COMPONENTS>(name: Name) {
+  return z
+    .object({
+      type: z.literal(name),
+      props: COMPONENTS[name].props.strict(),
+      children: z.array(ElementKeySchema).max(name === "Stack" ? MAX_STACK_CHILDREN : 0),
+    })
+    .strict();
+}
+
+const ElementSchema = z.discriminatedUnion("type", [
+  elementSchema("Stack"),
+  elementSchema("MetricValue"),
+  elementSchema("MetricLine"),
+  elementSchema("Text"),
+  elementSchema("Badge"),
+]);
+
+const WidgetSpecSchema = z
+  .object({
+    root: ElementKeySchema,
+    elements: z
+      .record(ElementKeySchema, ElementSchema)
+      .refine((elements) => Object.keys(elements).length <= MAX_ELEMENTS, {
+        message: `Use at most ${MAX_ELEMENTS} elements`,
+      }),
+  })
+  .strict();
+
+export interface WidgetSpecIssue {
+  path: PropertyKey[];
+  message: string;
+}
+
+export function findWidgetSpecIssues(spec: unknown): WidgetSpecIssue[] {
+  if (JSON.stringify(spec).length > MAX_SPEC_LENGTH) {
+    return [{ path: [], message: "Spec is too large" }];
+  }
+  const parsed = WidgetSpecSchema.safeParse(spec);
+  if (!parsed.success) {
+    return parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message }));
+  }
+  return validateSpec(spec as Spec)
+    .issues.filter((issue) => issue.severity === "error")
+    .map((issue) => ({
+      path: issue.elementKey ? ["elements", issue.elementKey] : [],
+      message: issue.message,
+    }));
 }

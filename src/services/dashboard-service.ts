@@ -10,10 +10,14 @@ import {
   type MetricEvaluation,
   type MetricId,
   SECTION_CONTENT,
+  type SECTION_IDS,
   evaluateDataset,
   evaluateMetric,
 } from "../core/dashboard";
 import { notFound } from "../core/errors";
+import { metricsInSpec } from "../core/widget-catalog";
+import { dashboard as enDashboard } from "../web/i18n/en/dashboard";
+import { dashboard as esDashboard } from "../web/i18n/es/dashboard";
 import type { QueryProjectionService } from "./query-projection-service";
 import type { SettingsService } from "./settings-service";
 
@@ -55,8 +59,44 @@ export interface DescribedWidget {
   id: string;
   kind: DashboardWidget["kind"];
   title: string;
+  shownAs: string;
   verified: boolean;
   explanation: string;
+}
+
+type DashboardTextKey = keyof typeof enDashboard;
+
+const SECTION_TITLE_KEYS: Record<(typeof SECTION_IDS)[number], DashboardTextKey> = {
+  balances: "dashboard.balancesTitle",
+  leaks: "dashboard.leaksTitle",
+  forecast: "dashboard.forecastTitle",
+};
+
+function shownAs(widget: DashboardWidget): string {
+  if (widget.kind === "custom") return widget.title;
+  if (widget.kind === "chart" && widget.title) return widget.title;
+  const key: DashboardTextKey =
+    widget.kind === "metric"
+      ? `dashboard.metric.${widget.metric}`
+      : widget.kind === "section"
+        ? SECTION_TITLE_KEYS[widget.section]
+        : `dashboard.dataset.${widget.dataset}`;
+  return `${esDashboard[key]} / ${enDashboard[key]}`;
+}
+
+function explainMetric(metric: MetricEvaluation): string {
+  return [
+    metric.text,
+    metric.description,
+    ...metric.terms.map(
+      (term) =>
+        `${term.symbol}: ${term.description}. Sources: ${term.sources.join(", ")}${
+          term.items
+            ? `. Items: ${term.items.map((item) => `${item.label} ${item.value / 100}`).join("; ")}`
+            : ""
+        }`,
+    ),
+  ].join("\n");
 }
 
 export class DashboardService {
@@ -135,7 +175,28 @@ export class DashboardService {
     };
   }
 
-  private describeWidget(widget: DashboardWidget, facts: DashboardFacts): DescribedWidget {
+  private describeWidget(widget: DashboardWidget, facts: DashboardFacts) {
+    return { ...this.explainWidget(widget, facts), shownAs: shownAs(widget) };
+  }
+
+  private explainWidget(
+    widget: DashboardWidget,
+    facts: DashboardFacts,
+  ): Omit<DescribedWidget, "shownAs"> {
+    if (widget.kind === "custom") {
+      const metrics = metricsInSpec(widget.spec as { elements: Record<string, unknown> }).map(
+        (id) => evaluateMetric(id, facts),
+      );
+      return {
+        id: widget.id,
+        kind: widget.kind,
+        title: widget.title,
+        verified: metrics.every((metric) => metric.verified),
+        explanation: [...metrics.map(explainMetric), `Spec: ${JSON.stringify(widget.spec)}`].join(
+          "\n",
+        ),
+      };
+    }
     if (widget.kind === "metric") {
       const metric = evaluateMetric(widget.metric, facts);
       return {
@@ -143,18 +204,7 @@ export class DashboardService {
         kind: widget.kind,
         title: widget.metric,
         verified: metric.verified,
-        explanation: [
-          metric.text,
-          metric.description,
-          ...metric.terms.map(
-            (term) =>
-              `${term.symbol}: ${term.description}. Sources: ${term.sources.join(", ")}${
-                term.items
-                  ? `. Items: ${term.items.map((item) => `${item.label} ${item.value / 100}`).join("; ")}`
-                  : ""
-              }`,
-          ),
-        ].join("\n"),
+        explanation: explainMetric(metric),
       };
     }
     if (widget.kind === "chart") {

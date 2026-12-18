@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { DashboardWidgetSchema } from "../../src/core/dashboard";
 import { describeWidgetCatalog, metricsInSpec, widgetCatalog } from "../../src/core/widget-catalog";
 
 const freeCashSpec = {
@@ -54,6 +55,44 @@ describe("widget catalog", () => {
       children: [],
     });
     expect(metricsInSpec(spec)).toEqual(["freeCash", "unpaidCommitted", "remainingDays"]);
+  });
+
+  test("a custom dashboard widget needs a title and a spec the catalog accepts", () => {
+    const widget = { id: "free-cash", kind: "custom", title: "Efectivo libre", spec: freeCashSpec };
+    expect(DashboardWidgetSchema.safeParse(widget).success).toBe(true);
+    expect(DashboardWidgetSchema.safeParse({ ...widget, title: undefined }).success).toBe(false);
+    const unknownMetric = withElement("value", {
+      type: "MetricValue",
+      props: { metric: "rent" },
+      children: [],
+    });
+    const rejected = DashboardWidgetSchema.safeParse({ ...widget, spec: unknownMetric });
+    expect(rejected.success).toBe(false);
+    expect(rejected.error?.issues.map((issue) => issue.path.join("."))).toContain(
+      "spec.elements.value.props.metric",
+    );
+  });
+
+  test("a custom widget rejects children that do not exist and state bindings in props", () => {
+    const widget = { id: "free-cash", kind: "custom", title: "Efectivo libre" };
+    const missingChild = withElement("stack", {
+      type: "Stack",
+      props: { gap: null },
+      children: ["value", "ghost"],
+    });
+    const orphan = DashboardWidgetSchema.safeParse({ ...widget, spec: missingChild });
+    expect(JSON.stringify(orphan.error?.issues)).toContain(
+      'child \\"ghost\\" which does not exist',
+    );
+    const bound = withElement("value", {
+      type: "MetricValue",
+      props: { metric: { $state: "/metric" } },
+      children: [],
+    });
+    const binding = DashboardWidgetSchema.safeParse({ ...widget, spec: bound });
+    expect(binding.error?.issues.map((issue) => issue.path.join("."))).toContain(
+      "spec.elements.value.props.metric",
+    );
   });
 
   test("describes every component briefly enough to send to the model", () => {

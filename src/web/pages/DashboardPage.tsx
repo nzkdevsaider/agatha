@@ -24,10 +24,12 @@ import {
   evaluateMetric,
   widgetRows,
 } from "../../core/dashboard";
+import { metricsInSpec } from "../../core/widget-catalog";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import { type DashboardView, type ForecastRowView, type LeakView, api } from "../lib/api";
 import { LOCALE_TAGS } from "../lib/utils";
+import { CustomWidgetContent } from "./dashboard/CustomWidgetContent";
 import { DashboardGrid, ROW_HEIGHT_PX } from "./dashboard/DashboardGrid";
 import { FlipCard } from "./dashboard/FlipCard";
 import { MetricFormula, MismatchBadge, Sources } from "./dashboard/FormulaMath";
@@ -54,6 +56,7 @@ const CARD_CHROME_PX = 80;
 
 function widgetTitle(widget: DashboardWidget, t: (key: TranslationKey) => string): string {
   if (widget.kind === "metric") return t(`dashboard.metric.${widget.metric}` as TranslationKey);
+  if (widget.kind === "custom") return widget.title;
   if (widget.kind === "chart") {
     return widget.title ?? t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
   }
@@ -203,6 +206,9 @@ function Widget({
   if (widget.kind === "chart") {
     return <ChartWidget widget={widget} dashboard={dashboard} className={className} />;
   }
+  if (widget.kind === "custom") {
+    return <CustomWidget widget={widget} dashboard={dashboard} className={className} />;
+  }
   const content = SECTION_CONTENT[widget.section];
   return (
     <FlipCard
@@ -252,6 +258,47 @@ function MetricValue({
         </p>
       )}
     </div>
+  );
+}
+
+function CustomWidget({
+  widget,
+  dashboard,
+  className,
+}: {
+  widget: Extract<DashboardWidget, { kind: "custom" }>;
+  dashboard: DashboardView;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const formatMetric = useMetricFormatter();
+  const metricOf = (id: MetricId) => dashboard.metrics[id] ?? evaluateMetric(id, dashboard);
+  const metricIds = metricsInSpec(widget.spec as { elements: Record<string, unknown> });
+  return (
+    <FlipCard
+      className={className}
+      title={widget.title}
+      front={
+        <CustomWidgetContent
+          spec={widget.spec}
+          metricOf={metricOf}
+          labelOf={(id) => t(`dashboard.metric.${id}` as TranslationKey)}
+          format={formatMetric}
+        />
+      }
+      back={
+        <div className="flex flex-col gap-6">
+          {metricIds.map((id) => (
+            <section key={id} className="flex flex-col gap-2">
+              <h3 className="font-medium text-sm">
+                {t(`dashboard.metric.${id}` as TranslationKey)}
+              </h3>
+              <MetricFormula metric={metricOf(id)} />
+            </section>
+          ))}
+        </div>
+      }
+    />
   );
 }
 

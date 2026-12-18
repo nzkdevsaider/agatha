@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { type ObligationStatus, isUnpaidObligationStatus } from "./cycles";
+import { METRIC_IDS, type MetricId } from "./metric-ids";
+import { findWidgetSpecIssues } from "./widget-catalog";
+
+export { METRIC_IDS, type MetricId };
 
 export interface DashboardFacts {
   summary: {
@@ -211,21 +215,6 @@ const TERMS = {
 } satisfies Record<string, TermDefinition>;
 
 const sumOf = (items: FormulaItem[]) => items.reduce((total, item) => total + item.value, 0);
-
-export const METRIC_IDS = [
-  "freeCash",
-  "dailyAllowance",
-  "remainingDays",
-  "committed",
-  "unpaidCommitted",
-  "cash",
-  "cardDebt",
-  "netPosition",
-  "netWorthChange",
-  "leaks",
-] as const;
-
-export type MetricId = (typeof METRIC_IDS)[number];
 
 const METRICS: Record<MetricId, MetricDefinition> = {
   freeCash: {
@@ -737,6 +726,12 @@ const ChartFiltersSchema = z.object({
     }),
 });
 
+const CustomWidgetSpecSchema = z.record(z.string(), z.unknown()).superRefine((spec, ctx) => {
+  for (const issue of findWidgetSpecIssues(spec)) {
+    ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
+  }
+});
+
 export const DashboardWidgetSchema = z
   .discriminatedUnion("kind", [
     z.object({
@@ -765,6 +760,16 @@ export const DashboardWidgetSchema = z
       id: WidgetIdSchema,
       kind: z.literal("section"),
       section: z.enum(SECTION_IDS),
+      span: SpanSchema,
+      rows: RowsSchema,
+      x: GridXSchema,
+      y: GridYSchema,
+    }),
+    z.object({
+      id: WidgetIdSchema,
+      kind: z.literal("custom"),
+      title: z.string().trim().min(1).max(80),
+      spec: CustomWidgetSpecSchema,
       span: SpanSchema,
       rows: RowsSchema,
       x: GridXSchema,
@@ -828,7 +833,7 @@ const SECTION_IDEAL_SIZE: Record<(typeof SECTION_IDS)[number], WidgetSize> = {
 };
 
 export function idealSize(widget: DashboardWidget): WidgetSize {
-  if (widget.kind === "metric") return { span: 4, rows: 1 };
+  if (widget.kind === "metric" || widget.kind === "custom") return { span: 4, rows: 1 };
   if (widget.kind === "chart") return { span: 6, rows: 2 };
   return SECTION_IDEAL_SIZE[widget.section];
 }

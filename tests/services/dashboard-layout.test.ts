@@ -123,6 +123,39 @@ describe("dashboard layout", () => {
     expect(chart?.explanation).toContain("projectedFree = income − committed");
   });
 
+  test("describe names widgets as the user sees them and explains a custom card through its metrics", () => {
+    service.setLayout({
+      widgets: [
+        {
+          id: "free-cash",
+          kind: "custom",
+          title: "Efectivo libre",
+          spec: {
+            root: "stack",
+            elements: {
+              stack: { type: "Stack", props: { gap: "sm" }, children: ["value", "days"] },
+              value: { type: "MetricValue", props: { metric: "freeCash" }, children: [] },
+              days: {
+                type: "MetricLine",
+                props: { metric: "remainingDays", label: null },
+                children: [],
+              },
+            },
+          },
+        },
+        { id: "committed", kind: "metric", metric: "committed" },
+      ],
+    });
+    const described = service.describe("2026-12-16");
+    const custom = described.widgets.find((widget) => widget.id === "free-cash");
+    expect(custom).toMatchObject({ kind: "custom", title: "Efectivo libre", verified: true });
+    expect(custom?.explanation).toMatch(/^L = C − Q − U − P = /m);
+    expect(custom?.explanation).toMatch(/^R = N = /m);
+    expect(custom?.explanation).toContain('"MetricLine"');
+    const committed = described.widgets.find((widget) => widget.id === "committed");
+    expect(committed?.shownAs).toBe("Comprometido del ciclo / Committed this cycle");
+  });
+
   test("the layout routes save, list history, restore and reset, and the dashboard payload carries the layout", async () => {
     const app = createAgathaApp({ ...env });
     const put = await app.request("/api/dashboard/layout", {
