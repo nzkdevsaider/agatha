@@ -4,7 +4,6 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { SparklesIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { ChatPanel } from "./agatha-chat/ChatPanel";
@@ -12,6 +11,7 @@ import { onAskAgatha } from "./agatha-chat/chat-bridge";
 import { cornerClasses, popoverPlacement } from "./agatha-chat/corner";
 import { useChatSession } from "./agatha-chat/useChatSession";
 import { useDraggableCorner } from "./agatha-chat/useDraggableCorner";
+import { AstroidIcon } from "./icons/astroid";
 
 const DESKTOP_QUERY = "(min-width: 640px)";
 
@@ -91,7 +91,7 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
               />
             }
           >
-            <SparklesIcon aria-hidden="true" className="size-5 sm:size-4" />
+            <AstroidIcon aria-hidden="true" className="size-5 sm:size-4" />
             <span className="hidden sm:inline">{label}</span>
           </TooltipTrigger>
           <TooltipContent side={align === "end" ? "left" : "right"} className="sm:hidden">

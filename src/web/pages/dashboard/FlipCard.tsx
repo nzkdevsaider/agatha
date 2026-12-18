@@ -1,9 +1,10 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { MessageSquareText, Sigma, Undo2 } from "lucide-react";
+import { Sigma, Undo2 } from "lucide-react";
 import { type ReactNode, createContext, useContext, useRef, useState } from "react";
 import { askAgatha } from "../../components/agatha-chat/chat-bridge";
+import { AstroidIcon } from "../../components/icons/astroid";
 import { useI18n } from "../../i18n";
 
 export const WidgetIdContext = createContext<string | null>(null);
@@ -70,7 +71,7 @@ export function FlipCard({
                         askAgatha(t("dashboard.askAboutCard", { title, id: widgetId }))
                       }
                     >
-                      <MessageSquareText aria-hidden="true" />
+                      <AstroidIcon aria-hidden="true" />
                     </Button>
                   )}
                   <Button
