@@ -13,8 +13,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Wordmark: Story = {
   args: { className: "h-12" },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("img", { name: "Agatha" })).toBeVisible();
+    await expect(canvasElement.querySelectorAll("path")).toHaveLength(6);
   },
 };
 
