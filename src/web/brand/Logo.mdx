@@ -1,0 +1,19 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+import { LogoBoard, WipBanner } from "./BrandBlocks";
+
+<Meta title="Brand/Logo" />
+
+# Logo
+
+<WipBanner />
+
+The current mark is a placeholder monogram: the letter **A** on a `--primary` tile, the same one the sidebar header shows.
+
+<LogoBoard />
+
+## Usage (draft)
+
+- Keep clear space of at least half the mark's width around it.
+- Minimum size: 16 px for the mark, 96 px wide for the lockup.
+- On dark surfaces the tile inverts through the tokens; never recolor it by hand.
+- `AstroidIcon` (`src/web/components/icons/astroid.ts`) is not the logo: it signals AI interactions only.

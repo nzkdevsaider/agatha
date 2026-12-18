@@ -1,0 +1,27 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+import { AgathaLockup, WipBanner } from "./BrandBlocks";
+
+<Meta title="Brand/Overview" />
+
+# Agatha brand guideline
+
+<WipBanner />
+
+<div className="sb-unstyled my-6"><AgathaLockup size={56} /></div>
+
+Agatha is a local-first personal finance companion for Panama's semi-monthly pay cycles (Q15 / Q30).
+This guideline is the sandbox where the visual identity grows from the shadcn baseline into something of its own.
+
+## How the library is organized
+
+- **Atoms**: the shadcn/ui pieces in `src/web/components/ui`. They are installed, never documented here; see https://ui.shadcn.com/docs/components.
+- **Molecules**: small compositions we build on top of atoms (`src/web/components/molecules`).
+- **Organisms**: domain sections and dialogs (`src/web/components/organisms`).
+- **Templates**: page shells without data (`src/web/components/templates`).
+- **Pages**: real screens in `src/web/pages`, wired to the API. Not in Storybook.
+
+## Principles (placeholder)
+
+- Calm numbers: money is always dense, aligned and `tabular-nums`.
+- Clear next step: every screen answers "what do I pay next?".
+- AI is a guest: AI proposes, the human approves.

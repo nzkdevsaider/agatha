@@ -1,0 +1,20 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+import { WipBanner } from "./BrandBlocks";
+
+<Meta title="Brand/Iconography and motion" />
+
+# Iconography and motion
+
+<WipBanner />
+
+## Icons
+
+- Library: `lucide-react`, 16–20 px in UI, stroke width untouched.
+- Decorative icons get `aria-hidden="true"`; icon-only buttons need an accessible label.
+- AI: always `AstroidIcon`.
+
+## Motion
+
+- Library: `motion` plus `tw-animate-css` for enter/exit.
+- Respect `prefers-reduced-motion`: drop movement, keep opacity.
+- Layout springs use `bounce: 0`, around 350 ms (see the dashboard grid).

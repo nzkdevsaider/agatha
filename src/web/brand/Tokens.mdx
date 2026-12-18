@@ -1,0 +1,33 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+import { RadiusScale, SwatchGrid, WipBanner } from "./BrandBlocks";
+
+<Meta title="Brand/Tokens" />
+
+# Design tokens
+
+<WipBanner />
+
+Tokens live as CSS variables in `src/web/index.css` (`:root` and `.dark`) and are exposed to Tailwind through `@theme inline`.
+Use the semantic utility (`bg-primary`, `text-muted-foreground`), never a raw color.
+
+## Surface and text
+
+<SwatchGrid tokens={["background", "foreground", "card", "popover", "muted", "muted-foreground", "border", "ring"]} />
+
+## Intent
+
+<SwatchGrid tokens={["primary", "primary-foreground", "secondary", "accent", "destructive", "positive", "warning", "sidebar-primary"]} />
+
+## Data series
+
+<SwatchGrid tokens={["series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8"]} />
+
+## Dark mode
+
+<SwatchGrid dark tokens={["background", "foreground", "card", "primary", "muted-foreground", "destructive", "positive", "warning"]} />
+
+## Radius
+
+Base `--radius: 0.875rem`; the scale multiplies it.
+
+<RadiusScale />
