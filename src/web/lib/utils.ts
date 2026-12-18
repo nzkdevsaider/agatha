@@ -5,7 +5,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export type Locale = "en" | "es";
+import type { Locale } from "../../core/locales";
+
+export type { Locale };
 
 export const LOCALE_TAGS: Record<Locale, string> = { en: "en-US", es: "es-PA" };
 

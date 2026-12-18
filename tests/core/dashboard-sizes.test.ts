@@ -221,24 +221,24 @@ describe("renaming a widget while editing", () => {
   ];
 
   test("a metric or section card takes a trimmed title and keeps everything else", () => {
-    const renamed = renameWidget({ widgets }, "a", "  Lo que me queda ");
+    const renamed = renameWidget({ widgets }, "a", "  Lo que me queda ", "es");
     expect(renamed.widgets[0]).toEqual({
       id: "a",
       kind: "metric",
       metric: "freeCash",
-      title: "Lo que me queda",
+      title: { es: "Lo que me queda" },
     });
     expect(DashboardLayoutSchema.safeParse(renamed).success).toBe(true);
   });
 
   test("an empty title brings back the default name, except on custom cards", () => {
-    expect(renameWidget({ widgets }, "b", "  ").widgets[1]).toEqual({
+    expect(renameWidget({ widgets }, "b", "  ", "es").widgets[1]).toEqual({
       id: "b",
       kind: "section",
       section: "balances",
     });
     const layout = { widgets };
-    expect(renameWidget(layout, "c", "")).toBe(layout);
+    expect(renameWidget(layout, "c", "", "es")).toBe(layout);
   });
 });
 

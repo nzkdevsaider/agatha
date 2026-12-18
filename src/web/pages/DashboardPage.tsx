@@ -32,15 +32,13 @@ import { FlipCard, WidgetIdContext } from "../components/molecules/FlipCard";
 import { MetricFormula, MismatchBadge, Sources } from "../components/molecules/FormulaMath";
 import { CustomWidgetContent } from "../components/organisms/dashboard/CustomWidgetContent";
 import { DashboardGrid, ROW_HEIGHT_PX } from "../components/organisms/dashboard/DashboardGrid";
-import {
-  LayoutHistoryDialog,
-  SECTION_TITLE_KEYS,
-} from "../components/organisms/dashboard/LayoutHistoryDialog";
+import { LayoutHistoryDialog } from "../components/organisms/dashboard/LayoutHistoryDialog";
 import { RenameWidgetDialog } from "../components/organisms/dashboard/RenameWidgetDialog";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import { type DashboardView, type ForecastRowView, type LeakView, api } from "../lib/api";
 import { LOCALE_TAGS } from "../lib/utils";
+import { useWidgetTitle } from "../lib/widget-title";
 
 const VegaChart = lazy(() => import("../components/organisms/dashboard/VegaChart"));
 
@@ -60,16 +58,6 @@ const LEAK_MESSAGE_KEYS: Record<string, TranslationKey> = {
 
 const GRID_GAP_PX = 16;
 const CARD_CHROME_PX = 80;
-
-function widgetTitle(widget: DashboardWidget, t: (key: TranslationKey) => string): string {
-  if (widget.kind === "custom") return widget.title;
-  if (widget.title) return widget.title;
-  if (widget.kind === "metric") return t(`dashboard.metric.${widget.metric}` as TranslationKey);
-  if (widget.kind === "chart") {
-    return t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
-  }
-  return t(SECTION_TITLE_KEYS[widget.section]);
-}
 
 function useMetricFormatter() {
   const { tc, money } = useI18n();
@@ -99,6 +87,7 @@ export function DashboardPage({
   onMutated: () => Promise<void>;
 }) {
   const { t, date, locale, secret } = useI18n();
+  const widgetTitle = useWidgetTitle();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<DashboardLayout | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,7 +106,7 @@ export function DashboardPage({
     const index = layout.widgets.findIndex((candidate) => candidate.id === widget.id);
     setDraft((current) => (current ? removeWidget(current, widget.id) : current));
     const toastId: string = toast.add({
-      title: t("dashboard.widgetRemoved", { title: widgetTitle(widget, t) }),
+      title: t("dashboard.widgetRemoved", { title: widgetTitle(widget) }),
       type: "success",
       timeout: UNDO_TOAST_TIMEOUT_MS,
       actionProps: {
@@ -207,8 +196,8 @@ export function DashboardPage({
         editing={editing}
         onChange={setDraft}
         onRemove={removeFromDraft}
-        onRename={(widget) => setRenaming({ widget, title: widgetTitle(widget, t) })}
-        titleOf={(widget) => widgetTitle(widget, t)}
+        onRename={(widget) => setRenaming({ widget, title: widgetTitle(widget) })}
+        titleOf={(widget) => widgetTitle(widget)}
       >
         {(widget) => (
           <WidgetIdContext.Provider value={widget.id}>
@@ -220,7 +209,9 @@ export function DashboardPage({
         target={renaming}
         onClose={() => setRenaming(null)}
         onRename={(widget, title) => {
-          setDraft((current) => (current ? renameWidget(current, widget.id, title) : current));
+          setDraft((current) =>
+            current ? renameWidget(current, widget.id, title, locale) : current,
+          );
           setRenaming(null);
         }}
       />
@@ -238,12 +229,13 @@ function Widget({
   className?: string;
 }) {
   const { t } = useI18n();
+  const widgetTitle = useWidgetTitle();
   if (widget.kind === "metric") {
     const metric = dashboard.metrics[widget.metric] ?? evaluateMetric(widget.metric, dashboard);
     return (
       <FlipCard
         className={className}
-        title={widgetTitle(widget, t)}
+        title={widgetTitle(widget)}
         front={<MetricValue metric={metric} dashboard={dashboard} />}
         back={<MetricFormula metric={metric} />}
       />
@@ -259,7 +251,7 @@ function Widget({
   return (
     <FlipCard
       className={className}
-      title={widgetTitle(widget, t)}
+      title={widgetTitle(widget)}
       front={<SectionBody section={widget.section} dashboard={dashboard} />}
       back={
         <div className="flex flex-col gap-6">
@@ -317,13 +309,14 @@ function CustomWidget({
   className?: string;
 }) {
   const { t, money } = useI18n();
+  const widgetTitle = useWidgetTitle();
   const formatMetric = useMetricFormatter();
   const metricOf = (id: MetricId) => dashboard.metrics[id] ?? evaluateMetric(id, dashboard);
   const metricIds = metricsInSpec(widget.spec as { elements: Record<string, unknown> });
   return (
     <FlipCard
       className={className}
-      title={widget.title}
+      title={widgetTitle(widget)}
       front={
         <CustomWidgetContent
           spec={widget.spec}
@@ -402,11 +395,12 @@ function ChartWidget({
   className?: string;
 }) {
   const { t } = useI18n();
+  const widgetTitle = useWidgetTitle();
   const rangeFilter = widget.filters?.range;
   const [range, setRange] = useState<RangeId>(rangeFilter?.default ?? "all");
   const facts = useMemo(() => applyRange(dashboard, range), [dashboard, range]);
   const rows = useMemo(() => evaluateDataset(widget.dataset, facts).rows, [widget.dataset, facts]);
-  const title = widgetTitle(widget, t);
+  const title = widgetTitle(widget);
   const chartHeight =
     chartHeightForRows(widgetRows(widget)) -
     (widget.headline ? HEADLINE_HEIGHT_PX : 0) -

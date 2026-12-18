@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { toAiPayload } from "../core/ai-payload";
 import { type CivilDate, type PayCycleId, formatCivilDate } from "../core/calendar";
+import type { Locale } from "../core/locales";
 import { cents, formatUsd } from "../core/money";
 import {
   type AiChatRequest,
@@ -812,7 +813,7 @@ export class AiChatService {
 
 const LOCALIZED_TOOLS = new Set(["set_dashboard_layout"]);
 
-function withConversationLocale(call: OpenAiToolCall, locale: "en" | "es"): OpenAiToolCall {
+function withConversationLocale(call: OpenAiToolCall, locale: Locale): OpenAiToolCall {
   if (!LOCALIZED_TOOLS.has(call.function.name)) return call;
   try {
     const args = call.function.arguments ? JSON.parse(call.function.arguments) : {};

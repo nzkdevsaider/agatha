@@ -14,8 +14,10 @@ import {
   type SECTION_IDS,
   evaluateDataset,
   evaluateMetric,
+  titleIn,
 } from "../core/dashboard";
 import { notFound } from "../core/errors";
+import { LOCALES, type Locale } from "../core/locales";
 import { datasetsInSpec, metricsInSpec } from "../core/widget-catalog";
 import { dashboard as enDashboard } from "../web/i18n/en/dashboard";
 import { dashboard as esDashboard } from "../web/i18n/es/dashboard";
@@ -79,16 +81,20 @@ function defaultNameKey(widget: Exclude<DashboardWidget, { kind: "custom" }>): D
   return `dashboard.dataset.${widget.dataset}`;
 }
 
-export function widgetName(widget: DashboardWidget, locale: "es" | "en"): string {
-  if (widget.kind === "custom") return widget.title;
-  if (widget.title) return widget.title;
-  return (locale === "es" ? esDashboard : enDashboard)[defaultNameKey(widget)];
+const DEFAULT_NAMES: Record<Locale, Record<DashboardTextKey, string>> = {
+  es: esDashboard,
+  en: enDashboard,
+};
+
+export function widgetName(widget: DashboardWidget, locale: Locale): string {
+  const title = titleIn(widget.title, locale);
+  if (title) return title;
+  if (widget.kind === "custom") return "";
+  return DEFAULT_NAMES[locale][defaultNameKey(widget)];
 }
 
 function shownAs(widget: DashboardWidget): string {
-  if (widget.kind === "custom") return widget.title;
-  if (widget.title) return widget.title;
-  return `${widgetName(widget, "es")} / ${widgetName(widget, "en")}`;
+  return [...new Set(LOCALES.map((locale) => widgetName(widget, locale)))].join(" / ");
 }
 
 function explainDataset(shownAs: string, dataset: DatasetEvaluation): string {
@@ -206,7 +212,7 @@ export class DashboardService {
       return {
         id: widget.id,
         kind: widget.kind,
-        title: widget.title,
+        title: shownAs(widget),
         verified:
           metrics.every((metric) => metric.verified) &&
           datasets.every((dataset) => dataset.verified),
@@ -232,7 +238,7 @@ export class DashboardService {
       return {
         id: widget.id,
         kind: widget.kind,
-        title: widget.title ?? widget.dataset,
+        title: widget.title ? shownAs(widget) : widget.dataset,
         verified: dataset.verified,
         explanation: [
           explainDataset("Vega-Lite chart", dataset),

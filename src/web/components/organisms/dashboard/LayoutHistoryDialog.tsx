@@ -19,23 +19,7 @@ import { useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n/en";
 import { type LayoutHistoryView, type LayoutVersionView, api } from "../../../lib/api";
 import { LOCALE_TAGS } from "../../../lib/utils";
-
-export const SECTION_TITLE_KEYS: Record<"balances" | "leaks" | "forecast", TranslationKey> = {
-  balances: "dashboard.balancesTitle",
-  leaks: "dashboard.leaksTitle",
-  forecast: "dashboard.forecastTitle",
-};
-
-function useWidgetLabel() {
-  const { t } = useI18n();
-  return (widget: DashboardWidget) => {
-    if (widget.kind === "custom") return widget.title;
-    if (widget.title) return widget.title;
-    if (widget.kind === "metric") return t(`dashboard.metric.${widget.metric}` as TranslationKey);
-    if (widget.kind === "section") return t(SECTION_TITLE_KEYS[widget.section]);
-    return t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
-  };
-}
+import { useWidgetTitle } from "../../../lib/widget-title";
 
 export function LayoutHistoryDialog({ onRestored }: { onRestored: () => Promise<void> }) {
   const { t } = useI18n();
@@ -150,7 +134,7 @@ function VersionRow({
   onRestore?: () => void;
 }) {
   const { t, locale } = useI18n();
-  const widgetLabel = useWidgetLabel();
+  const widgetLabel = useWidgetTitle();
   const when = version.savedAt
     ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
         dateStyle: "medium",

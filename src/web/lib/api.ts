@@ -1,4 +1,5 @@
 import type { DashboardLayout, MetricEvaluation, MetricId } from "../../core/dashboard";
+import type { Locale } from "../../core/locales";
 export interface AccountView {
   id: string;
   name: string;
@@ -1027,7 +1028,7 @@ export const api = {
   sendAiChat: (
     body: {
       messages: Array<{ role: "user" | "assistant"; content: string }>;
-      locale: "en" | "es";
+      locale: Locale;
     },
     signal?: AbortSignal,
   ) =>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseCivilDate, parsePayCycleId } from "./calendar";
+import { LOCALES } from "./locales";
 
 const parses = (parse: (value: string) => unknown) => (value: string) => {
   try {
@@ -500,7 +501,7 @@ export const AiChatMessageSchema = z.object({
 
 export const AiChatRequestSchema = z.object({
   messages: z.array(AiChatMessageSchema).min(1).max(30),
-  locale: z.enum(["en", "es"]).default("en"),
+  locale: z.enum(LOCALES).default("en"),
 });
 
 export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type CivilDate, addDays, daysBetweenInclusive } from "./calendar";
 import { type ObligationStatus, isUnpaidObligationStatus } from "./cycles";
+import { LOCALES, type Locale } from "./locales";
 import { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId } from "./metric-ids";
 import { datasetsInSpec, findWidgetSpecIssues } from "./widget-catalog";
 
@@ -873,7 +874,27 @@ const CustomWidgetSpecSchema = z.record(z.string(), z.unknown()).superRefine((sp
 
 export const WIDGET_TITLE_MAX_LENGTH = 80;
 
-const WidgetTitleSchema = z.string().trim().min(1).max(WIDGET_TITLE_MAX_LENGTH);
+const TitleTextSchema = z.string().trim().min(1).max(WIDGET_TITLE_MAX_LENGTH);
+
+const WidgetTitleSchema = z.union([
+  TitleTextSchema,
+  z
+    .partialRecord(z.enum(LOCALES), TitleTextSchema)
+    .refine((titles) => Object.keys(titles).length > 0, "Give the title in at least one language"),
+]);
+
+export type WidgetTitle = z.infer<typeof WidgetTitleSchema>;
+
+export function titleIn(title: WidgetTitle | undefined, locale: Locale): string | undefined {
+  if (title === undefined || typeof title === "string") return title;
+  return title[locale] ?? LOCALES.map((other) => title[other]).find(Boolean);
+}
+
+function titlesByLocale(title: WidgetTitle | undefined): Partial<Record<Locale, string>> {
+  if (title === undefined) return {};
+  if (typeof title !== "string") return { ...title };
+  return Object.fromEntries(LOCALES.map((locale) => [locale, title]));
+}
 
 export const DashboardWidgetSchema = z
   .discriminatedUnion("kind", [
@@ -1121,15 +1142,25 @@ function withPositions(
   };
 }
 
-export function renameWidget(layout: DashboardLayout, id: string, title: string): DashboardLayout {
+export function renameWidget(
+  layout: DashboardLayout,
+  id: string,
+  title: string,
+  locale: Locale,
+): DashboardLayout {
   const trimmed = title.trim().slice(0, WIDGET_TITLE_MAX_LENGTH);
   const target = layout.widgets.find((widget) => widget.id === id);
-  if (!target || (target.kind === "custom" && !trimmed)) return layout;
+  if (!target) return layout;
+  const titles = typeof target.title === "string" && !trimmed ? {} : titlesByLocale(target.title);
+  if (trimmed) titles[locale] = trimmed;
+  else delete titles[locale];
+  const hasTitle = Object.keys(titles).length > 0;
+  if (target.kind === "custom" && !hasTitle) return layout;
   return {
     widgets: layout.widgets.map((widget) => {
       if (widget.id !== id) return widget;
       const { title: _previous, ...untitled } = widget;
-      return (trimmed ? { ...untitled, title: trimmed } : untitled) as DashboardWidget;
+      return (hasTitle ? { ...untitled, title: titles } : untitled) as DashboardWidget;
     }),
   };
 }
