@@ -1,38 +1,13 @@
 import { AstroidIcon } from "@/components/icons/astroid";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
+import { AgathaMark, AgathaWordmark } from "./AgathaLogo";
 
 export function WipBanner() {
   return (
     <div className="sb-unstyled my-4 rounded-lg border border-dashed border-warning/60 bg-warning/10 px-4 py-3 text-sm text-foreground">
-      Work in progress. Everything on these pages is a placeholder until the brand is defined.
+      Work in progress. The logo is official; the rest of this guideline is still a draft.
     </div>
-  );
-}
-
-export function AgathaMark({ size = 48, className }: { size?: number; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex aspect-square items-center justify-center rounded-[28%] bg-primary font-heading font-semibold text-primary-foreground",
-        className,
-      )}
-      style={{ width: size, fontSize: size * 0.55 }}
-      aria-label="Agatha"
-    >
-      A
-    </span>
-  );
-}
-
-export function AgathaLockup({ size = 40 }: { size?: number }) {
-  return (
-    <span className="inline-flex items-center gap-3">
-      <AgathaMark size={size} />
-      <span className="font-heading font-semibold tracking-tight" style={{ fontSize: size * 0.6 }}>
-        Agatha
-      </span>
-    </span>
   );
 }
 
@@ -40,15 +15,15 @@ export function LogoBoard() {
   return (
     <div className="sb-unstyled my-4 grid gap-4 sm:grid-cols-2">
       <div className="flex min-h-40 items-center justify-center rounded-xl border bg-background text-foreground">
-        <AgathaLockup />
+        <AgathaWordmark className="h-14" />
       </div>
       <div className="dark flex min-h-40 items-center justify-center rounded-xl border bg-background text-foreground">
-        <AgathaLockup />
+        <AgathaWordmark className="h-14" />
       </div>
-      <div className="flex min-h-32 items-center justify-center gap-6 rounded-xl border bg-background">
-        <AgathaMark size={64} />
-        <AgathaMark size={32} />
-        <AgathaMark size={16} />
+      <div className="flex min-h-32 items-end justify-center gap-6 rounded-xl border bg-background p-6 text-foreground">
+        <AgathaMark className="h-16" />
+        <AgathaMark className="h-8" />
+        <AgathaMark className="h-4" />
       </div>
       <div className="flex min-h-32 items-center justify-center gap-3 rounded-xl border bg-background text-foreground">
         <AstroidIcon aria-hidden="true" className="size-8" />

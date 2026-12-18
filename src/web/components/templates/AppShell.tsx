@@ -1,3 +1,4 @@
+import { AgathaMark, AgathaWordmark } from "@/brand/AgathaLogo";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -43,10 +44,8 @@ function AppSidebar({
               render={(props) => <a {...props} href="#/dashboard" />}
               onClick={closeOnMobile}
             >
-              <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary font-semibold text-primary-foreground">
-                A
-              </span>
-              <span className="font-semibold">{t("header.title")}</span>
+              <AgathaWordmark className="ml-1 h-7 group-data-[collapsible=icon]:hidden" />
+              <AgathaMark className="mx-auto hidden h-5 group-data-[collapsible=icon]:block" />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

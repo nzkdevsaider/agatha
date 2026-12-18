@@ -1,19 +1,17 @@
 import { Meta } from "@storybook/addon-docs/blocks";
-import { LogoBoard, WipBanner } from "./BrandBlocks";
+import { LogoBoard } from "./BrandBlocks";
 
 <Meta title="Brand/Logo" />
 
 # Logo
 
-<WipBanner />
-
-The current mark is a placeholder monogram: the letter **A** on a `--primary` tile, the same one the sidebar header shows.
+The wordmark is the official Agatha logo (`src/web/brand/logo.svg`). Its distinctive looped **h** works alone as the mark (`mark.svg`) wherever the wordmark does not fit: the collapsed sidebar and the favicon (`favicon.svg`).
 
 <LogoBoard />
 
-## Usage (draft)
+## Usage
 
-- Keep clear space of at least half the mark's width around it.
-- Minimum size: 16 px for the mark, 96 px wide for the lockup.
-- On dark surfaces the tile inverts through the tokens; never recolor it by hand.
+- In React use `AgathaWordmark` and `AgathaMark` (`src/web/brand/AgathaLogo.tsx`). They take the text color (`currentColor`), so they follow light and dark mode through the tokens; never recolor them by hand.
+- Keep clear space of at least the height of the **h** loop around the wordmark.
+- Minimum size: 16 px tall for the mark, 20 px tall for the wordmark.
 - `AstroidIcon` (`src/web/components/icons/astroid.ts`) is not the logo: it signals AI interactions only.

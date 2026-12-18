@@ -1,7 +1,6 @@
 export const common = {
   "app.documentTitle": "Agatha",
   "app.description": "Simple personal finance management",
-  "header.title": "Agatha",
   "header.loading": "Loading…",
   "nav.ariaLabel": "Main sections",
   "nav.dashboard": "Dashboard",
