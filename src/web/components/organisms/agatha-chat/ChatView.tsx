@@ -40,6 +40,8 @@ export function ChatView({
     void syncProposalStatuses();
   }, [syncProposalStatuses]);
 
+  const messageIsEmpty = input.trim().length === 0;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {messages.length === 0 ? (
@@ -144,7 +146,11 @@ export function ChatView({
                   size="icon-sm"
                   aria-label={t("ai.sendBtn")}
                   title={t("ai.sendBtn")}
-                  disabled={input.trim().length === 0}
+                  aria-disabled={messageIsEmpty}
+                  onClick={(event) => {
+                    if (messageIsEmpty) event.preventDefault();
+                  }}
+                  className="aria-disabled:opacity-50"
                 >
                   <ArrowUpIcon aria-hidden="true" />
                 </InputGroupButton>
