@@ -304,19 +304,23 @@ export const AiTransactionsQuerySchema = QueryTransactionsFilterSchema.extend({
     .default(25),
 });
 
-export const CreateRuleCarryoverInputSchema = z.object({
+const RuleCarryoverFieldsSchema = z.object({
   name: z.string().trim().min(1).max(120),
   targetMonth: z.number().int().min(1).max(12),
   targetHalf: z.enum(["Q15", "Q30"]),
   expectedCurrentCycleNetCents: CentsSchema.nonnegative(),
   expectedNextCycleReserveCents: CentsSchema.nonnegative(),
   releaseDay: z.number().int().min(1).max(31),
+  isActive: z.boolean(),
+});
+
+export const CreateRuleCarryoverInputSchema = RuleCarryoverFieldsSchema.extend({
   isActive: z.boolean().default(true),
 });
 
 export type CreateRuleCarryoverInput = z.infer<typeof CreateRuleCarryoverInputSchema>;
 
-export const UpdateRuleCarryoverInputSchema = CreateRuleCarryoverInputSchema.partial().refine(
+export const UpdateRuleCarryoverInputSchema = RuleCarryoverFieldsSchema.partial().refine(
   (obj) => Object.keys(obj).length > 0,
   "At least one field must be provided",
 );

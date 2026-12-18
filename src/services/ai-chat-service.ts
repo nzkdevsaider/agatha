@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 import { toAiPayload } from "../core/ai-payload";
 import { type CivilDate, type PayCycleId, formatCivilDate } from "../core/calendar";
 import { cents, formatUsd } from "../core/money";
@@ -162,11 +161,13 @@ const PROPOSE_MUTATION_TOOL = {
   },
 };
 
-function withNumericExclusiveBounds(schema: unknown): unknown {
-  if (Array.isArray(schema)) return schema.map(withNumericExclusiveBounds);
+function toGeminiCompatibleSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(toGeminiCompatibleSchema);
   if (!schema || typeof schema !== "object") return schema;
   const node: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(schema)) node[key] = withNumericExclusiveBounds(value);
+  for (const [key, value] of Object.entries(schema)) {
+    node[key === "oneOf" ? "anyOf" : key] = toGeminiCompatibleSchema(value);
+  }
   for (const [exclusive, bound] of [
     ["exclusiveMinimum", "minimum"],
     ["exclusiveMaximum", "maximum"],
@@ -211,10 +212,11 @@ export class AiChatService {
         function: {
           name: tool.name,
           description: tool.description,
-          parameters: withNumericExclusiveBounds(
-            zodToJsonSchema(z.object(tool.input), {
-              target: "openApi3",
-              $refStrategy: "none",
+          parameters: toGeminiCompatibleSchema(
+            z.toJSONSchema(z.object(tool.input), {
+              target: "openapi-3.0",
+              io: "input",
+              unrepresentable: "any",
             }),
           ),
         },

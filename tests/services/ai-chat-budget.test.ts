@@ -51,6 +51,20 @@ describe("AI chat token budget", () => {
     expect(tools).not.toMatch(/"exclusive(Minimum|Maximum)":(true|false)/);
   });
 
+  test("tool schemas describe unions with anyOf, which Gemini accepts, instead of oneOf", async () => {
+    let tools = "";
+    const mockFetch = (async (_url: string, init?: RequestInit) => {
+      tools = JSON.stringify(JSON.parse(String(init?.body)).tools);
+      return completion({ content: "Hola" });
+    }) as typeof fetch;
+    const ai = new AiChatService(env, { baseUrl: "http://x/v1", model: "test" }, mockFetch);
+
+    await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
+
+    expect(tools).toContain('"anyOf"');
+    expect(tools).not.toContain('"oneOf"');
+  });
+
   test("the system prompt asks for brief replies that do not repeat staged changes", async () => {
     let systemPrompt = "";
     const mockFetch = (async (_url: string, init?: RequestInit) => {

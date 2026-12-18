@@ -264,6 +264,16 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
         false,
       );
 
+      const renameRule = await app.request(`/api/rules/carryover/${createdRule.item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Renamed Reserve" }),
+      });
+      expect(renameRule.status).toBe(200);
+      expect(
+        ((await renameRule.json()) as { item: { name: string; isActive: boolean } }).item,
+      ).toMatchObject({ name: "Renamed Reserve", isActive: false });
+
       const delRule = await app.request(`/api/rules/carryover/${createdRule.item.id}`, {
         method: "DELETE",
       });
