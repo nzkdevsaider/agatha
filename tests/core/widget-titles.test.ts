@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_DASHBOARD_LAYOUT,
+  DashboardLayoutSchema,
   DashboardWidgetSchema,
   renameWidget,
   titleIn,
 } from "../../src/core/dashboard";
-import { LOCALES } from "../../src/core/locales";
+import { LOCALES, isLocale } from "../../src/core/locales";
 import { widgetName } from "../../src/services/dashboard-service";
 
 const metric = { id: "free-cash", kind: "metric", metric: "freeCash" } as const;
@@ -30,6 +31,37 @@ describe("localized card titles", () => {
 
   test("every supported language comes from one list", () => {
     expect(LOCALES).toEqual(["es", "en"]);
+    expect(LOCALES.every(isLocale)).toBe(true);
+    for (const other of ["fr", "", null, 1]) expect(isLocale(other)).toBe(false);
+  });
+
+  test("a layout saved before titles per language and table options still loads", () => {
+    const legacy = {
+      widgets: [
+        { id: "a", kind: "metric", metric: "freeCash", title: "Mi efectivo" },
+        { id: "b", kind: "section", section: "leaks", span: 6, rows: 2, x: 0, y: 3 },
+        {
+          id: "c",
+          kind: "custom",
+          title: "Fugas",
+          spec: {
+            root: "t",
+            elements: {
+              t: {
+                type: "Table",
+                props: {
+                  dataset: "unpaidObligations",
+                  columns: [{ field: "name", label: "Nombre", format: "text" }],
+                },
+                children: [],
+                visible: [{ $state: "/rows/unpaidObligations", gt: 0 }],
+              },
+            },
+          },
+        },
+      ],
+    };
+    expect(DashboardLayoutSchema.safeParse(legacy).success).toBe(true);
   });
 
   test("a card is named in the asked language, falling back to its other title, then to the default name", () => {

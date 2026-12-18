@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { LOCALES, isLocale } from "../../core/locales";
 import {
   LOCALE_TAGS,
   type Locale,
@@ -40,13 +41,9 @@ const DICTIONARIES: Record<Locale, Record<TranslationKey, string>> = {
 };
 
 export function resolveInitialLocale(stored: string | null, navigatorLanguage?: string): Locale {
-  if (stored === "en" || stored === "es") {
-    return stored;
-  }
-  if (navigatorLanguage?.toLowerCase().startsWith("es")) {
-    return "es";
-  }
-  return "en";
+  if (isLocale(stored)) return stored;
+  const browserLanguage = navigatorLanguage?.toLowerCase() ?? "";
+  return LOCALES.find((locale) => browserLanguage.startsWith(locale)) ?? "en";
 }
 
 export function translate(

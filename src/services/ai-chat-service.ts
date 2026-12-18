@@ -48,8 +48,23 @@ const toolError = (content: string) => {
   return typeof parsed.error === "string" ? parsed.error : null;
 };
 
-const nothingStagedNotice = (locale: string, error?: string) => {
-  const notice = locale === "es" ? "No se preparó ningún cambio" : "Nothing was staged";
+const NOTHING_STAGED: Record<Locale, string> = {
+  es: "No se preparó ningún cambio",
+  en: "Nothing was staged",
+};
+
+const TRUNCATED_REPLY: Record<Locale, string> = {
+  es: "La respuesta superó el límite de longitud antes de terminar. Pida menos cambios a la vez.",
+  en: "The reply hit the length limit before finishing. Ask for fewer changes at a time.",
+};
+
+const REPLY_LANGUAGE: Record<Locale, string> = {
+  es: "Reply in brief, professional Spanish.",
+  en: "Reply in brief English.",
+};
+
+const nothingStagedNotice = (locale: Locale, error?: string) => {
+  const notice = NOTHING_STAGED[locale];
   return error ? `${notice}: ${error}` : `${notice}.`;
 };
 
@@ -60,10 +75,7 @@ const claimsStagedChanges = (reply: string) => STAGED_CLAIM.test(reply);
 const UNBACKED_CLAIM_CHALLENGE =
   "You said changes are ready for approval, but no proposal was staged in this turn. If the user asked for a change, call the matching propose_* tool now. Otherwise answer without mentioning approval.";
 
-const truncatedReply = (locale: string) =>
-  locale === "es"
-    ? "La respuesta superó el límite de longitud antes de terminar. Pida menos cambios a la vez."
-    : "The reply hit the length limit before finishing. Ask for fewer changes at a time.";
+const truncatedReply = (locale: Locale) => TRUNCATED_REPLY[locale];
 
 const CHAT_DIRECT_WRITE_TOOLS = new Set(["create_category", "set_transaction_category"]);
 
@@ -674,8 +686,7 @@ export class AiChatService {
     stagedProposalIds: string[];
     stagedProposals: StagedProposal[];
   }> {
-    const langInstruction =
-      request.locale === "es" ? "Reply in brief, professional Spanish." : "Reply in brief English.";
+    const langInstruction = REPLY_LANGUAGE[request.locale];
 
     const today = formatCivilDate(new Date());
     const liveCycle = this.queryService.getCycleSummary({

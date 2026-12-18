@@ -286,6 +286,18 @@ describe("table row selection", () => {
     ).toEqual(["Gas", "Agua"]);
   });
 
+  test("a null cell matches only eq null and never an ordering comparison", () => {
+    const withNull = [
+      { name: "a", value: 5 },
+      { name: "b", value: null },
+    ];
+    const names = (op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte", value: number | null) =>
+      selectRows(withNull, { filter: [{ field: "value", op, value }] }).map((row) => row.name);
+    expect(names("eq", null)).toEqual(["b"]);
+    expect(names("neq", null)).toEqual(["a"]);
+    for (const op of ["gt", "gte", "lt", "lte"] as const) expect(names(op, 0)).not.toContain("b");
+  });
+
   test("compares dates as text and keeps the dataset order without sort", () => {
     expect(
       selectRows(rows, { filter: [{ field: "dueDate", op: "lt", value: "2026-12-20" }] }).map(

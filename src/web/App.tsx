@@ -2,6 +2,7 @@ import { AppShell } from "@/components/templates/AppShell";
 import { Toaster } from "@/components/ui/toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { isLocale } from "../core/locales";
 import { NotificationBell } from "./components/organisms/NotificationBell";
 import { SettingsDialog } from "./components/organisms/SettingsDialog";
 import { AgathaChat } from "./components/organisms/agatha-chat/AgathaChat";
@@ -33,7 +34,7 @@ function useServerPreferences() {
       .then(({ items }) => {
         const settingValue = (key: string) => items.find((item) => item.key === key)?.value;
         const locale = settingValue("general.locale");
-        if (locale === "en" || locale === "es") setLocale(locale);
+        if (isLocale(locale)) setLocale(locale);
         setPrivateMode(settingValue("general.privateMode") === true);
       })
       .catch(() => undefined);

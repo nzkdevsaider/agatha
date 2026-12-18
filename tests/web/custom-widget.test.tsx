@@ -231,6 +231,21 @@ describe("custom widget content", () => {
     expect(html).not.toContain("Efectivo en rojo");
   });
 
+  test("an element shows while its metric condition holds", () => {
+    const html = render({
+      root: "alert",
+      elements: {
+        alert: {
+          type: "Text",
+          props: { content: "Efectivo positivo", tone: null },
+          children: [],
+          visible: [{ $state: "/metrics/freeCash", gt: 0 }],
+        },
+      },
+    });
+    expect(html).toContain("Efectivo positivo");
+  });
+
   test("a cycle column shows the month and the half of the pay cycle instead of its id", () => {
     const cycleFacts = {
       ...facts,
