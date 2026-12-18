@@ -113,6 +113,37 @@ describe("dashboard layout", () => {
     expect((history.at(-1)?.netWorthCents ?? 0) - (history[0]?.netWorthCents ?? 0)).toBe(0);
   });
 
+  test("spending by category sums the cycle's real expenses per category, largest first", () => {
+    const service = new DashboardService(env.queryService, env.settingsService);
+    const commit = (
+      type: "RealExpense" | "Income",
+      category: string,
+      amountCents: number,
+      occurredOn: string,
+    ) =>
+      env.ledgerService.commitTransaction(
+        {
+          accountId: "acc-checking",
+          type,
+          amountCents,
+          category,
+          description: category,
+          occurredOn,
+        },
+        "test",
+      );
+    commit("RealExpense", "Transport", 1000, "2027-03-16");
+    commit("RealExpense", "Groceries", 1250, "2027-03-17");
+    commit("RealExpense", "Groceries", 1750, "2027-03-20");
+    commit("Income", "Salary", 90000, "2027-03-16");
+    commit("RealExpense", "Groceries", 5000, "2027-03-10");
+
+    expect(service.facts("2027-03-18").spendingByCategory).toEqual([
+      { category: "Groceries", amountCents: 3000 },
+      { category: "Transport", amountCents: 1000 },
+    ]);
+  });
+
   test("describe explains every widget with its proven formula or dataset definition", () => {
     const today = "2026-12-16";
     const described = service.describe(today);

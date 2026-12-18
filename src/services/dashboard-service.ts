@@ -178,7 +178,12 @@ export class DashboardService {
       payCycleId,
       maxCycles: NET_WORTH_MAX_CYCLES,
     });
-    return { ...cycle, forecast: projection.rows, netWorthHistory };
+    return {
+      ...cycle,
+      forecast: projection.rows,
+      netWorthHistory,
+      spendingByCategory: this.queryService.getSpendingByCategory(payCycleId),
+    };
   }
 
   metrics(facts: DashboardFacts): Record<MetricId, MetricEvaluation> {

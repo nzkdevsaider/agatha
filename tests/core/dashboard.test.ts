@@ -241,6 +241,20 @@ describe("dashboard formulas", () => {
     ]);
   });
 
+  test("the spending by category dataset lists each category with its amount in dollars", () => {
+    const dataset = evaluateDataset("spendingByCategory", {
+      ...facts,
+      spendingByCategory: [
+        { category: "Groceries", amountCents: 3000 },
+        { category: "Transport", amountCents: 1000 },
+      ],
+    });
+    expect(dataset.rows).toEqual([
+      { category: "Groceries", amount: 30 },
+      { category: "Transport", amount: 10 },
+    ]);
+  });
+
   test("datasets expose rows in dollars and prove derived fields", () => {
     const forecast = evaluateDataset("forecast", facts);
     expect(forecast.rows).toEqual([

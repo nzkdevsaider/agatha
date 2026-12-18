@@ -47,6 +47,7 @@ export interface DashboardFacts {
     projectedFreeCashCents: number;
   }>;
   netWorthHistory: Array<{ payCycleId: string; netWorthCents: number }>;
+  spendingByCategory?: Array<{ category: string; amountCents: number }>;
 }
 
 export type FormulaUnit = "usd" | "days";
@@ -609,6 +610,20 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
     ],
     rows: (facts) =>
       facts.creditCards.map((card) => ({ name: card.name, debt: dollars(card.debtCents) })),
+  },
+  spendingByCategory: {
+    description:
+      "Real expenses of the current pay cycle summed by category, largest first (transfers and income left out)",
+    sources: ["transactions.category", "transactions.amount_cents"],
+    fields: [
+      { name: "category", description: "Category name" },
+      { name: "amount", description: "Spent in the cycle (USD)" },
+    ],
+    rows: (facts) =>
+      (facts.spendingByCategory ?? []).map((row) => ({
+        category: row.category,
+        amount: dollars(row.amountCents),
+      })),
   },
   unpaidObligations: {
     description:

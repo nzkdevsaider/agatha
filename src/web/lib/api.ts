@@ -339,6 +339,7 @@ export interface DashboardView {
   notificationCount: number;
   forecast: ForecastRowView[];
   netWorthHistory: Array<{ payCycleId: string; netWorthCents: number }>;
+  spendingByCategory: Array<{ category: string; amountCents: number }>;
   autoBackup: AutoBackupStatusView | null;
 }
 

@@ -22,6 +22,7 @@ export const DATASET_IDS = [
   "cards",
   "leaks",
   "netWorth",
+  "spendingByCategory",
 ] as const;
 
 export type DatasetId = (typeof DATASET_IDS)[number];

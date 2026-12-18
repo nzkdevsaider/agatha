@@ -551,6 +551,18 @@ export class QueryProjectionService {
     };
   }
 
+  getSpendingByCategory(payCycleId: PayCycleId): Array<{ category: string; amountCents: Cents }> {
+    const spentCents = sql<number>`-sum(${transactions.amountCents})`;
+    return this.handle.db
+      .select({ category: transactions.category, amountCents: spentCents })
+      .from(transactions)
+      .where(and(eq(transactions.payCycleId, payCycleId), eq(transactions.type, "RealExpense")))
+      .groupBy(transactions.category)
+      .orderBy(desc(spentCents), asc(transactions.category))
+      .all()
+      .map((row) => ({ category: row.category, amountCents: cents(row.amountCents) }));
+  }
+
   getNetWorthHistory(params: { payCycleId: PayCycleId; maxCycles: number }) {
     const entries = this.ledgerService.getAllLedgerEntries();
     const firstCycle = entries.reduce<PayCycleId>(

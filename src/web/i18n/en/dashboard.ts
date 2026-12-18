@@ -59,6 +59,7 @@ export const dashboard = {
   "dashboard.dataset.leaks": "Leaks by kind",
   "dashboard.dataset.netWorth": "Net worth by cycle",
   "dashboard.dataset.unpaidObligations": "Unpaid obligations",
+  "dashboard.dataset.spendingByCategory": "Spending by category",
   "dashboard.dataset.previousUnpaidObligations": "Previous cycles",
   "dashboard.rangeLabel": "Period",
   "dashboard.range.1m": "1 month",
