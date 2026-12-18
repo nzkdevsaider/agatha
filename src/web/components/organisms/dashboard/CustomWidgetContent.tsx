@@ -5,8 +5,14 @@ import type { Spec } from "@json-render/core";
 import { JSONUIProvider, Renderer, defineRegistry } from "@json-render/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { createContext, useContext } from "react";
-import type { DatasetId, DatasetRow, MetricEvaluation, MetricId } from "../../../../core/dashboard";
-import { widgetCatalog } from "../../../../core/widget-catalog";
+import {
+  DATASET_IDS,
+  type DatasetId,
+  type DatasetRow,
+  type MetricEvaluation,
+  type MetricId,
+} from "../../../../core/dashboard";
+import { rowCountState, widgetCatalog } from "../../../../core/widget-catalog";
 import { useI18n } from "../../../i18n";
 
 interface MetricPresenter {
@@ -112,9 +118,10 @@ const { registry } = defineRegistry(widgetCatalog, {
 });
 
 export function CustomWidgetContent({ spec, ...presenter }: MetricPresenter & { spec: unknown }) {
+  const state = rowCountState(DATASET_IDS, presenter.rowsOf);
   return (
     <MetricPresenterContext.Provider value={presenter}>
-      <JSONUIProvider registry={registry}>
+      <JSONUIProvider key={JSON.stringify(state)} registry={registry} initialState={state}>
         <Renderer spec={spec as Spec} registry={registry} />
       </JSONUIProvider>
     </MetricPresenterContext.Provider>

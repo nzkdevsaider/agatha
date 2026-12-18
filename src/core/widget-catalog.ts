@@ -67,6 +67,7 @@ export function describeWidgetCatalog(): string {
   return [
     'A custom card is a spec {"root": key, "elements": {key: {"type", "props", "children": [keys]}}}.',
     "Every prop must be present; use null for an empty optional prop. Only Stack has children.",
+    'Any element can have "visible": a list of conditions on how many rows a dataset has, all of which must hold: {"$state": "/rows/<dataset id>", "eq": 0} while it is empty, {"$state": "/rows/<dataset id>", "gt": 0} while it has rows. Example: hide a Table while its dataset is empty, or show a Text only when two datasets are both empty. Without visible the element always shows.',
     `metric is one of: ${METRIC_IDS.join(", ")}.`,
     components,
   ].join("\n");
@@ -99,12 +100,28 @@ const ElementKeySchema = z
   .string()
   .regex(/^[a-z0-9-]{1,40}$/, "Use 1-40 lowercase letters, digits or dashes");
 
+const ROW_COUNT_PATH = new RegExp(`^/rows/(${DATASET_IDS.join("|")})$`);
+const RowCountPathSchema = z.string().regex(ROW_COUNT_PATH, "Use /rows/<dataset id>");
+
+const RowCountConditionSchema = z.union([
+  z.object({ $state: RowCountPathSchema, eq: z.number().int().min(0) }).strict(),
+  z.object({ $state: RowCountPathSchema, gt: z.number().int().min(0) }).strict(),
+]);
+
+export function rowCountState(
+  datasets: readonly DatasetId[],
+  rowsOf: (dataset: DatasetId) => readonly unknown[],
+): { rows: Record<string, number> } {
+  return { rows: Object.fromEntries(datasets.map((id) => [id, rowsOf(id).length])) };
+}
+
 function elementSchema<Name extends keyof typeof COMPONENTS>(name: Name) {
   return z
     .object({
       type: z.literal(name),
       props: COMPONENTS[name].props.strict(),
       children: z.array(ElementKeySchema).max(name === "Stack" ? MAX_STACK_CHILDREN : 0),
+      visible: z.array(RowCountConditionSchema).min(1).max(4).optional(),
     })
     .strict();
 }

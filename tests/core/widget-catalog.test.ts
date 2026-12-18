@@ -31,6 +31,28 @@ describe("widget catalog", () => {
     expect(widgetCatalog.validate(freeCashSpec).success).toBe(true);
   });
 
+  test("an element can be shown only while datasets have or lack rows, and nothing else", () => {
+    const gated = (visible: unknown) =>
+      findWidgetSpecIssues(
+        withElement("days", {
+          type: "Text",
+          props: { content: "Sin fugas por el momento", tone: "muted" },
+          children: [],
+          visible,
+        }),
+      );
+
+    expect(
+      gated([
+        { $state: "/rows/unpaidObligations", eq: 0 },
+        { $state: "/rows/previousUnpaidObligations", eq: 0 },
+      ]),
+    ).toEqual([]);
+    expect(gated([{ $state: "/rows/unpaidObligations", gt: 0 }])).toEqual([]);
+    expect(gated([{ $state: "/secrets/token", eq: 0 }])).not.toEqual([]);
+    expect(gated({ $or: [{ $state: "/rows/leaks", eq: 0 }] })).not.toEqual([]);
+  });
+
   test("rejects a metric outside the catalog", () => {
     const spec = withElement("value", {
       type: "MetricValue",
