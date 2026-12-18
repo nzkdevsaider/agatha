@@ -1322,7 +1322,7 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
       dataset: "spendingByCategory",
       title: { es: "Gastos por categoría", en: "Spending by category" },
       spec: {
-        mark: { type: "arc", innerRadius: 50, tooltip: true },
+        mark: { type: "arc", tooltip: true },
         encoding: {
           theta: { field: "amount", type: "quantitative", stack: true },
           color: { field: "category", type: "nominal", title: null },
