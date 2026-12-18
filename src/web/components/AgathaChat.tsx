@@ -8,6 +8,7 @@ import { SparklesIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { ChatPanel } from "./agatha-chat/ChatPanel";
+import { onAskAgatha } from "./agatha-chat/chat-bridge";
 import { cornerClasses, popoverPlacement } from "./agatha-chat/corner";
 import { useChatSession } from "./agatha-chat/useChatSession";
 import { useDraggableCorner } from "./agatha-chat/useDraggableCorner";
@@ -39,6 +40,21 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
   const { side, align } = popoverPlacement(corner);
   const label = t("ai.fabLabel");
   const closePanel = () => setOpen(false);
+  const { setInput } = session;
+
+  useEffect(
+    () =>
+      onAskAgatha((draft) => {
+        setInput(draft);
+        setOpen(true);
+        requestAnimationFrame(() => {
+          const composer = composerRef.current;
+          composer?.focus();
+          composer?.setSelectionRange(draft.length, draft.length);
+        });
+      }),
+    [setInput],
+  );
 
   return (
     <>

@@ -1,9 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { Sigma, Undo2 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { MessageSquareText, Sigma, Undo2 } from "lucide-react";
+import { type ReactNode, createContext, useContext, useRef, useState } from "react";
+import { askAgatha } from "../../components/agatha-chat/chat-bridge";
 import { useI18n } from "../../i18n";
+
+export const WidgetIdContext = createContext<string | null>(null);
 
 export function FlipCard({
   title,
@@ -17,6 +20,7 @@ export function FlipCard({
   className?: string;
 }) {
   const { t } = useI18n();
+  const widgetId = useContext(WidgetIdContext);
   const [flipped, setFlipped] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -55,7 +59,20 @@ export function FlipCard({
                 <CardTitle className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
                   <h2>{isBack ? `${title} · ${t("dashboard.whereFrom")}` : title}</h2>
                 </CardTitle>
-                <CardAction>
+                <CardAction className="flex gap-0.5">
+                  {widgetId && !isBack && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("dashboard.askAgatha", { title })}
+                      title={t("dashboard.askAgatha", { title })}
+                      onClick={() =>
+                        askAgatha(t("dashboard.askAboutCard", { title, id: widgetId }))
+                      }
+                    >
+                      <MessageSquareText aria-hidden="true" />
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon-sm"

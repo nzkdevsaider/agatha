@@ -244,6 +244,15 @@ describe("set_dashboard_layout tool", () => {
     expect(widgets).toHaveLength(DEFAULT_DASHBOARD_LAYOUT.widgets.length);
   });
 
+  test("a renamed metric card is described by its own title", () => {
+    setLayout({
+      widgets: [{ id: "committed", kind: "metric", metric: "committed", title: "Lo comprometido" }],
+    });
+
+    const described = service.describe("2026-12-16").widgets.find((w) => w.id === "committed");
+    expect(described?.shownAs).toBe("Lo comprometido");
+  });
+
   test("restyling a metric card as a custom card with its id keeps its place and size", () => {
     service.setLayout({
       widgets: [

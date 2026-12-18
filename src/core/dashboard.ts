@@ -732,11 +732,16 @@ const CustomWidgetSpecSchema = z.record(z.string(), z.unknown()).superRefine((sp
   }
 });
 
+export const WIDGET_TITLE_MAX_LENGTH = 80;
+
+const WidgetTitleSchema = z.string().trim().min(1).max(WIDGET_TITLE_MAX_LENGTH);
+
 export const DashboardWidgetSchema = z
   .discriminatedUnion("kind", [
     z.object({
       id: WidgetIdSchema,
       kind: z.literal("metric"),
+      title: WidgetTitleSchema.optional(),
       metric: z.enum(METRIC_IDS),
       span: SpanSchema,
       rows: RowsSchema,
@@ -746,7 +751,7 @@ export const DashboardWidgetSchema = z
     z.object({
       id: WidgetIdSchema,
       kind: z.literal("chart"),
-      title: z.string().trim().min(1).max(80).optional(),
+      title: WidgetTitleSchema.optional(),
       dataset: z.enum(DATASET_IDS),
       headline: z.array(z.enum(METRIC_IDS)).min(1).max(3).optional(),
       filters: ChartFiltersSchema.optional(),
@@ -759,6 +764,7 @@ export const DashboardWidgetSchema = z
     z.object({
       id: WidgetIdSchema,
       kind: z.literal("section"),
+      title: WidgetTitleSchema.optional(),
       section: z.enum(SECTION_IDS),
       span: SpanSchema,
       rows: RowsSchema,
@@ -768,7 +774,7 @@ export const DashboardWidgetSchema = z
     z.object({
       id: WidgetIdSchema,
       kind: z.literal("custom"),
-      title: z.string().trim().min(1).max(80),
+      title: WidgetTitleSchema,
       spec: CustomWidgetSpecSchema,
       span: SpanSchema,
       rows: RowsSchema,
@@ -948,6 +954,19 @@ function withPositions(
       x: placements[index]?.x,
       y: placements[index]?.y,
     })),
+  };
+}
+
+export function renameWidget(layout: DashboardLayout, id: string, title: string): DashboardLayout {
+  const trimmed = title.trim().slice(0, WIDGET_TITLE_MAX_LENGTH);
+  const target = layout.widgets.find((widget) => widget.id === id);
+  if (!target || (target.kind === "custom" && !trimmed)) return layout;
+  return {
+    widgets: layout.widgets.map((widget) => {
+      if (widget.id !== id) return widget;
+      const { title: _previous, ...untitled } = widget;
+      return (trimmed ? { ...untitled, title: trimmed } : untitled) as DashboardWidget;
+    }),
   };
 }
 

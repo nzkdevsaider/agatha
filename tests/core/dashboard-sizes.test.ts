@@ -7,6 +7,7 @@ import {
   idealSize,
   placeWidget,
   removeWidget,
+  renameWidget,
   resizeWidget,
   restoreWidget,
   widgetRows,
@@ -201,5 +202,42 @@ describe("removing and restoring a widget while editing", () => {
   test("restoring a widget that is already back changes nothing", () => {
     const layout = { widgets };
     expect(restoreWidget(layout, widgets[1] as never, 1)).toBe(layout);
+  });
+});
+
+describe("renaming a widget while editing", () => {
+  const widgets: DashboardLayout["widgets"] = [
+    { id: "a", kind: "metric", metric: "freeCash" },
+    { id: "b", kind: "section", section: "balances", title: "Mis saldos" },
+    {
+      id: "c",
+      kind: "custom",
+      title: "Resumen",
+      spec: {
+        root: "v",
+        elements: { v: { type: "MetricValue", props: { metric: "cash" }, children: [] } },
+      },
+    },
+  ];
+
+  test("a metric or section card takes a trimmed title and keeps everything else", () => {
+    const renamed = renameWidget({ widgets }, "a", "  Lo que me queda ");
+    expect(renamed.widgets[0]).toEqual({
+      id: "a",
+      kind: "metric",
+      metric: "freeCash",
+      title: "Lo que me queda",
+    });
+    expect(DashboardLayoutSchema.safeParse(renamed).success).toBe(true);
+  });
+
+  test("an empty title brings back the default name, except on custom cards", () => {
+    expect(renameWidget({ widgets }, "b", "  ").widgets[1]).toEqual({
+      id: "b",
+      kind: "section",
+      section: "balances",
+    });
+    const layout = { widgets };
+    expect(renameWidget(layout, "c", "")).toBe(layout);
   });
 });

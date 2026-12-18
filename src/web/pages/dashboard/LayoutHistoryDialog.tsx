@@ -29,10 +29,11 @@ export const SECTION_TITLE_KEYS: Record<"balances" | "leaks" | "forecast", Trans
 function useWidgetLabel() {
   const { t } = useI18n();
   return (widget: DashboardWidget) => {
+    if (widget.kind === "custom") return widget.title;
+    if (widget.title) return widget.title;
     if (widget.kind === "metric") return t(`dashboard.metric.${widget.metric}` as TranslationKey);
     if (widget.kind === "section") return t(SECTION_TITLE_KEYS[widget.section]);
-    if (widget.kind === "custom") return widget.title;
-    return widget.title ?? t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
+    return t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
   };
 }
 

@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { GripVertical, MoveDiagonal2, Trash2 } from "lucide-react";
+import { GripVertical, MoveDiagonal2, Pencil, Trash2 } from "lucide-react";
 import { MotionConfig, motion, useDragControls } from "motion/react";
 import {
   type CSSProperties,
@@ -90,6 +90,7 @@ export function DashboardGrid({
   editing,
   onChange,
   onRemove,
+  onRename,
   titleOf,
   children,
 }: {
@@ -97,6 +98,7 @@ export function DashboardGrid({
   editing: boolean;
   onChange: (layout: DashboardLayout) => void;
   onRemove: (widget: DashboardWidget) => void;
+  onRename: (widget: DashboardWidget) => void;
   titleOf: (widget: DashboardWidget) => string;
   children: (widget: DashboardWidget) => ReactNode;
 }) {
@@ -170,6 +172,7 @@ export function DashboardGrid({
             onActive={(isActive) => setActiveId(isActive ? widget.id : null)}
             onChange={onChange}
             onRemove={() => onRemove(widget)}
+            onRename={() => onRename(widget)}
             onAnnounce={announce}
           >
             {children(widget)}
@@ -194,6 +197,7 @@ function Tile({
   onActive,
   onChange,
   onRemove,
+  onRename,
   onAnnounce,
   children,
 }: {
@@ -209,6 +213,7 @@ function Tile({
   onActive: (active: boolean) => void;
   onChange: (layout: DashboardLayout) => void;
   onRemove: () => void;
+  onRename: () => void;
   onAnnounce: (message: string) => void;
   children: ReactNode;
 }) {
@@ -362,7 +367,10 @@ function Tile({
       style={gridArea(placement)}
       className="relative rounded-xl lg:[grid-area:var(--area)]"
     >
-      <div inert={editing} className="h-full">
+      <div
+        inert={editing}
+        className={cn("h-full", editing && "[&_[data-slot=card-action]]:invisible")}
+      >
         {children}
       </div>
       {editing && (
@@ -408,6 +416,17 @@ function Tile({
             onClick={onRemove}
           >
             <Trash2 aria-hidden="true" />
+          </Button>
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            className="absolute top-3.5 right-[5.25rem]"
+            aria-label={t("dashboard.renameWidget", { title })}
+            title={t("dashboard.renameWidget", { title })}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={onRename}
+          >
+            <Pencil aria-hidden="true" />
           </Button>
           <Button
             variant="secondary"

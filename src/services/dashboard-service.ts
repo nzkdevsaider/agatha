@@ -74,7 +74,7 @@ const SECTION_TITLE_KEYS: Record<(typeof SECTION_IDS)[number], DashboardTextKey>
 
 function shownAs(widget: DashboardWidget): string {
   if (widget.kind === "custom") return widget.title;
-  if (widget.kind === "chart" && widget.title) return widget.title;
+  if (widget.title) return widget.title;
   const key: DashboardTextKey =
     widget.kind === "metric"
       ? `dashboard.metric.${widget.metric}`

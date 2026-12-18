@@ -23,6 +23,7 @@ import {
   evaluateDataset,
   evaluateMetric,
   removeWidget,
+  renameWidget,
   restoreWidget,
   widgetRows,
 } from "../../core/dashboard";
@@ -33,9 +34,10 @@ import { type DashboardView, type ForecastRowView, type LeakView, api } from "..
 import { LOCALE_TAGS } from "../lib/utils";
 import { CustomWidgetContent } from "./dashboard/CustomWidgetContent";
 import { DashboardGrid, ROW_HEIGHT_PX } from "./dashboard/DashboardGrid";
-import { FlipCard } from "./dashboard/FlipCard";
+import { FlipCard, WidgetIdContext } from "./dashboard/FlipCard";
 import { MetricFormula, MismatchBadge, Sources } from "./dashboard/FormulaMath";
 import { LayoutHistoryDialog, SECTION_TITLE_KEYS } from "./dashboard/LayoutHistoryDialog";
+import { RenameWidgetDialog } from "./dashboard/RenameWidgetDialog";
 
 const VegaChart = lazy(() => import("./dashboard/VegaChart"));
 
@@ -57,10 +59,11 @@ const GRID_GAP_PX = 16;
 const CARD_CHROME_PX = 80;
 
 function widgetTitle(widget: DashboardWidget, t: (key: TranslationKey) => string): string {
-  if (widget.kind === "metric") return t(`dashboard.metric.${widget.metric}` as TranslationKey);
   if (widget.kind === "custom") return widget.title;
+  if (widget.title) return widget.title;
+  if (widget.kind === "metric") return t(`dashboard.metric.${widget.metric}` as TranslationKey);
   if (widget.kind === "chart") {
-    return widget.title ?? t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
+    return t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
   }
   return t(SECTION_TITLE_KEYS[widget.section]);
 }
@@ -98,6 +101,7 @@ export function DashboardPage({
   const [saving, setSaving] = useState(false);
   const layout = draft ?? dashboard.layout;
   const removalToastIds = useRef<string[]>([]);
+  const [renaming, setRenaming] = useState<{ widget: DashboardWidget; title: string } | null>(null);
 
   function cancelEditing() {
     for (const toastId of removalToastIds.current) toast.close(toastId);
@@ -200,10 +204,23 @@ export function DashboardPage({
         editing={editing}
         onChange={setDraft}
         onRemove={removeFromDraft}
+        onRename={(widget) => setRenaming({ widget, title: widgetTitle(widget, t) })}
         titleOf={(widget) => widgetTitle(widget, t)}
       >
-        {(widget) => <Widget widget={widget} dashboard={dashboard} className="h-full" />}
+        {(widget) => (
+          <WidgetIdContext.Provider value={widget.id}>
+            <Widget widget={widget} dashboard={dashboard} className="h-full" />
+          </WidgetIdContext.Provider>
+        )}
       </DashboardGrid>
+      <RenameWidgetDialog
+        target={renaming}
+        onClose={() => setRenaming(null)}
+        onRename={(widget, title) => {
+          setDraft((current) => (current ? renameWidget(current, widget.id, title) : current));
+          setRenaming(null);
+        }}
+      />
     </div>
   );
 }
@@ -223,7 +240,7 @@ function Widget({
     return (
       <FlipCard
         className={className}
-        title={t(`dashboard.metric.${widget.metric}` as TranslationKey)}
+        title={widgetTitle(widget, t)}
         front={<MetricValue metric={metric} dashboard={dashboard} />}
         back={<MetricFormula metric={metric} />}
       />
@@ -239,7 +256,7 @@ function Widget({
   return (
     <FlipCard
       className={className}
-      title={t(SECTION_TITLE_KEYS[widget.section])}
+      title={widgetTitle(widget, t)}
       front={<SectionBody section={widget.section} dashboard={dashboard} />}
       back={
         <div className="flex flex-col gap-6">
@@ -381,7 +398,7 @@ function ChartWidget({
   const [range, setRange] = useState<RangeId>(rangeFilter?.default ?? "all");
   const facts = useMemo(() => applyRange(dashboard, range), [dashboard, range]);
   const rows = useMemo(() => evaluateDataset(widget.dataset, facts).rows, [widget.dataset, facts]);
-  const title = widget.title ?? t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
+  const title = widgetTitle(widget, t);
   const chartHeight =
     chartHeightForRows(widgetRows(widget)) -
     (widget.headline ? HEADLINE_HEIGHT_PX : 0) -
