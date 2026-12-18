@@ -917,6 +917,13 @@ function matches(cell: CellValue, op: ComparisonOp, value: CellValue): boolean {
   return order <= 0;
 }
 
+export function pendingObligationsCents(
+  summary: Pick<DashboardFacts["summary"], "unpaidCommittedCents" | "priorCycleUnpaidCents">,
+): number | null {
+  const pending = summary.unpaidCommittedCents + summary.priorCycleUnpaidCents;
+  return pending > 0 ? pending : null;
+}
+
 export function selectRows<Row extends DatasetRow>(
   rows: readonly Row[],
   selection: RowSelection,

@@ -22,6 +22,7 @@ import {
   applyRange,
   evaluateDataset,
   evaluateMetric,
+  pendingObligationsCents,
   removeWidget,
   renameWidget,
   restoreWidget,
@@ -276,8 +277,9 @@ function MetricValue({
   metric,
   dashboard,
 }: { metric: MetricEvaluation; dashboard: DashboardView }) {
-  const { tc, money } = useI18n();
+  const { t, money } = useI18n();
   const formatMetric = useMetricFormatter();
+  const pendingCents = metric.id === "freeCash" ? pendingObligationsCents(dashboard.summary) : null;
   return (
     <div className="flex flex-col gap-2">
       <p
@@ -288,11 +290,9 @@ function MetricValue({
       >
         {formatMetric(metric)}
       </p>
-      {metric.id === "freeCash" && (
+      {pendingCents !== null && (
         <p className="text-muted-foreground text-sm tabular-nums">
-          {tc("dashboard.dailyRunway", dashboard.summary.remainingDays, {
-            amount: money(dashboard.summary.dailyAllowanceCents),
-          })}
+          {t("dashboard.pendingObligations", { amount: money(pendingCents) })}
         </p>
       )}
     </div>

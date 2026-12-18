@@ -8,6 +8,7 @@ import {
   evaluateDataset,
   evaluateFormula,
   evaluateMetric,
+  pendingObligationsCents,
   selectRows,
 } from "../../src/core/dashboard";
 
@@ -262,6 +263,19 @@ describe("dashboard formulas", () => {
       { cycle: "2026-12-Q30", income: 1000, committed: 400, projectedFree: 600 },
     ]);
     expect(forecast.verified).toBe(true);
+  });
+});
+
+describe("free cash card", () => {
+  test("its footnote is what is still owed on obligations, this cycle and earlier ones, or nothing", () => {
+    expect(pendingObligationsCents(facts.summary)).toBe(17000);
+    expect(
+      pendingObligationsCents({
+        ...facts.summary,
+        unpaidCommittedCents: 0,
+        priorCycleUnpaidCents: 0,
+      }),
+    ).toBeNull();
   });
 });
 

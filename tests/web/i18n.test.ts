@@ -36,18 +36,14 @@ describe("i18n dictionaries and helpers (EN / ES)", () => {
   });
 
   test("interpolates variables cleanly in both locales", () => {
-    expect(translatePlural("en", "dashboard.dailyRunway", 15, { amount: "$6.91" })).toBe(
-      "$6.91 / day across 15 remaining days",
+    expect(translate("en", "dashboard.pendingObligations", { amount: "$6.91" })).toBe(
+      "$6.91 in pending obligations",
     );
-    expect(translatePlural("es", "dashboard.dailyRunway", 15, { amount: "$6.91" })).toBe(
-      "$6.91 / día en 15 días restantes",
+    expect(translate("es", "dashboard.pendingObligations", { amount: "$6.91" })).toBe(
+      "$6.91 en obligaciones pendientes",
     );
-    expect(translatePlural("en", "dashboard.dailyRunway", 1, { amount: "$6.91" })).toBe(
-      "$6.91 / day on the last remaining day",
-    );
-    expect(translatePlural("es", "dashboard.dailyRunway", 1, { amount: "$6.91" })).toBe(
-      "$6.91 / día en el último día restante",
-    );
+    expect(translatePlural("en", "cycle.daysLeft", 15)).toBe("15 days left");
+    expect(translatePlural("en", "cycle.daysLeft", 1)).toBe("1 day left");
   });
 
   test("resolves initial locale with localStorage > navigator.language > fallback", () => {

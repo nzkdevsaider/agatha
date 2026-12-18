@@ -4,8 +4,7 @@ export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.collision":
     "Pague {card} antes del {dueDate}. Coincide con la quincena y una transferencia ACH podría llegar tarde.",
   "dashboard.freeCash": "Efectivo libre",
-  "dashboard.dailyRunway.one": "{amount} / día en el último día restante",
-  "dashboard.dailyRunway.other": "{amount} / día en {count} días restantes",
+  "dashboard.pendingObligations": "{amount} en obligaciones pendientes",
   "dashboard.balancesTitle": "Saldos",
   "dashboard.checking": "Cuenta corriente",
   "dashboard.savings": "Ahorro",

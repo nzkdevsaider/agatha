@@ -2,8 +2,7 @@ export const dashboard = {
   "dashboard.collision":
     "Pay {card} before {dueDate}. It falls on payday and an ACH transfer may arrive late.",
   "dashboard.freeCash": "Free cash",
-  "dashboard.dailyRunway.one": "{amount} / day on the last remaining day",
-  "dashboard.dailyRunway.other": "{amount} / day across {count} remaining days",
+  "dashboard.pendingObligations": "{amount} in pending obligations",
   "dashboard.balancesTitle": "Balances",
   "dashboard.checking": "Checking",
   "dashboard.savings": "Savings",
