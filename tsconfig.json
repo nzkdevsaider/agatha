@@ -17,5 +17,5 @@
       "@/*": ["./src/web/*"]
     }
   },
-  "include": ["src", "tests", "vite.config.ts", "drizzle.config.ts"]
+  "include": ["src", "tests", ".storybook", "vite.config.ts", "drizzle.config.ts"]
 }
