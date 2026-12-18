@@ -27,7 +27,7 @@ import {
   restoreWidget,
   widgetRows,
 } from "../../core/dashboard";
-import { metricsInSpec } from "../../core/widget-catalog";
+import { datasetsInSpec, metricsInSpec } from "../../core/widget-catalog";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import { type DashboardView, type ForecastRowView, type LeakView, api } from "../lib/api";
@@ -313,7 +313,7 @@ function CustomWidget({
   dashboard: DashboardView;
   className?: string;
 }) {
-  const { t } = useI18n();
+  const { t, money } = useI18n();
   const formatMetric = useMetricFormatter();
   const metricOf = (id: MetricId) => dashboard.metrics[id] ?? evaluateMetric(id, dashboard);
   const metricIds = metricsInSpec(widget.spec as { elements: Record<string, unknown> });
@@ -327,6 +327,8 @@ function CustomWidget({
           metricOf={metricOf}
           labelOf={(id) => t(`dashboard.metric.${id}` as TranslationKey)}
           format={formatMetric}
+          rowsOf={(id) => evaluateDataset(id, dashboard).rows}
+          formatUsd={(dollars) => money(Math.round(dollars * 100))}
         />
       }
       back={
@@ -338,6 +340,9 @@ function CustomWidget({
               </h3>
               <MetricFormula metric={metricOf(id)} />
             </section>
+          ))}
+          {datasetsInSpec(widget.spec as { elements: Record<string, unknown> }).map((id) => (
+            <DatasetDefinition key={id} datasetId={id} dashboard={dashboard} />
           ))}
         </div>
       }

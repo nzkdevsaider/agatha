@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { type DashboardFacts, type MetricId, evaluateMetric } from "../../src/core/dashboard";
+import {
+  type DashboardFacts,
+  type DatasetId,
+  type MetricId,
+  evaluateDataset,
+  evaluateMetric,
+} from "../../src/core/dashboard";
+import { I18nProvider } from "../../src/web/i18n";
 import { CustomWidgetContent } from "../../src/web/pages/dashboard/CustomWidgetContent";
 
 const facts: DashboardFacts = {
@@ -13,7 +20,10 @@ const facts: DashboardFacts = {
     remainingDays: 13,
     dailyAllowanceCents: 2008,
   },
-  accounts: [{ id: "acc-checking", name: "Principal", type: "Checking", balanceCents: 38100 }],
+  accounts: [
+    { id: "acc-checking", name: "Principal", type: "Checking", balanceCents: 38100 },
+    { id: "acc-card", name: "Visa", type: "CreditCard", balanceCents: -91232 },
+  ],
   obligations: [],
   creditCards: [],
   leaks: [],
@@ -35,16 +45,20 @@ const spec = {
   },
 };
 
-const render = () =>
+const render = (cardSpec: unknown = spec) =>
   renderToString(
-    <CustomWidgetContent
-      spec={spec}
-      metricOf={(id: MetricId) => evaluateMetric(id, facts)}
-      labelOf={(id: MetricId) => (id === "remainingDays" ? "Días restantes" : id)}
-      format={(metric) =>
-        metric.unit === "usd" ? `$${(metric.value / 100).toFixed(2)}` : `${metric.value} días`
-      }
-    />,
+    <I18nProvider>
+      <CustomWidgetContent
+        spec={cardSpec}
+        rowsOf={(id: DatasetId) => evaluateDataset(id, facts).rows}
+        formatUsd={(dollars: number) => `$${dollars.toFixed(2)}`}
+        metricOf={(id: MetricId) => evaluateMetric(id, facts)}
+        labelOf={(id: MetricId) => (id === "remainingDays" ? "Días restantes" : id)}
+        format={(metric) =>
+          metric.unit === "usd" ? `$${(metric.value / 100).toFixed(2)}` : `${metric.value} días`
+        }
+      />
+    </I18nProvider>,
   );
 
 describe("custom widget content", () => {
@@ -55,5 +69,27 @@ describe("custom widget content", () => {
     expect(html).toContain("$120.00");
     expect(html).toContain("Días restantes");
     expect(html).toContain("13 días");
+  });
+
+  test("a table shows every row of its dataset with labeled, formatted columns", () => {
+    const html = render({
+      root: "table",
+      elements: {
+        table: {
+          type: "Table",
+          props: {
+            dataset: "accounts",
+            columns: [
+              { field: "name", label: "Cuenta", format: "text" },
+              { field: "balance", label: "Saldo", format: "usd" },
+            ],
+          },
+          children: [],
+        },
+      },
+    });
+    for (const text of ["Cuenta", "Saldo", "Principal", "$381.00", "Visa", "$-912.32"]) {
+      expect(html).toContain(text);
+    }
   });
 });

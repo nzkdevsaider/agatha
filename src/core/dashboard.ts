@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { type ObligationStatus, isUnpaidObligationStatus } from "./cycles";
-import { METRIC_IDS, type MetricId } from "./metric-ids";
-import { findWidgetSpecIssues } from "./widget-catalog";
+import { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId } from "./metric-ids";
+import { datasetsInSpec, findWidgetSpecIssues } from "./widget-catalog";
 
-export { METRIC_IDS, type MetricId };
+export { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId };
 
 export interface DashboardFacts {
   summary: {
@@ -422,17 +422,6 @@ export function evaluateMetric(id: MetricId, facts: DashboardFacts): MetricEvalu
   };
 }
 
-export const DATASET_IDS = [
-  "forecast",
-  "obligations",
-  "accounts",
-  "cards",
-  "leaks",
-  "netWorth",
-] as const;
-
-export type DatasetId = (typeof DATASET_IDS)[number];
-
 export interface DatasetField {
   name: string;
   description: string;
@@ -726,8 +715,31 @@ const ChartFiltersSchema = z.object({
     }),
 });
 
+function findTableFieldIssues(spec: Record<string, unknown>) {
+  const elements = spec.elements as Record<
+    string,
+    { type: string; props: Record<string, unknown> }
+  >;
+  return Object.entries(elements).flatMap(([key, element]) => {
+    if (element.type !== "Table") return [];
+    const dataset = element.props.dataset as DatasetId;
+    const known = new Set(DATASETS[dataset].fields.map((field) => field.name));
+    return (element.props.columns as Array<{ field: string }>).flatMap(({ field }, index) =>
+      known.has(field)
+        ? []
+        : [
+            {
+              path: ["elements", key, "props", "columns", index, "field"],
+              message: `Field "${field}" is not in dataset "${dataset}" (fields: ${[...known].join(", ")})`,
+            },
+          ],
+    );
+  });
+}
+
 const CustomWidgetSpecSchema = z.record(z.string(), z.unknown()).superRefine((spec, ctx) => {
-  for (const issue of findWidgetSpecIssues(spec)) {
+  const issues = findWidgetSpecIssues(spec);
+  for (const issue of issues.length > 0 ? issues : findTableFieldIssues(spec)) {
     ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
   }
 });
@@ -864,6 +876,11 @@ const SECTION_IDEAL_SIZE: Record<(typeof SECTION_IDS)[number], WidgetSize> = {
 };
 
 export function idealSize(widget: DashboardWidget): WidgetSize {
+  if (
+    widget.kind === "custom" &&
+    datasetsInSpec(widget.spec as { elements: Record<string, unknown> }).length > 0
+  )
+    return { span: 6, rows: 2 };
   if (widget.kind === "metric" || widget.kind === "custom") return { span: 4, rows: 1 };
   if (widget.kind === "chart") return { span: 6, rows: 2 };
   return SECTION_IDEAL_SIZE[widget.section];

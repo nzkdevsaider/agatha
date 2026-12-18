@@ -403,6 +403,41 @@ describe("set_dashboard_layout tool", () => {
     expect(committed?.title).toBe("Committed this cycle");
   });
 
+  test("a table card is explained by its dataset and the tool steers lists to tables", () => {
+    setLayout({
+      widgets: [
+        {
+          id: "balances-table",
+          kind: "custom",
+          title: "Saldos de cuentas y tarjetas",
+          spec: {
+            root: "table",
+            elements: {
+              table: {
+                type: "Table",
+                props: {
+                  dataset: "accounts",
+                  columns: [
+                    { field: "name", label: "Cuenta", format: "text" },
+                    { field: "balance", label: "Saldo", format: "usd" },
+                  ],
+                },
+                children: [],
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    const table = service.describe("2026-12-16").widgets.find((w) => w.id === "balances-table");
+    expect(table?.verified).toBe(true);
+    expect(table?.explanation).toContain('Table of dataset "accounts"');
+    expect(table?.explanation).toContain("balance: Ledger balance (USD)");
+    const tool = createModuleTools(env as never).find((t) => t.name === "set_dashboard_layout");
+    expect(tool?.description).toContain("use a custom card with a Table, not a chart");
+  });
+
   test("a custom card with a spec outside the catalog is rejected and the layout stays", () => {
     const before = service.getLayout().layout;
     const invalid = {

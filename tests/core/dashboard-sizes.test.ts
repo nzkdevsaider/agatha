@@ -241,3 +241,21 @@ describe("renaming a widget while editing", () => {
     expect(renameWidget(layout, "c", "")).toBe(layout);
   });
 });
+
+test("a custom card with a table takes the size of a table, other custom cards stay small", () => {
+  const value = { type: "MetricValue", props: { metric: "cash" }, children: [] };
+  const table = {
+    type: "Table",
+    props: { dataset: "accounts", columns: [{ field: "name", label: "Cuenta", format: "text" }] },
+    children: [],
+  };
+  const card = (element: unknown) =>
+    ({
+      id: "c",
+      kind: "custom",
+      title: "C",
+      spec: { root: "x", elements: { x: element } },
+    }) as never;
+  expect(idealSize(card(table))).toEqual({ span: 6, rows: 2 });
+  expect(idealSize(card(value))).toEqual({ span: 4, rows: 1 });
+});

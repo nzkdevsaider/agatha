@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DashboardWidgetSchema } from "../../src/core/dashboard";
 import {
+  datasetsInSpec,
   describeWidgetCatalog,
   findWidgetSpecIssues,
   metricsInSpec,
@@ -121,6 +122,38 @@ describe("widget catalog", () => {
       });
     }
     expect(findWidgetSpecIssues(freeCashSpec)).toEqual([]);
+  });
+
+  test("a table card lists a dataset with columns that must be fields of that dataset", () => {
+    const tableSpec = (columns: unknown, dataset = "accounts") => ({
+      root: "table",
+      elements: {
+        table: { type: "Table", props: { dataset, columns }, children: [] },
+      },
+    });
+    const widget = (spec: unknown) =>
+      DashboardWidgetSchema.safeParse({
+        id: "balances-table",
+        kind: "custom",
+        title: "Saldos",
+        spec,
+      });
+    const accounts = [
+      { field: "name", label: "Cuenta", format: "text" },
+      { field: "balance", label: "Saldo", format: "usd" },
+    ];
+
+    expect(widget(tableSpec(accounts)).success).toBe(true);
+    expect(datasetsInSpec(tableSpec(accounts))).toEqual(["accounts"]);
+    const unknownField = widget(tableSpec([{ field: "debt", label: "Deuda", format: "usd" }]));
+    expect(JSON.stringify(unknownField.error?.issues)).toContain(
+      'Field \\"debt\\" is not in dataset \\"accounts\\"',
+    );
+    expect(widget(tableSpec(accounts, "salaries")).success).toBe(false);
+    expect(widget(tableSpec([])).success).toBe(false);
+    expect(
+      widget(tableSpec([{ field: "name", label: "Cuenta", format: "text", extra: 1 }])).success,
+    ).toBe(false);
   });
 
   test("describes every component briefly enough to send to the model", () => {

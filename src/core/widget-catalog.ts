@@ -1,9 +1,18 @@
 import { type Spec, defineCatalog, validateSpec } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
-import { METRIC_IDS, type MetricId } from "./metric-ids";
+import { DATASET_IDS, type DatasetId, METRIC_IDS, type MetricId } from "./metric-ids";
 
 const MetricIdSchema = z.enum(METRIC_IDS);
+const DatasetIdSchema = z.enum(DATASET_IDS);
+
+const TableColumnSchema = z
+  .object({
+    field: z.string().regex(/^[A-Za-z]{1,30}$/, "Use a field name of the dataset"),
+    label: z.string().trim().min(1).max(30),
+    format: z.enum(["text", "usd"]).nullable(),
+  })
+  .strict();
 
 const COMPONENTS = {
   Stack: {
@@ -37,6 +46,14 @@ const COMPONENTS = {
     }),
     description: "A small status badge.",
   },
+  Table: {
+    props: z.object({
+      dataset: DatasetIdSchema,
+      columns: z.array(TableColumnSchema).min(1).max(5),
+    }),
+    description:
+      "A table with every row of one dataset (see datasets in describe_dashboard). columns: field (a field of that dataset), label (header in the user's language), format usd for money fields, text otherwise. Use it for lists such as accounts with their balances, cards or obligations.",
+  },
 };
 
 export const widgetCatalog = defineCatalog(schema, { components: COMPONENTS, actions: {} });
@@ -64,6 +81,17 @@ export function metricsInSpec(spec: { elements: Record<string, unknown> }): Metr
   return [...found];
 }
 
+export function datasetsInSpec(spec: { elements: Record<string, unknown> }): DatasetId[] {
+  const found = new Set<DatasetId>();
+  for (const element of Object.values(spec.elements)) {
+    const { type, props } = element as { type?: unknown; props?: { dataset?: unknown } };
+    if (type === "Table" && DatasetIdSchema.safeParse(props?.dataset).success) {
+      found.add(props?.dataset as DatasetId);
+    }
+  }
+  return [...found];
+}
+
 const MAX_SPEC_LENGTH = 10_000;
 const MAX_ELEMENTS = 20;
 const MAX_STACK_CHILDREN = 12;
@@ -87,6 +115,7 @@ const ElementSchema = z.discriminatedUnion("type", [
   elementSchema("MetricLine"),
   elementSchema("Text"),
   elementSchema("Badge"),
+  elementSchema("Table"),
 ]);
 
 const WidgetSpecSchema = z

@@ -6,6 +6,7 @@ import {
   type DashboardLayout,
   DashboardLayoutSchema,
   type DashboardWidget,
+  type DatasetEvaluation,
   METRIC_IDS,
   type MetricEvaluation,
   type MetricId,
@@ -15,7 +16,7 @@ import {
   evaluateMetric,
 } from "../core/dashboard";
 import { notFound } from "../core/errors";
-import { metricsInSpec } from "../core/widget-catalog";
+import { datasetsInSpec, metricsInSpec } from "../core/widget-catalog";
 import { dashboard as enDashboard } from "../web/i18n/en/dashboard";
 import { dashboard as esDashboard } from "../web/i18n/es/dashboard";
 import type { QueryProjectionService } from "./query-projection-service";
@@ -88,6 +89,15 @@ function shownAs(widget: DashboardWidget): string {
   if (widget.kind === "custom") return widget.title;
   if (widget.title) return widget.title;
   return `${widgetName(widget, "es")} / ${widgetName(widget, "en")}`;
+}
+
+function explainDataset(shownAs: string, dataset: DatasetEvaluation): string {
+  return [
+    `${shownAs} of dataset "${dataset.id}" (${dataset.rows.length} rows): ${dataset.description}. Sources: ${dataset.sources.join(", ")}`,
+    ...dataset.fields.map(
+      (field) => `${field.name}: ${field.description}${field.formula ? ` (${field.formula})` : ""}`,
+    ),
+  ].join("\n");
 }
 
 function explainMetric(metric: MetricEvaluation): string {
@@ -190,17 +200,21 @@ export class DashboardService {
     facts: DashboardFacts,
   ): Omit<DescribedWidget, "shownAs"> {
     if (widget.kind === "custom") {
-      const metrics = metricsInSpec(widget.spec as { elements: Record<string, unknown> }).map(
-        (id) => evaluateMetric(id, facts),
-      );
+      const spec = widget.spec as { elements: Record<string, unknown> };
+      const metrics = metricsInSpec(spec).map((id) => evaluateMetric(id, facts));
+      const datasets = datasetsInSpec(spec).map((id) => evaluateDataset(id, facts));
       return {
         id: widget.id,
         kind: widget.kind,
         title: widget.title,
-        verified: metrics.every((metric) => metric.verified),
-        explanation: [...metrics.map(explainMetric), `Spec: ${JSON.stringify(widget.spec)}`].join(
-          "\n",
-        ),
+        verified:
+          metrics.every((metric) => metric.verified) &&
+          datasets.every((dataset) => dataset.verified),
+        explanation: [
+          ...metrics.map(explainMetric),
+          ...datasets.map((dataset) => explainDataset("Table", dataset)),
+          `Spec: ${JSON.stringify(widget.spec)}`,
+        ].join("\n"),
       };
     }
     if (widget.kind === "metric") {
@@ -221,11 +235,7 @@ export class DashboardService {
         title: widget.title ?? widget.dataset,
         verified: dataset.verified,
         explanation: [
-          `Vega-Lite chart of dataset "${dataset.id}" (${dataset.rows.length} rows): ${dataset.description}. Sources: ${dataset.sources.join(", ")}`,
-          ...dataset.fields.map(
-            (field) =>
-              `${field.name}: ${field.description}${field.formula ? ` (${field.formula})` : ""}`,
-          ),
+          explainDataset("Vega-Lite chart", dataset),
           `Spec: ${JSON.stringify(widget.spec)}`,
         ].join("\n"),
       };

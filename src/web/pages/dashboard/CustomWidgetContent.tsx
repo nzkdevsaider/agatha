@@ -1,15 +1,19 @@
+import { DataTable, type DataTableFeatures } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { Spec } from "@json-render/core";
 import { JSONUIProvider, Renderer, defineRegistry } from "@json-render/react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { createContext, useContext } from "react";
-import type { MetricEvaluation, MetricId } from "../../../core/dashboard";
+import type { DatasetId, DatasetRow, MetricEvaluation, MetricId } from "../../../core/dashboard";
 import { widgetCatalog } from "../../../core/widget-catalog";
 
 interface MetricPresenter {
   metricOf: (id: MetricId) => MetricEvaluation;
   labelOf: (id: MetricId) => string;
   format: (metric: MetricEvaluation) => string;
+  rowsOf: (dataset: DatasetId) => DatasetRow[];
+  formatUsd: (dollars: number) => string;
 }
 
 const MetricPresenterContext = createContext<MetricPresenter | null>(null);
@@ -74,6 +78,31 @@ const { registry } = defineRegistry(widgetCatalog, {
         {props.text}
       </Badge>
     ),
+    Table: ({ props }) => {
+      const { rowsOf, formatUsd } = useMetricPresenter();
+      return (
+        <DataTable<DatasetRow>
+          data={rowsOf(props.dataset)}
+          empty={<p className="p-3 text-muted-foreground text-sm">—</p>}
+          columns={props.columns.map(
+            ({ field, label, format }): ColumnDef<DataTableFeatures, DatasetRow> => ({
+              id: field,
+              header: label,
+              meta: format === "usd" ? { className: "text-right" } : undefined,
+              cell: ({ row }) => {
+                const value = row.original[field];
+                if (format !== "usd" || typeof value !== "number") return value ?? "—";
+                return (
+                  <span className={cn("tabular-nums", value < 0 && "text-danger")}>
+                    {formatUsd(value)}
+                  </span>
+                );
+              },
+            }),
+          )}
+        />
+      );
+    },
   },
 });
 

@@ -12,3 +12,14 @@ export const METRIC_IDS = [
 ] as const;
 
 export type MetricId = (typeof METRIC_IDS)[number];
+
+export const DATASET_IDS = [
+  "forecast",
+  "obligations",
+  "accounts",
+  "cards",
+  "leaks",
+  "netWorth",
+] as const;
+
+export type DatasetId = (typeof DATASET_IDS)[number];
