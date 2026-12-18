@@ -107,6 +107,35 @@ describe("widget catalog", () => {
     expect(table({ filter: [{ field: "status", op: "like", value: "x" }] })).toBe(false);
   });
 
+  test("a malformed visible condition is rejected with the shape it must have", () => {
+    for (const condition of [
+      { $state: "/rows/unpaidObligations", eq: "0" },
+      { $state: "/rows/unpaidObligations", op: "eq", value: 0 },
+      { $state: "/rows/unpaidObligations", eq: 0, gt: 1 },
+    ]) {
+      const result = DashboardWidgetSchema.safeParse({
+        id: "card",
+        kind: "custom",
+        title: "Card",
+        spec: {
+          root: "t",
+          elements: {
+            t: {
+              type: "Text",
+              props: { content: "a", tone: null },
+              children: [],
+              visible: [condition],
+            },
+          },
+        },
+      });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).toContain(
+        "exactly one of eq, neq, gt, gte, lt, lte with a number",
+      );
+    }
+  });
+
   test("rejects a metric outside the catalog", () => {
     const spec = withElement("value", {
       type: "MetricValue",

@@ -128,9 +128,22 @@ const StatePathSchema = z
   .string()
   .regex(STATE_PATH, "Use /rows/<dataset id> or /metrics/<metric id>");
 
-const ConditionSchema = z.union(
-  COMPARISON_OPS.map((op) => z.object({ $state: StatePathSchema, [op]: z.number() }).strict()),
-);
+const CONDITION_SHAPE = `Use {"$state": "/rows/<dataset id>", "gt": 0}: $state and exactly one of ${COMPARISON_OPS.join(", ")} with a number`;
+
+const ConditionSchema = z
+  .record(z.string(), z.unknown())
+  .refine(
+    (condition) => {
+      const ops = Object.keys(condition).filter((key) => key !== "$state");
+      return (
+        ops.length === 1 &&
+        COMPARISON_OPS.includes(ops[0] as ComparisonOp) &&
+        typeof condition[ops[0] as string] === "number"
+      );
+    },
+    { message: CONDITION_SHAPE },
+  )
+  .and(z.object({ $state: StatePathSchema }));
 
 export type CardState = {
   rows: Record<string, number>;
