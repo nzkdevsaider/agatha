@@ -215,6 +215,7 @@ const sumOf = (items: FormulaItem[]) => items.reduce((total, item) => total + it
 export const METRIC_IDS = [
   "freeCash",
   "dailyAllowance",
+  "remainingDays",
   "committed",
   "unpaidCommitted",
   "cash",
@@ -250,6 +251,14 @@ const METRICS: Record<MetricId, MetricDefinition> = {
       kind: "round",
       arg: { kind: "op", op: "÷", args: [term("freeCash"), term("remainingDays")] },
     },
+  },
+  remainingDays: {
+    symbol: "R",
+    unit: "days",
+    description: "Days left in the current pay cycle until the next one starts, today included",
+    reported: (facts) => facts.summary.remainingDays,
+    terms: [TERMS.remainingDays],
+    expr: term("remainingDays"),
   },
   committed: {
     symbol: "T",

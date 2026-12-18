@@ -143,6 +143,12 @@ describe("dashboard formulas", () => {
     expect(evaluateFormula(metric.expr, metric.terms)).toBe(2225);
   });
 
+  test("remaining days is a days metric proven by the pay cycle calendar", () => {
+    const metric = evaluateMetric("remainingDays", facts);
+    expect(metric).toMatchObject({ value: 14, unit: "days", verified: true });
+    expect(metric.text).toBe("R = N = 14 = 14");
+  });
+
   test("committed sums the actual amount of paid obligations and the expected of the rest", () => {
     const metric = evaluateMetric("committed", facts);
     expect(metric.terms[0]?.items).toEqual([

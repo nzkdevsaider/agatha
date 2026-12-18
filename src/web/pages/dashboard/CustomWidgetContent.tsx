@@ -1,0 +1,88 @@
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { Spec } from "@json-render/core";
+import { JSONUIProvider, Renderer, defineRegistry } from "@json-render/react";
+import { createContext, useContext } from "react";
+import type { MetricEvaluation, MetricId } from "../../../core/dashboard";
+import { widgetCatalog } from "../../../core/widget-catalog";
+
+interface MetricPresenter {
+  metricOf: (id: MetricId) => MetricEvaluation;
+  labelOf: (id: MetricId) => string;
+  format: (metric: MetricEvaluation) => string;
+}
+
+const MetricPresenterContext = createContext<MetricPresenter | null>(null);
+
+function useMetricPresenter(): MetricPresenter {
+  const presenter = useContext(MetricPresenterContext);
+  if (!presenter) throw new Error("Custom widget components need a MetricPresenterContext");
+  return presenter;
+}
+
+const BADGE_TONE_CLASSES = {
+  default: "",
+  warning: "bg-warning/15 text-foreground",
+  danger: "bg-destructive/10 text-destructive",
+} as const;
+
+const { registry } = defineRegistry(widgetCatalog, {
+  components: {
+    Stack: ({ props, children }) => (
+      <div className={cn("flex flex-col", props.gap === "md" ? "gap-3" : "gap-1.5")}>
+        {children}
+      </div>
+    ),
+    MetricValue: ({ props }) => {
+      const { metricOf, format } = useMetricPresenter();
+      const metric = metricOf(props.metric);
+      return (
+        <p
+          className={cn(
+            "font-semibold text-2xl tabular-nums tracking-tight @[13rem]:text-4xl",
+            metric.value < 0 && "text-danger",
+          )}
+        >
+          {format(metric)}
+        </p>
+      );
+    },
+    MetricLine: ({ props }) => {
+      const { metricOf, labelOf, format } = useMetricPresenter();
+      const metric = metricOf(props.metric);
+      return (
+        <p className="flex justify-between gap-2 text-muted-foreground text-sm">
+          <span className="[overflow-wrap:anywhere]">{props.label ?? labelOf(props.metric)}</span>
+          <span className={cn("tabular-nums", metric.value < 0 && "text-danger")}>
+            {format(metric)}
+          </span>
+        </p>
+      );
+    },
+    Text: ({ props }) => (
+      <p
+        className={cn(
+          "text-sm [overflow-wrap:anywhere]",
+          props.tone === "muted" && "text-muted-foreground",
+        )}
+      >
+        {props.content}
+      </p>
+    ),
+    Badge: ({ props }) => (
+      <Badge variant="secondary" className={BADGE_TONE_CLASSES[props.tone ?? "default"]}>
+        {props.text}
+      </Badge>
+    ),
+  },
+});
+
+export function CustomWidgetContent({ spec, ...presenter }: MetricPresenter & { spec: unknown }) {
+  return (
+    <MetricPresenterContext.Provider value={presenter}>
+      <JSONUIProvider registry={registry}>
+        <Renderer spec={spec as Spec} registry={registry} />
+      </JSONUIProvider>
+    </MetricPresenterContext.Provider>
+  );
+}

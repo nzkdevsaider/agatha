@@ -15,6 +15,7 @@ import {
   type DashboardFacts,
   type DashboardLayout,
   type DashboardWidget,
+  type MetricEvaluation,
   type MetricId,
   type RangeId,
   SECTION_CONTENT,
@@ -57,6 +58,12 @@ function widgetTitle(widget: DashboardWidget, t: (key: TranslationKey) => string
     return widget.title ?? t(`dashboard.dataset.${widget.dataset}` as TranslationKey);
   }
   return t(SECTION_TITLE_KEYS[widget.section]);
+}
+
+function useMetricFormatter() {
+  const { tc, money } = useI18n();
+  return (metric: Pick<MetricEvaluation, "value" | "unit">) =>
+    metric.unit === "days" ? tc("dashboard.days", metric.value) : money(metric.value);
 }
 
 function chartHeightForRows(rows: number): number {
@@ -188,7 +195,7 @@ function Widget({
       <FlipCard
         className={className}
         title={t(`dashboard.metric.${widget.metric}` as TranslationKey)}
-        front={<MetricValue metricId={widget.metric} dashboard={dashboard} value={metric.value} />}
+        front={<MetricValue metric={metric} dashboard={dashboard} />}
         back={<MetricFormula metric={metric} />}
       />
     );
@@ -222,26 +229,22 @@ function Widget({
 }
 
 function MetricValue({
-  metricId,
+  metric,
   dashboard,
-  value,
-}: {
-  metricId: string;
-  dashboard: DashboardView;
-  value: number;
-}) {
+}: { metric: MetricEvaluation; dashboard: DashboardView }) {
   const { tc, money } = useI18n();
+  const formatMetric = useMetricFormatter();
   return (
     <div className="flex flex-col gap-2">
       <p
         className={cn(
           "font-semibold text-2xl tabular-nums tracking-tight @[13rem]:text-4xl",
-          value < 0 && "text-danger",
+          metric.value < 0 && "text-danger",
         )}
       >
-        {money(value)}
+        {formatMetric(metric)}
       </p>
-      {metricId === "freeCash" && (
+      {metric.id === "freeCash" && (
         <p className="text-muted-foreground text-sm tabular-nums">
           {tc("dashboard.dailyRunway", dashboard.summary.remainingDays, {
             amount: money(dashboard.summary.dailyAllowanceCents),
@@ -262,11 +265,13 @@ function ChartHeadline({
   metricIds: MetricId[];
   facts: DashboardFacts;
 }) {
-  const { t, money } = useI18n();
+  const { t } = useI18n();
+  const formatMetric = useMetricFormatter();
   return (
     <dl className="flex flex-wrap gap-x-6 gap-y-1" style={{ minHeight: HEADLINE_HEIGHT_PX - 12 }}>
       {metricIds.map((id) => {
-        const value = evaluateMetric(id, facts).value;
+        const metric = evaluateMetric(id, facts);
+        const value = metric.value;
         const signed = id === "netWorthChange" && value > 0 ? "+" : "";
         return (
           <div key={id} className="flex flex-col">
@@ -280,7 +285,7 @@ function ChartHeadline({
               )}
             >
               {signed}
-              {money(value)}
+              {formatMetric(metric)}
             </dd>
           </div>
         );
