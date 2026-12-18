@@ -87,6 +87,23 @@ describe("settings", () => {
     expect((await patch({ key: "general.locale", value: "fr" })).status).toBe(400);
     expect((await patch({ key: "nope.unknown", value: 1 })).status).toBe(404);
   });
+
+  test("a missing value is checked against the setting, not rejected as malformed", async () => {
+    env = createTestEnv();
+    const app = createTestApp(env);
+    const patch = async (body: unknown) => {
+      const res = await app.request("/api/settings", { method: "PATCH", ...json(body) });
+      return { status: res.status, error: ((await res.json()) as { error: string }).error };
+    };
+    expect(await patch({ key: "general.privateMode" })).toEqual({
+      status: 400,
+      error: "SETTING_INVALID",
+    });
+    expect(await patch({ key: "nope.unknown" })).toEqual({
+      status: 404,
+      error: "SETTING_NOT_FOUND",
+    });
+  });
 });
 
 describe("AI connection profiles", () => {

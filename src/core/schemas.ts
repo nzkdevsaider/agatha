@@ -509,7 +509,7 @@ export const NotificationIdSchema = z.string().min(1).max(200);
 
 export const SettingUpdateSchema = z.object({
   key: z.string().min(1).max(80),
-  value: z.unknown(),
+  value: z.unknown().optional(),
 });
 
 export const CreateCategoryInputSchema = z.object({ name: CategoryNameSchema });
