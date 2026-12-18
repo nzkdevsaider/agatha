@@ -23,23 +23,23 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Bell, BellOff, History, Inbox } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { useI18n } from "../i18n";
+import { useI18n } from "../../i18n";
 import {
   ApiError,
   type AppNotificationView,
   type ProposalView,
   type VirtualTentativeMovementView,
   api,
-} from "../lib/api";
-import { AlertNotification } from "./notifications/AlertNotification";
-import { HistoryCard } from "./notifications/HistoryCard";
-import { MovementCard } from "./notifications/MovementCard";
+} from "../../lib/api";
+import { AlertNotification } from "../molecules/notifications/AlertNotification";
+import { HistoryCard } from "../molecules/notifications/HistoryCard";
+import { MovementCard } from "../molecules/notifications/MovementCard";
 import {
   type FieldRow,
   type Movement,
   movementOfPayload,
   movementOfVirtual,
-} from "./notifications/movements";
+} from "../molecules/notifications/movements";
 
 type PendingAction =
   | { kind: "reject-proposal"; proposal: ProposalView }

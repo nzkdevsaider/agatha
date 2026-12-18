@@ -1,3 +1,4 @@
+import { BankSelect } from "@/components/molecules/BankSelect";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,7 +23,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type AccountView, api } from "@/lib/api";
 import { fv, useZodForm } from "@/lib/zod-form";
-import { BankSelect } from "@/pages/banks/BankSelect";
 import { useState } from "react";
 import { z } from "zod";
 

@@ -3,8 +3,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
-import { useI18n } from "../../i18n";
-import { type ProposalChangeView, api } from "../../lib/api";
+import { useI18n } from "../../../i18n";
+import { type ProposalChangeView, api } from "../../../lib/api";
 
 const KIND_LABEL = {
   rename: "ai.diff.rename",

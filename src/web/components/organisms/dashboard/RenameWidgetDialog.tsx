@@ -13,7 +13,7 @@ import { useI18n } from "@/i18n";
 import { fv, useZodForm } from "@/lib/zod-form";
 import { useState } from "react";
 import { z } from "zod";
-import { type DashboardWidget, WIDGET_TITLE_MAX_LENGTH } from "../../../core/dashboard";
+import { type DashboardWidget, WIDGET_TITLE_MAX_LENGTH } from "../../../../core/dashboard";
 
 const requiredTitleSchema = z.object({ title: fv.text(WIDGET_TITLE_MAX_LENGTH) });
 const optionalTitleSchema = z.object({ title: z.string().trim().max(WIDGET_TITLE_MAX_LENGTH) });

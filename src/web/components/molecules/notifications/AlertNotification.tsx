@@ -1,9 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CircleAlert, Info, TriangleAlert, X } from "lucide-react";
-import { useI18n } from "../../i18n";
-import type { TranslationKey } from "../../i18n/en";
-import type { AppNotificationView, NotificationSeverity } from "../../lib/api";
+import { useI18n } from "../../../i18n";
+import type { TranslationKey } from "../../../i18n/en";
+import type { AppNotificationView, NotificationSeverity } from "../../../lib/api";
 
 const SEVERITY_STYLE: Record<
   NotificationSeverity,

@@ -65,9 +65,9 @@ describe("cards without a name", () => {
     );
     const card = ((await created.json()) as { item: CardView & { accountId: string } }).item;
 
-    const { accounts } = (await (
-      await app.request("/api/dashboard?today=2026-12-16")
-    ).json()) as { accounts: Array<{ id: string; balanceCents: number; creditLimitCents: number }> };
+    const { accounts } = (await (await app.request("/api/dashboard?today=2026-12-16")).json()) as {
+      accounts: Array<{ id: string; balanceCents: number; creditLimitCents: number }>;
+    };
     const account = accounts.find((item) => item.id === card.accountId);
     expect(account).toMatchObject({ balanceCents: -85662, creditLimitCents: 100000 });
     const { evaluateDataset } = await import("../../src/core/dashboard");

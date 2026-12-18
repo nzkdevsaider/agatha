@@ -1,4 +1,4 @@
-import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";

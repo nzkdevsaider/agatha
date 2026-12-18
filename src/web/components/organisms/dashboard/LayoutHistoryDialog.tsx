@@ -14,11 +14,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { History } from "lucide-react";
 import { useState } from "react";
-import type { DashboardWidget } from "../../../core/dashboard";
-import { useI18n } from "../../i18n";
-import type { TranslationKey } from "../../i18n/en";
-import { type LayoutHistoryView, type LayoutVersionView, api } from "../../lib/api";
-import { LOCALE_TAGS } from "../../lib/utils";
+import type { DashboardWidget } from "../../../../core/dashboard";
+import { useI18n } from "../../../i18n";
+import type { TranslationKey } from "../../../i18n/en";
+import { type LayoutHistoryView, type LayoutVersionView, api } from "../../../lib/api";
+import { LOCALE_TAGS } from "../../../lib/utils";
 
 export const SECTION_TITLE_KEYS: Record<"balances" | "leaks" | "forecast", TranslationKey> = {
   balances: "dashboard.balancesTitle",

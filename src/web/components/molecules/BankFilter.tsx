@@ -1,6 +1,6 @@
 import { useI18n } from "@/i18n";
-import { FilterSelect } from "../ledger/FilterSelect";
 import { useBanks } from "./BankSelect";
+import { FilterSelect } from "./FilterSelect";
 
 export const NO_BANK_FILTER = "__none__";
 

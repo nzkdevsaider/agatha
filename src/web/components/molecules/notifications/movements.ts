@@ -1,4 +1,4 @@
-import type { ProposalPayload, VirtualTentativeMovementView } from "../../lib/api";
+import type { ProposalPayload, VirtualTentativeMovementView } from "../../../lib/api";
 
 export interface Movement {
   date?: string;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fitSpec } from "../../src/web/pages/dashboard/fit-spec";
+import { fitSpec } from "../../src/web/components/organisms/dashboard/fit-spec";
 
 const donut = {
   mark: { type: "arc", innerRadius: 56 },

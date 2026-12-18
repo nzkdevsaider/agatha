@@ -2,7 +2,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { SettingsIcon, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useState } from "react";
-import { useI18n } from "../../i18n";
+import { useI18n } from "../../../i18n";
 import { ChatView } from "./ChatView";
 import { ConnectionForm } from "./ConnectionForm";
 import type { ChatSession } from "./useChatSession";

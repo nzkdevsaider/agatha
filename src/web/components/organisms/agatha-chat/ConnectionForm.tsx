@@ -34,8 +34,8 @@ import { fv, useZodForm } from "@/lib/zod-form";
 import { EyeIcon, EyeOffIcon, Trash2Icon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { useI18n } from "../../i18n";
-import { type AiProvider, type AiPublicConfigView, api } from "../../lib/api";
+import { useI18n } from "../../../i18n";
+import { type AiProvider, type AiPublicConfigView, api } from "../../../lib/api";
 
 interface ProviderFields {
   baseUrl: string;

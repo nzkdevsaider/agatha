@@ -1,4 +1,4 @@
-import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,13 +32,13 @@ import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { OfxImportModal } from "../components/OfxImportModal";
-import { BankFilter } from "./banks/BankFilter";
-import { useCategories } from "./categories/CategorySelect";
-import { ChangeCategoryDialog } from "./ledger/ChangeCategoryDialog";
-import { FilterSelect } from "./ledger/FilterSelect";
-import { RecordDialog } from "./ledger/RecordDialog";
-import { localizeTypeName } from "./obligations/form";
+import { BankFilter } from "../components/molecules/BankFilter";
+import { useCategories } from "../components/molecules/CategorySelect";
+import { FilterSelect } from "../components/molecules/FilterSelect";
+import { OfxImportModal } from "../components/organisms/OfxImportModal";
+import { ChangeCategoryDialog } from "../components/organisms/ledger/ChangeCategoryDialog";
+import { RecordDialog } from "../components/organisms/ledger/RecordDialog";
+import { localizeTypeName } from "../components/organisms/obligations/form";
 
 const TX_TYPES: TransactionRowView["type"][] = [
   "Income",

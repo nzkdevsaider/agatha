@@ -1,4 +1,8 @@
-import { DataTable, type DataTableFeatures, SortableHeader } from "@/components/data-table";
+import {
+  DataTable,
+  type DataTableFeatures,
+  SortableHeader,
+} from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,8 +28,11 @@ import { type AccountView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, Landmark, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BankFilter, matchesBankFilter } from "../banks/BankFilter";
-import { AccountDialog, type AccountDialogTarget } from "./AccountDialog";
+import { BankFilter, matchesBankFilter } from "../../components/molecules/BankFilter";
+import {
+  AccountDialog,
+  type AccountDialogTarget,
+} from "../../components/organisms/accounts/AccountDialog";
 
 interface AccountsPageProps {
   onMutated: () => Promise<void>;

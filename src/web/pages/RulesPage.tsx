@@ -1,4 +1,4 @@
-import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -33,10 +33,10 @@ import { toast } from "@/components/ui/toast";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, PiggyBank, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { RuleDialog } from "../components/organisms/rules/RuleDialog";
+import { useMonthNames } from "../components/organisms/rules/monthNames";
 import { useI18n } from "../i18n";
 import { type CarryoverRuleView, api } from "../lib/api";
-import { RuleDialog } from "./rules/RuleDialog";
-import { useMonthNames } from "./rules/monthNames";
 
 export function RulesPage({ onMutated }: { onMutated: () => Promise<void> }) {
   const { t, money } = useI18n();

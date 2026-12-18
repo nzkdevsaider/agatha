@@ -1,4 +1,4 @@
-import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
@@ -28,18 +28,21 @@ import {
   widgetRows,
 } from "../../core/dashboard";
 import { datasetsInSpec, metricsInSpec } from "../../core/widget-catalog";
+import { FlipCard, WidgetIdContext } from "../components/molecules/FlipCard";
+import { MetricFormula, MismatchBadge, Sources } from "../components/molecules/FormulaMath";
+import { CustomWidgetContent } from "../components/organisms/dashboard/CustomWidgetContent";
+import { DashboardGrid, ROW_HEIGHT_PX } from "../components/organisms/dashboard/DashboardGrid";
+import {
+  LayoutHistoryDialog,
+  SECTION_TITLE_KEYS,
+} from "../components/organisms/dashboard/LayoutHistoryDialog";
+import { RenameWidgetDialog } from "../components/organisms/dashboard/RenameWidgetDialog";
 import { useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n/en";
 import { type DashboardView, type ForecastRowView, type LeakView, api } from "../lib/api";
 import { LOCALE_TAGS } from "../lib/utils";
-import { CustomWidgetContent } from "./dashboard/CustomWidgetContent";
-import { DashboardGrid, ROW_HEIGHT_PX } from "./dashboard/DashboardGrid";
-import { FlipCard, WidgetIdContext } from "./dashboard/FlipCard";
-import { MetricFormula, MismatchBadge, Sources } from "./dashboard/FormulaMath";
-import { LayoutHistoryDialog, SECTION_TITLE_KEYS } from "./dashboard/LayoutHistoryDialog";
-import { RenameWidgetDialog } from "./dashboard/RenameWidgetDialog";
 
-const VegaChart = lazy(() => import("./dashboard/VegaChart"));
+const VegaChart = lazy(() => import("../components/organisms/dashboard/VegaChart"));
 
 const LEAK_TITLE_KEYS: Record<string, TranslationKey> = {
   FREE_CASH_OVERSPENT: "leakTitle.FREE_CASH_OVERSPENT",

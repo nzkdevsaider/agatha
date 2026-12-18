@@ -11,11 +11,14 @@ import { toast } from "@/components/ui/toast";
 import { useI18n } from "@/i18n";
 import { type DashboardView, type ObligationView, api } from "@/lib/api";
 import { useState } from "react";
-import { ObligationHistory } from "./obligations/ObligationHistory";
-import { type AttachedReceipt, ObligationTable } from "./obligations/ObligationTable";
-import { PayDialog } from "./obligations/PayDialog";
-import { TemplatesSection } from "./obligations/TemplatesSection";
-import { UndoPaymentDialog } from "./obligations/UndoPaymentDialog";
+import { ObligationHistory } from "../components/organisms/obligations/ObligationHistory";
+import {
+  type AttachedReceipt,
+  ObligationTable,
+} from "../components/organisms/obligations/ObligationTable";
+import { PayDialog } from "../components/organisms/obligations/PayDialog";
+import { TemplatesSection } from "../components/organisms/obligations/TemplatesSection";
+import { UndoPaymentDialog } from "../components/organisms/obligations/UndoPaymentDialog";
 
 export function CycleObligations({
   dashboard,

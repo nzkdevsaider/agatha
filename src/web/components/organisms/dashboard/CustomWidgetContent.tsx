@@ -1,12 +1,12 @@
-import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { Spec } from "@json-render/core";
 import { JSONUIProvider, Renderer, defineRegistry } from "@json-render/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { createContext, useContext } from "react";
-import type { DatasetId, DatasetRow, MetricEvaluation, MetricId } from "../../../core/dashboard";
-import { widgetCatalog } from "../../../core/widget-catalog";
+import type { DatasetId, DatasetRow, MetricEvaluation, MetricId } from "../../../../core/dashboard";
+import { widgetCatalog } from "../../../../core/widget-catalog";
 
 interface MetricPresenter {
   metricOf: (id: MetricId) => MetricEvaluation;

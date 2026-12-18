@@ -27,7 +27,7 @@ import { api } from "@/lib/api";
 import { fv, useZodForm } from "@/lib/zod-form";
 import { useId, useState } from "react";
 import { z } from "zod";
-import { DueDayField, dueDayForCycle } from "../obligations/DueDayField";
+import { DueDayField, dueDayForCycle } from "../../molecules/DueDayField";
 
 export type SubscriptionDialogTarget = "create" | SubscriptionView;
 

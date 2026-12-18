@@ -1,4 +1,8 @@
-import { DataTable, type DataTableFeatures, SortableHeader } from "@/components/data-table";
+import {
+  DataTable,
+  type DataTableFeatures,
+  SortableHeader,
+} from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -35,7 +39,10 @@ import { type AccountView, type CardView, type SubscriptionView, api } from "@/l
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, Plus, Repeat } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { SubscriptionDialog, type SubscriptionDialogTarget } from "./SubscriptionDialog";
+import {
+  SubscriptionDialog,
+  type SubscriptionDialogTarget,
+} from "../../components/organisms/subscriptions/SubscriptionDialog";
 
 const MONTHLY_FACTOR = { monthly: 1, semi_monthly: 2, annual: 1 / 12 } as const;
 

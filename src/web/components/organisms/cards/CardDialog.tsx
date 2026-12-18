@@ -1,3 +1,4 @@
+import { BankSelect } from "@/components/molecules/BankSelect";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +25,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/i18n";
 import { type AccountView, type CardView, type CreateCardInput, api } from "@/lib/api";
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
-import { BankSelect } from "@/pages/banks/BankSelect";
 import { useId, useState } from "react";
 import { z } from "zod";
 

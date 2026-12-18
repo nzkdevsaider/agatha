@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useI18n } from "../../i18n";
-import type { ProposalView } from "../../lib/api";
+import { useI18n } from "../../../i18n";
+import type { ProposalView } from "../../../lib/api";
 
 const DECIDED_STATUS_KEYS = {
   pending: "ai.proposalStatus.pending",

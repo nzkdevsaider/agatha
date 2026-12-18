@@ -5,13 +5,13 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
-import { useI18n } from "../i18n";
-import { ChatPanel } from "./agatha-chat/ChatPanel";
-import { onAskAgatha } from "./agatha-chat/chat-bridge";
-import { cornerClasses, popoverPlacement } from "./agatha-chat/corner";
-import { useChatSession } from "./agatha-chat/useChatSession";
-import { useDraggableCorner } from "./agatha-chat/useDraggableCorner";
-import { AstroidIcon } from "./icons/astroid";
+import { useI18n } from "../../../i18n";
+import { AstroidIcon } from "../../icons/astroid";
+import { ChatPanel } from "./ChatPanel";
+import { onAskAgatha } from "./chat-bridge";
+import { cornerClasses, popoverPlacement } from "./corner";
+import { useChatSession } from "./useChatSession";
+import { useDraggableCorner } from "./useDraggableCorner";
 
 const DESKTOP_QUERY = "(min-width: 640px)";
 

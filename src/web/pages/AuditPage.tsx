@@ -1,4 +1,4 @@
-import { DataTable, type DataTableFeatures } from "@/components/data-table";
+import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,7 +6,7 @@ import { useI18n } from "@/i18n";
 import { type AuditEventView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { FilterSelect } from "./ledger/FilterSelect";
+import { FilterSelect } from "../components/molecules/FilterSelect";
 
 type Outcome = "ok" | "error";
 

@@ -7,8 +7,8 @@ import {
   evaluateDataset,
   evaluateMetric,
 } from "../../src/core/dashboard";
+import { CustomWidgetContent } from "../../src/web/components/organisms/dashboard/CustomWidgetContent";
 import { I18nProvider } from "../../src/web/i18n";
-import { CustomWidgetContent } from "../../src/web/pages/dashboard/CustomWidgetContent";
 
 const facts: DashboardFacts = {
   summary: {

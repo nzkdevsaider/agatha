@@ -3,7 +3,7 @@ import {
   type ChatMsg,
   mergeArchivedConversations,
   recentTurns,
-} from "../../src/web/components/agatha-chat/thread";
+} from "../../src/web/components/organisms/agatha-chat/thread";
 
 function msg(id: string, role: ChatMsg["role"]): ChatMsg {
   return { id, role, content: id, sentAt: "2026-12-16T12:00:00.000Z" };

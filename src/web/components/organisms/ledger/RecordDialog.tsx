@@ -25,7 +25,7 @@ import { type AccountView, api } from "@/lib/api";
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
 import { useState } from "react";
 import { z } from "zod";
-import { CategorySelect } from "../categories/CategorySelect";
+import { CategorySelect } from "../../molecules/CategorySelect";
 
 const RECORDABLE_TYPES = ["RealExpense", "Income", "Transfer"] as const;
 type RecordableType = (typeof RECORDABLE_TYPES)[number];

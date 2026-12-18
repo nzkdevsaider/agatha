@@ -1,4 +1,8 @@
-import { DataTable, type DataTableFeatures, SortableHeader } from "@/components/data-table";
+import {
+  DataTable,
+  type DataTableFeatures,
+  SortableHeader,
+} from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,

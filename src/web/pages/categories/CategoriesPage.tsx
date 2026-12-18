@@ -1,4 +1,8 @@
-import { DataTable, type DataTableFeatures, SortableHeader } from "@/components/data-table";
+import {
+  DataTable,
+  type DataTableFeatures,
+  SortableHeader,
+} from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,7 +28,10 @@ import { type CategoryView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, Plus, Tags } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CategoryDialog, type CategoryDialogTarget } from "./CategoryDialog";
+import {
+  CategoryDialog,
+  type CategoryDialogTarget,
+} from "../../components/organisms/categories/CategoryDialog";
 
 export function CategoriesPage() {
   const { t } = useI18n();

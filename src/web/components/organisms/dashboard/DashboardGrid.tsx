@@ -20,8 +20,8 @@ import {
   arrangeWidgets,
   placeWidget,
   resizeWidget,
-} from "../../../core/dashboard";
-import { useI18n } from "../../i18n";
+} from "../../../../core/dashboard";
+import { useI18n } from "../../../i18n";
 
 export const ROW_HEIGHT_PX = 168;
 export const MIN_TILE_WIDTH_PX = 170;

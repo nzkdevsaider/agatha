@@ -14,8 +14,8 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { CheckIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
-import { useI18n } from "../../i18n";
-import { Markdown } from "./Markdown";
+import { useI18n } from "../../../i18n";
+import { Markdown } from "../../molecules/Markdown";
 import { ProposalDiff } from "./ProposalDiff";
 import type { ChatMsg, ChatProposal } from "./useChatSession";
 

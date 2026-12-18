@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import embed from "vega-embed";
-import type { DatasetRow } from "../../../core/dashboard";
-import { useI18n } from "../../i18n";
+import type { DatasetRow } from "../../../../core/dashboard";
+import { useI18n } from "../../../i18n";
 import { fitSpec } from "./fit-spec";
 
 const SERIES_COUNT = 8;

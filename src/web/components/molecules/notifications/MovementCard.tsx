@@ -4,7 +4,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { Check, TriangleAlert, X } from "lucide-react";
-import { useI18n } from "../../i18n";
+import { useI18n } from "../../../i18n";
 import type { FieldRow } from "./movements";
 
 export type MovementBusyKind = "approve" | "reject" | null;

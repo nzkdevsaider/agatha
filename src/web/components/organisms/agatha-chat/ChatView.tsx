@@ -14,8 +14,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { type RefObject, useEffect } from "react";
 import { z } from "zod";
-import { useI18n } from "../../i18n";
-import { fv, useZodForm } from "../../lib/zod-form";
+import { useI18n } from "../../../i18n";
+import { fv, useZodForm } from "../../../lib/zod-form";
 import { ChatMessages } from "./ChatMessages";
 import type { ChatSession } from "./useChatSession";
 

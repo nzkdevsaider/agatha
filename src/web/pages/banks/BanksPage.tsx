@@ -1,4 +1,8 @@
-import { DataTable, type DataTableFeatures, SortableHeader } from "@/components/data-table";
+import {
+  DataTable,
+  type DataTableFeatures,
+  SortableHeader,
+} from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,8 +29,8 @@ import { type BankView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Building2, EllipsisVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BankDialog, type BankDialogTarget } from "./BankDialog";
-import { DeleteBankDialog } from "./DeleteBankDialog";
+import { BankDialog, type BankDialogTarget } from "../../components/organisms/banks/BankDialog";
+import { DeleteBankDialog } from "../../components/organisms/banks/DeleteBankDialog";
 
 export function BanksPage() {
   const { t, secret } = useI18n();

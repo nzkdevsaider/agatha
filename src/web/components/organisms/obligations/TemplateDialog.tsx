@@ -32,8 +32,8 @@ import {
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
 import { type ReactNode, useId, useState } from "react";
 import { z } from "zod";
-import { CategorySelect } from "../categories/CategorySelect";
-import { DueDayField, dueDayForCycle } from "./DueDayField";
+import { CategorySelect } from "../../molecules/CategorySelect";
+import { DueDayField, dueDayForCycle } from "../../molecules/DueDayField";
 import { localizeTypeName } from "./form";
 
 type Cycle = TemplateView["assignedCycle"];

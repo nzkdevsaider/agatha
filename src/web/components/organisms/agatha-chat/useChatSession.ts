@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useI18n } from "../../i18n";
-import { ApiError, api } from "../../lib/api";
+import { useI18n } from "../../../i18n";
+import { ApiError, api } from "../../../lib/api";
 import {
   type ArchivedConversation,
   type ChatMsg,

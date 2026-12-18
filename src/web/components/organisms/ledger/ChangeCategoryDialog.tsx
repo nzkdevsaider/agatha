@@ -16,7 +16,7 @@ import { type TransactionRowView, api } from "@/lib/api";
 import { fv, useZodForm } from "@/lib/zod-form";
 import { useState } from "react";
 import { z } from "zod";
-import { CategorySelect } from "../categories/CategorySelect";
+import { CategorySelect } from "../../molecules/CategorySelect";
 
 const changeCategorySchema = z.object({ category: fv.choice() });
 

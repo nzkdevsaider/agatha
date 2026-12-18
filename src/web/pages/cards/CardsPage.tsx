@@ -5,7 +5,7 @@ import {
   CreditCardName,
   CreditCardNumber,
   CreditCardServiceProvider,
-} from "@/components/kibo-ui/credit-card";
+} from "@/components/molecules/credit-card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -57,9 +57,9 @@ import {
 import { cn } from "@/lib/utils";
 import { CreditCard as CreditCardIcon, EllipsisVertical, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { BankFilter, matchesBankFilter } from "../banks/BankFilter";
-import { CardDialog, type CardDialogTarget } from "./CardDialog";
-import { ReconcileDialog } from "./ReconcileDialog";
+import { BankFilter, matchesBankFilter } from "../../components/molecules/BankFilter";
+import { CardDialog, type CardDialogTarget } from "../../components/organisms/cards/CardDialog";
+import { ReconcileDialog } from "../../components/organisms/cards/ReconcileDialog";
 
 const NETWORK_ICONS = {
   visa: "Visa",
