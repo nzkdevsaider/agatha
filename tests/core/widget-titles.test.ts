@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { DashboardWidgetSchema, renameWidget, titleIn } from "../../src/core/dashboard";
+import {
+  DEFAULT_DASHBOARD_LAYOUT,
+  DashboardWidgetSchema,
+  renameWidget,
+  titleIn,
+} from "../../src/core/dashboard";
 import { LOCALES } from "../../src/core/locales";
 import { widgetName } from "../../src/services/dashboard-service";
 
@@ -56,5 +61,33 @@ describe("localized card titles", () => {
       renameWidget({ widgets: [{ ...metric, title: { es: "Solo" } }] }, "free-cash", "", "es")
         .widgets[0],
     ).toEqual(metric);
+  });
+});
+
+describe("default cards", () => {
+  test("the dashboard ships six cards, each titled in every supported language", () => {
+    const widgets = DEFAULT_DASHBOARD_LAYOUT.widgets;
+    expect(widgets.map((widget) => [widget.id, titleIn(widget.title, "es")])).toEqual([
+      ["free-cash", "Dinero libre"],
+      ["daily-allowance", "Disponible por día"],
+      ["committed", "Comprometido del ciclo"],
+      ["spending-by-category", "Gastos por categoría"],
+      ["forecast-chart", "Pronóstico"],
+      ["balances", "Saldos"],
+    ]);
+    for (const widget of widgets) {
+      for (const locale of LOCALES) {
+        expect(typeof widget.title === "object" && widget.title[locale]).toBeTruthy();
+      }
+    }
+  });
+
+  test("spending by category is a pie chart of the cycle's expenses and forecast is a bar chart", () => {
+    const byId = new Map(DEFAULT_DASHBOARD_LAYOUT.widgets.map((widget) => [widget.id, widget]));
+    const spending = byId.get("spending-by-category");
+    const forecast = byId.get("forecast-chart");
+    expect(spending?.kind === "chart" && spending.dataset).toBe("spendingByCategory");
+    expect(spending?.kind === "chart" && JSON.stringify(spending.spec)).toContain('"arc"');
+    expect(forecast?.kind === "chart" && JSON.stringify(forecast.spec)).toContain('"bar"');
   });
 });

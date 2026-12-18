@@ -271,7 +271,13 @@ describe("set_dashboard_layout tool", () => {
 
     const widgets = service.getLayout().layout.widgets;
     expect(widgets.filter((w) => w.kind === "section" && w.section === "balances")).toEqual([
-      { id: "balances", kind: "section", section: "balances", span: 6 },
+      {
+        id: "balances",
+        kind: "section",
+        section: "balances",
+        span: 6,
+        title: { es: "Saldos", en: "Balances" },
+      },
     ]);
     expect(widgets).toHaveLength(DEFAULT_DASHBOARD_LAYOUT.widgets.length);
   });
@@ -377,7 +383,7 @@ describe("set_dashboard_layout tool", () => {
     ]);
   });
 
-  test("the chat redesigns an untitled card under its name in the conversation language", async () => {
+  test("the chat redesigns a default card and it keeps its titles in every language", async () => {
     let calls = 0;
     const mockFetch = (async () => {
       calls += 1;
@@ -431,7 +437,7 @@ describe("set_dashboard_layout tool", () => {
 
     const committed = service.getLayout().layout.widgets.find((w) => w.id === "committed");
     expect(committed?.kind).toBe("custom");
-    expect(committed?.title).toBe("Committed this cycle");
+    expect(committed?.title).toEqual({ es: "Comprometido del ciclo", en: "Committed this cycle" });
   });
 
   test("a table card is explained by its dataset and the tool steers lists to tables", () => {
@@ -498,9 +504,9 @@ describe("set_dashboard_layout tool", () => {
 
   test("sending a card exactly as it is fails instead of reporting a change", () => {
     const before = service.getHistory().items.length;
-    const leaks = service.getLayout().layout.widgets.find((w) => w.id === "leaks");
+    const balances = service.getLayout().layout.widgets.find((w) => w.id === "balances");
 
-    expect(() => setLayout({ widgets: [leaks] })).toThrow(/did not change/);
+    expect(() => setLayout({ widgets: [balances] })).toThrow(/did not change/);
     expect(service.getHistory().items).toHaveLength(before);
   });
 

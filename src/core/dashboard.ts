@@ -1244,15 +1244,42 @@ export function resizeWidget(
 
 export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
   widgets: [
-    { id: "free-cash", kind: "metric", metric: "freeCash" },
-    { id: "daily-allowance", kind: "metric", metric: "dailyAllowance" },
-    { id: "committed", kind: "metric", metric: "committed" },
-    { id: "balances", kind: "section", section: "balances" },
-    { id: "leaks", kind: "section", section: "leaks" },
+    {
+      id: "free-cash",
+      kind: "metric",
+      metric: "freeCash",
+      title: { es: "Dinero libre", en: "Free cash" },
+    },
+    {
+      id: "daily-allowance",
+      kind: "metric",
+      metric: "dailyAllowance",
+      title: { es: "Disponible por día", en: "Available per day" },
+    },
+    {
+      id: "committed",
+      kind: "metric",
+      metric: "committed",
+      title: { es: "Comprometido del ciclo", en: "Committed this cycle" },
+    },
+    {
+      id: "spending-by-category",
+      kind: "chart",
+      dataset: "spendingByCategory",
+      title: { es: "Gastos por categoría", en: "Spending by category" },
+      spec: {
+        mark: { type: "arc", innerRadius: 50, tooltip: true },
+        encoding: {
+          theta: { field: "amount", type: "quantitative", stack: true },
+          color: { field: "category", type: "nominal", title: null },
+        },
+      },
+    },
     {
       id: "forecast-chart",
       kind: "chart",
       dataset: "forecast",
+      title: { es: "Pronóstico", en: "Forecast" },
       spec: {
         mark: { type: "bar", tooltip: true },
         encoding: {
@@ -1261,6 +1288,11 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
         },
       },
     },
-    { id: "forecast", kind: "section", section: "forecast" },
+    {
+      id: "balances",
+      kind: "section",
+      section: "balances",
+      title: { es: "Saldos", en: "Balances" },
+    },
   ],
 };
