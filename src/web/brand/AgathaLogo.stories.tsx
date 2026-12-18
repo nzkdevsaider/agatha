@@ -16,6 +16,10 @@ export const Wordmark: Story = {
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("img", { name: "Agatha" })).toBeVisible();
     await expect(canvasElement.querySelectorAll("path")).toHaveLength(6);
+    const paths = [...canvasElement.querySelectorAll("path")];
+    await expect(paths.map((path) => getComputedStyle(path).strokeLinecap)).toEqual(
+      paths.map(() => "butt"),
+    );
   },
 };
 

@@ -49,7 +49,7 @@ function HandwrittenPath({
       fill="currentColor"
       stroke="currentColor"
       strokeWidth={strokeWidth}
-      strokeLinecap="round"
+      strokeLinecap="butt"
       strokeLinejoin="round"
       initial={still ? false : { pathLength: 0, fillOpacity: 0, strokeOpacity: 1 }}
       animate={{ pathLength: 1, fillOpacity: 1, strokeOpacity: 0 }}
