@@ -236,7 +236,7 @@ export const ApproveProposalBodySchema = z.object({
 });
 
 export const ProposalListQuerySchema = z.object({
-  status: z.enum(["pending", "approved", "rejected"]).optional().catch(undefined),
+  status: z.enum(["pending", "approved", "rejected", "superseded"]).optional().catch(undefined),
   limit: z
     .string()
     .optional()

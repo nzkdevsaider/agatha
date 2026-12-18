@@ -50,6 +50,7 @@ export const assistant = {
   "ai.proposalStatus.pending": "Pending",
   "ai.proposalStatus.approved": "Approved",
   "ai.proposalStatus.rejected": "Rejected",
+  "ai.proposalStatus.superseded": "Superseded",
   "ai.proposalInNotifications": "Pending in Notifications.",
   "ai.proposalStale":
     "Balances changed since it was proposed. Review and approve it from Notifications.",

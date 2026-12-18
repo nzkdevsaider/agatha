@@ -1,4 +1,4 @@
-export type ProposalStatus = "pending" | "approved" | "rejected";
+export type ProposalStatus = "pending" | "approved" | "rejected" | "superseded";
 
 export interface ChatProposal {
   id: string;

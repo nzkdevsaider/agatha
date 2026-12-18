@@ -36,6 +36,7 @@ export const records = {
   "proposalSource.mobile_capture": "Mobile capture",
   "proposalStatus.approved": "Approved",
   "proposalStatus.rejected": "Rejected",
+  "proposalStatus.superseded": "Superseded",
   "rules.title": "Carryover rules",
   "rules.addBtn": "Add rule",
   "rules.adding": "Adding",

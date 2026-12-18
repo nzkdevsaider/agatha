@@ -154,7 +154,8 @@ export const mutationProposals = sqliteTable("mutation_proposals", {
   summary: text("summary").notNull(),
   payloadJson: text("payload_json").notNull(),
   baseLedgerRevision: integer("base_ledger_revision").notNull(),
-  status: text("status").notNull(), // pending | approved | rejected
+  baseStateHash: text("base_state_hash"),
+  status: text("status").notNull(), // pending | approved | rejected | superseded
   committedTransactionId: text("committed_transaction_id").references(() => transactions.id, {
     onDelete: "set null",
   }),

@@ -475,7 +475,7 @@ export interface ProposalView {
   modelId: string | null;
   summary: string;
   baseLedgerRevision: number;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "superseded";
   createdAt: string;
   preview: {
     currentLedgerRevision: number;

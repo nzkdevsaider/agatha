@@ -52,6 +52,7 @@ export const assistant: Record<keyof typeof source, string> = {
   "ai.proposalStatus.pending": "Pendiente",
   "ai.proposalStatus.approved": "Aprobada",
   "ai.proposalStatus.rejected": "Rechazada",
+  "ai.proposalStatus.superseded": "Reemplazada",
   "ai.proposalInNotifications": "Pendiente en Notificaciones.",
   "ai.proposalStale":
     "Los saldos cambiaron desde que se propuso. Revísela y apruébela desde Notificaciones.",

@@ -11,9 +11,9 @@ export const proposalsModule: AgathaModule = {
   tools: ({ proposalService }) => [
     moduleTool(
       "list_proposals",
-      "Returns staged proposals, newest first, with their status (pending, approved, rejected). Use it to check whether the user approved a proposal.",
+      "Returns staged proposals, newest first, with their status (pending, approved, rejected, superseded). Superseded means what the proposal changes was modified after it was staged (another proposal or the user changed it), so it can no longer be approved: stage a new one from the current data if the change is still wanted. Use it to check whether the user approved a proposal.",
       {
-        status: z.enum(["pending", "approved", "rejected"]).optional(),
+        status: z.enum(["pending", "approved", "rejected", "superseded"]).optional(),
         limit: z.number().int().min(1).max(50).default(20),
       },
       ({ status, limit }) => ({

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { CivilDate } from "../core/calendar";
 import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
 import { DomainError, conflict, notFound } from "../core/errors";
@@ -15,6 +15,8 @@ import {
 import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
+  banks,
+  categories,
   cycleObligations,
   mutationProposals,
   recurringTemplates,
@@ -64,6 +66,12 @@ export interface ProposalChange {
   after: string;
 }
 
+export type ProposalStatus = "pending" | "approved" | "rejected" | "superseded";
+
+function hashState(state: unknown): string {
+  return crypto.createHash("sha256").update(JSON.stringify(state)).digest("hex");
+}
+
 const LEDGER_FREE_ACTIONS = new Set<ProposalPayload["action"]>([
   "update_categories",
   "update_accounts",
@@ -83,7 +91,8 @@ export class ProposalService {
     private readonly bankService: BankService,
   ) {}
 
-  listProposals(status?: "pending" | "approved" | "rejected", limit?: number) {
+  listProposals(status?: ProposalStatus, limit?: number) {
+    this.supersedeStaleProposals();
     const query = this.handle.db
       .select()
       .from(mutationProposals)
@@ -146,6 +155,7 @@ export class ProposalService {
 
     this.projectLegs(input.payload, this.ledgerService.getAccountBalances());
     const baseLedgerRevision = input.baseLedgerRevision ?? this.ledgerService.getLedgerRevision();
+    const baseStateHash = this.stateHashFor(input.payload);
     const row = {
       id: `prop-${crypto.randomUUID()}`,
       idempotencyKey: input.idempotencyKey,
@@ -154,6 +164,7 @@ export class ProposalService {
       summary: input.summary,
       payloadJson,
       baseLedgerRevision,
+      baseStateHash,
       status: "pending",
       committedTransactionId: null,
       createdAt: new Date().toISOString(),
@@ -218,6 +229,65 @@ export class ProposalService {
       accountId,
       amountCents: -delta,
     });
+  }
+
+  private stateHashFor(payload: ProposalPayload): string | null {
+    if (payload.action === "update_categories") {
+      const transactionIds = payload.data.assignments.map((assignment) => assignment.transactionId);
+      return hashState({
+        categories: this.handle.db
+          .select({ id: categories.id, name: categories.name, isActive: categories.isActive })
+          .from(categories)
+          .orderBy(asc(categories.id))
+          .all(),
+        assigned:
+          transactionIds.length === 0
+            ? []
+            : this.handle.db
+                .select({ id: transactions.id, category: transactions.category })
+                .from(transactions)
+                .where(inArray(transactions.id, transactionIds))
+                .orderBy(asc(transactions.id))
+                .all(),
+      });
+    }
+    if (payload.action === "update_accounts") {
+      return hashState({
+        accounts: this.handle.db.select().from(accounts).orderBy(asc(accounts.id)).all(),
+        banks: this.handle.db
+          .select({ id: banks.id, name: banks.name, isActive: banks.isActive })
+          .from(banks)
+          .orderBy(asc(banks.id))
+          .all(),
+      });
+    }
+    return null;
+  }
+
+  private isSuperseded(
+    row: typeof mutationProposals.$inferSelect,
+    payload: ProposalPayload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson)),
+  ): boolean {
+    return (
+      row.status === "pending" &&
+      row.baseStateHash !== null &&
+      row.baseStateHash !== this.stateHashFor(payload)
+    );
+  }
+
+  private supersedeStaleProposals() {
+    const pending = this.handle.db
+      .select()
+      .from(mutationProposals)
+      .where(eq(mutationProposals.status, "pending"))
+      .all();
+    const stale = pending.filter((row) => this.isSuperseded(row)).map((row) => row.id);
+    if (stale.length === 0) return;
+    this.handle.db
+      .update(mutationProposals)
+      .set({ status: "superseded", decidedAt: new Date().toISOString() })
+      .where(and(eq(mutationProposals.status, "pending"), inArray(mutationProposals.id, stale)))
+      .run();
   }
 
   private computePreviewForRow(row: typeof mutationProposals.$inferSelect): ProposalPreview {
@@ -405,6 +475,13 @@ export class ProposalService {
       if (!row) {
         throw new ProposalError("NOT_FOUND", `Proposal not found: ${proposalId}`);
       }
+      const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
+      if (row.status === "superseded" || this.isSuperseded(row, payload)) {
+        throw new ProposalError(
+          "STALE_REVISION",
+          `Proposal ${proposalId} is already superseded: what it changes was modified after it was staged`,
+        );
+      }
       if (row.status !== "pending") {
         throw new ProposalError(
           "ALREADY_DECIDED",
@@ -412,7 +489,6 @@ export class ProposalService {
         );
       }
 
-      const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
       const currentRevision = this.ledgerService.getLedgerRevision();
       const acceptedRevision = options?.expectedRevision ?? row.baseLedgerRevision;
       if (!LEDGER_FREE_ACTIONS.has(payload.action) && acceptedRevision !== currentRevision) {
@@ -460,6 +536,7 @@ export class ProposalService {
         })
         .where(eq(mutationProposals.id, proposalId))
         .run();
+      this.supersedeStaleProposals();
 
       return {
         proposalId,

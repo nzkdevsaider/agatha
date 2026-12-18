@@ -38,6 +38,7 @@ export const records: Record<keyof typeof source, string> = {
   "proposalSource.mobile_capture": "Captura móvil",
   "proposalStatus.approved": "Aprobada",
   "proposalStatus.rejected": "Rechazada",
+  "proposalStatus.superseded": "Reemplazada",
   "rules.title": "Reglas de adelanto",
   "rules.addBtn": "Agregar regla",
   "rules.adding": "Agregando",
