@@ -52,6 +52,8 @@ export const assistant = {
   "ai.proposalStatus.rejected": "Rejected",
   "ai.proposalStatus.superseded": "Superseded",
   "ai.proposalInNotifications": "Pending in Notifications.",
+  "ai.proposalSuperseded":
+    "This proposal was superseded: what it changes was modified after it was staged. Ask Agatha again if you still want the change.",
   "ai.proposalStale":
     "Balances changed since it was proposed. Review and approve it from Notifications.",
   "ai.proposalDecideFailed": "The decision could not be saved.",

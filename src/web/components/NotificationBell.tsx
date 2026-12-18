@@ -163,6 +163,11 @@ export function NotificationBell({
       await loadItems();
     } catch (err) {
       const message = err instanceof Error ? err.message : t("inbox.approveFailed");
+      if (err instanceof ApiError && err.code === "SUPERSEDED") {
+        await loadItems();
+        setError(t("inbox.proposalSuperseded"));
+        return;
+      }
       if (!(err instanceof ApiError && err.code === "STALE_REVISION")) {
         setError(message);
         return;

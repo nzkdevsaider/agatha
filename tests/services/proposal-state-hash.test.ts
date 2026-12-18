@@ -68,7 +68,7 @@ describe("proposals staged against a state that has since changed", () => {
 
     expect(await notificationProposalIds()).not.toContain(staged.id);
     expect(() => env.proposalService.approveProposal(staged.id)).toThrow(
-      expect.objectContaining({ code: "STALE_REVISION" }),
+      expect.objectContaining({ code: "SUPERSEDED" }),
     );
     expect(env.categoryService.list().map((category) => category.name)).toContain("Casa");
   });
@@ -116,6 +116,65 @@ describe("proposals staged against a state that has since changed", () => {
 
     expect(env.proposalService.listProposals("pending").map((p) => p.id)).not.toContain(second.id);
     expect(() => env.proposalService.approveProposal(second.id)).toThrow(/already superseded/);
+  });
+
+  test("only the entities a proposal touches are hashed: unrelated approvals and creations keep it valid", () => {
+    const renameAccount = (key: string, accountId: string, name: string) =>
+      env.proposalService.createProposal({
+        idempotencyKey: key,
+        source: "ai",
+        summary: `Rename ${accountId}`,
+        payload: {
+          action: "update_accounts",
+          data: {
+            createBanks: [],
+            bankRenames: [],
+            createAccounts: [],
+            accountUpdates: [{ accountId, name }],
+          },
+        },
+      }).proposal;
+    const checking = renameAccount("acc-c", "acc-checking", "Corriente");
+    const savings = renameAccount("acc-s", "acc-savings", "Mi ahorro");
+    const otherCategory = env.categoryService.create("Mascotas", "test");
+    const pets = env.proposalService.createProposal({
+      idempotencyKey: "cat-pets",
+      source: "ai",
+      summary: "Rename pets",
+      payload: {
+        action: "update_categories",
+        data: { renames: [{ categoryId: otherCategory.id, name: "Perros" }], assignments: [] },
+      },
+    }).proposal;
+    const household = stageRename("rename-e", "Hogar");
+
+    env.proposalService.approveProposal(checking.id);
+    env.proposalService.approveProposal(household.id);
+    env.bankService.create("Banco Nuevo", "test");
+    env.categoryService.create("Viajes", "test");
+
+    const pendingIds = env.proposalService.listProposals("pending").map((p) => p.id);
+    expect(pendingIds).toEqual(expect.arrayContaining([savings.id, pets.id]));
+    env.proposalService.approveProposal(savings.id);
+    env.proposalService.approveProposal(pets.id);
+  });
+
+  test("approving a superseded proposal over HTTP is refused with SUPERSEDED and applies nothing", async () => {
+    const staged = stageRename("rename-http", "Hogar");
+    const app = createTestApp(env);
+    const patch = await app.request(`/api/categories/${householdId()}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Casa" }),
+    });
+    expect(patch.status).toBe(200);
+
+    const approve = await app.request(`/api/proposals/${staged.id}/approve`, { method: "POST" });
+
+    expect(approve.status).toBe(409);
+    expect(((await approve.json()) as { error: string }).error).toBe("SUPERSEDED");
+    expect(env.categoryService.list().map((category) => category.name)).toContain("Casa");
+    expect(env.categoryService.list().map((category) => category.name)).not.toContain("Hogar");
   });
 
   test("proposals staged before hashing existed keep working as before", () => {

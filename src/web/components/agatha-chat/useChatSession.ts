@@ -153,11 +153,13 @@ export function useChatSession(onMutated: () => Promise<void>) {
       await onMutated();
     } catch (err) {
       setError(
-        err instanceof ApiError && err.code === "STALE_REVISION"
-          ? t("ai.proposalStale")
-          : err instanceof Error
-            ? err.message
-            : t("ai.proposalDecideFailed"),
+        err instanceof ApiError && err.code === "SUPERSEDED"
+          ? t("ai.proposalSuperseded")
+          : err instanceof ApiError && err.code === "STALE_REVISION"
+            ? t("ai.proposalStale")
+            : err instanceof Error
+              ? err.message
+              : t("ai.proposalDecideFailed"),
       );
       await syncProposalStatuses();
     } finally {

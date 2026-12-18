@@ -31,6 +31,8 @@ export const records = {
     "This proposal was based on ledger revision {from}, and the ledger is now at revision {to}. Approve it against the current ledger?",
   "inbox.staleConfirm": "Approve anyway",
   "inbox.approveFailed": "Approval failed",
+  "inbox.proposalSuperseded":
+    "That request was superseded by a later change and can no longer be approved.",
   "inbox.rejectFailed": "Rejection failed",
   "proposalSource.ai": "AI",
   "proposalSource.mobile_capture": "Mobile capture",

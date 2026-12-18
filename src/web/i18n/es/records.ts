@@ -33,6 +33,8 @@ export const records: Record<keyof typeof source, string> = {
     "Esta propuesta se basó en la revisión {from} del libro, y ahora está en la revisión {to}. ¿Aprobarla contra el libro actual?",
   "inbox.staleConfirm": "Aprobar de todos modos",
   "inbox.approveFailed": "No se pudo aprobar la propuesta",
+  "inbox.proposalSuperseded":
+    "Esa solicitud quedó reemplazada por un cambio posterior y ya no se puede aprobar.",
   "inbox.rejectFailed": "No se pudo rechazar la propuesta",
   "proposalSource.ai": "IA",
   "proposalSource.mobile_capture": "Captura móvil",

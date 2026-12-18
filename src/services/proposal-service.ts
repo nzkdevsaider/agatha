@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { CivilDate } from "../core/calendar";
 import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
 import { DomainError, conflict, notFound } from "../core/errors";
@@ -31,7 +31,8 @@ export type ProposalErrorCode =
   | "NOT_FOUND"
   | "IDEMPOTENCY_CONFLICT"
   | "ALREADY_DECIDED"
-  | "STALE_REVISION";
+  | "STALE_REVISION"
+  | "SUPERSEDED";
 
 export class ProposalError extends DomainError {
   constructor(code: ProposalErrorCode, message: string, details?: unknown) {
@@ -233,35 +234,65 @@ export class ProposalService {
 
   private stateHashFor(payload: ProposalPayload): string | null {
     if (payload.action === "update_categories") {
-      const transactionIds = payload.data.assignments.map((assignment) => assignment.transactionId);
+      const { renames, assignments } = payload.data;
+      const transactionIds = assignments.map((assignment) => assignment.transactionId);
       return hashState({
-        categories: this.handle.db
-          .select({ id: categories.id, name: categories.name, isActive: categories.isActive })
-          .from(categories)
-          .orderBy(asc(categories.id))
-          .all(),
-        assigned:
-          transactionIds.length === 0
-            ? []
-            : this.handle.db
-                .select({ id: transactions.id, category: transactions.category })
-                .from(transactions)
-                .where(inArray(transactions.id, transactionIds))
-                .orderBy(asc(transactions.id))
-                .all(),
+        categories: this.rowsTouched(
+          categories,
+          renames.map((rename) => rename.categoryId),
+          [...renames.map((rename) => rename.name), ...assignments.map((a) => a.category)],
+        ),
+        assigned: transactionIds.length
+          ? this.handle.db
+              .select({ id: transactions.id, category: transactions.category })
+              .from(transactions)
+              .where(inArray(transactions.id, transactionIds))
+              .orderBy(asc(transactions.id))
+              .all()
+          : [],
       });
     }
     if (payload.action === "update_accounts") {
+      const { createBanks, bankRenames, createAccounts, accountUpdates } = payload.data;
+      const bankNames = [
+        ...createBanks,
+        ...bankRenames.map((rename) => rename.name),
+        ...[...createAccounts, ...accountUpdates].flatMap((account) => account.bank ?? []),
+      ];
       return hashState({
-        accounts: this.handle.db.select().from(accounts).orderBy(asc(accounts.id)).all(),
-        banks: this.handle.db
-          .select({ id: banks.id, name: banks.name, isActive: banks.isActive })
-          .from(banks)
-          .orderBy(asc(banks.id))
-          .all(),
+        accounts: this.rowsTouched(
+          accounts,
+          accountUpdates.map((update) => update.accountId),
+          [...createAccounts, ...accountUpdates].flatMap((account) => account.name ?? []),
+        ),
+        banks: this.rowsTouched(
+          banks,
+          bankRenames.map((rename) => rename.bankId),
+          bankNames,
+        ),
       });
     }
     return null;
+  }
+
+  private rowsTouched(
+    table: typeof categories | typeof accounts | typeof banks,
+    ids: string[],
+    names: string[],
+  ) {
+    const lowerNames = [...new Set(names.map((name) => name.trim().toLowerCase()))];
+    const matches = [
+      ...(ids.length ? [inArray(table.id, ids)] : []),
+      ...(lowerNames.length ? [inArray(sql`lower(${table.name})`, lowerNames)] : []),
+    ];
+    if (matches.length === 0) return [];
+    return this.handle.db
+      .select()
+      .from(table)
+      .where(or(...matches))
+      .orderBy(asc(table.id))
+      .all()
+      .map(({ createdAt: _createdAt, ...row }) => row);
   }
 
   private isSuperseded(
@@ -478,7 +509,7 @@ export class ProposalService {
       const payload = ProposalPayloadSchema.parse(JSON.parse(row.payloadJson));
       if (row.status === "superseded" || this.isSuperseded(row, payload)) {
         throw new ProposalError(
-          "STALE_REVISION",
+          "SUPERSEDED",
           `Proposal ${proposalId} is already superseded: what it changes was modified after it was staged`,
         );
       }

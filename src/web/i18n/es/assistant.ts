@@ -54,6 +54,8 @@ export const assistant: Record<keyof typeof source, string> = {
   "ai.proposalStatus.rejected": "Rechazada",
   "ai.proposalStatus.superseded": "Reemplazada",
   "ai.proposalInNotifications": "Pendiente en Notificaciones.",
+  "ai.proposalSuperseded":
+    "Esta propuesta quedó reemplazada: lo que cambia se modificó después de prepararla. Pídeselo de nuevo a Agatha si aún quieres el cambio.",
   "ai.proposalStale":
     "Los saldos cambiaron desde que se propuso. Revísela y apruébela desde Notificaciones.",
   "ai.proposalDecideFailed": "No se pudo registrar la decisión.",
