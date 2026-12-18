@@ -107,7 +107,7 @@ export function OfxImportModal({
   onClose: () => void;
   onImported: (notice: string) => Promise<void>;
 }) {
-  const { t, tc, money, date } = useI18n();
+  const { t, tc, money, date, secret } = useI18n();
   const id = useId();
   const [accountId, setAccountId] = useState(
     accounts.find((a) => a.type === "Checking")?.id ?? accounts[0]?.id ?? "",
@@ -229,7 +229,7 @@ export function OfxImportModal({
           const { item } = row.original;
           return (
             <div className="flex flex-col gap-1">
-              <span className="font-medium">{item.memo}</span>
+              <span className="font-medium">{secret(item.memo)}</span>
               <span className="flex flex-wrap items-center gap-2 text-muted-foreground tabular-nums sm:hidden">
                 {date(item.postedOn)}
                 {statusBadge(row.original)}
@@ -308,7 +308,7 @@ export function OfxImportModal({
         },
       },
     ];
-  }, [accounts, previewAccountId, committing, t, money, date]);
+  }, [accounts, previewAccountId, committing, t, money, date, secret]);
 
   const importCount = rows.filter((row) => row.decision !== "skip").length;
   const accountOptions = accounts.map((account) => ({ value: account.id, label: account.name }));

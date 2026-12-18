@@ -40,7 +40,7 @@ import { SubscriptionDialog, type SubscriptionDialogTarget } from "./Subscriptio
 const MONTHLY_FACTOR = { monthly: 1, semi_monthly: 2, annual: 1 / 12 } as const;
 
 export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void> }) {
-  const { t, money, locale } = useI18n();
+  const { t, money, locale, secret } = useI18n();
   const [subscriptions, setSubscriptions] = useState<SubscriptionView[] | null>(null);
   const [cards, setCards] = useState<CardView[]>([]);
   const [accounts, setAccounts] = useState<AccountView[]>([]);
@@ -115,7 +115,9 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
           return (
             <div className="flex min-w-0 max-w-96 flex-col gap-0.5 whitespace-normal">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span className="font-medium [overflow-wrap:anywhere]">{row.original.name}</span>
+                <span className="font-medium [overflow-wrap:anywhere]">
+                  {secret(row.original.name)}
+                </span>
                 {!row.original.isActive && (
                   <Badge variant="outline">{t("subscriptions.inactive")}</Badge>
                 )}
@@ -196,7 +198,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
         },
       },
     ];
-  }, [accounts, cards, locale, money, setActive, t]);
+  }, [accounts, cards, locale, money, secret, setActive, t]);
 
   const sorted = useMemo(
     () =>

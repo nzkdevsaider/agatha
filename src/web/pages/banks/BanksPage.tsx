@@ -29,7 +29,7 @@ import { BankDialog, type BankDialogTarget } from "./BankDialog";
 import { DeleteBankDialog } from "./DeleteBankDialog";
 
 export function BanksPage() {
-  const { t } = useI18n();
+  const { t, secret } = useI18n();
   const [banks, setBanks] = useState<BankView[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogTarget, setDialogTarget] = useState<BankDialogTarget | null>(null);
@@ -72,7 +72,7 @@ export function BanksPage() {
         accessorFn: (row) => row.name,
         header: ({ column }) => <SortableHeader column={column} label={t("banks.col.name")} />,
         cell: ({ row }) => (
-          <span className="font-medium [overflow-wrap:anywhere]">{row.original.name}</span>
+          <span className="font-medium [overflow-wrap:anywhere]">{secret(row.original.name)}</span>
         ),
       },
       {
@@ -134,7 +134,7 @@ export function BanksPage() {
         },
       },
     ],
-    [t, toggleActive],
+    [t, toggleActive, secret],
   );
 
   return (

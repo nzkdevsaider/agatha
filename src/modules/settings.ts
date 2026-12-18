@@ -2,7 +2,10 @@ import { type AgathaModule, moduleTool } from "./types";
 
 export const settingsModule: AgathaModule = {
   id: "settings",
-  settings: [{ key: "general.locale", type: "select", default: "es", options: ["es", "en"] }],
+  settings: [
+    { key: "general.locale", type: "select", default: "es", options: ["es", "en"] },
+    { key: "general.privateMode", type: "switch", default: false },
+  ],
   tools: ({ settingsService }) => [
     moduleTool(
       "list_settings",

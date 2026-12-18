@@ -37,6 +37,22 @@ describe("settings", () => {
     expect(items).toContainEqual(
       expect.objectContaining({ key: "general.locale", type: "select", value: "es" }),
     );
+    expect(items).toContainEqual(
+      expect.objectContaining({ key: "general.privateMode", type: "switch", value: false }),
+    );
+  });
+
+  test("turns private mode on and keeps it after a restart", async () => {
+    env = createTestEnv();
+    const save = await createTestApp(env).request("/api/settings", {
+      method: "PATCH",
+      ...json({ key: "general.privateMode", value: true }),
+    });
+    expect(save.status).toBe(200);
+    const { items } = (await (await createTestApp(env).request("/api/settings")).json()) as {
+      items: SettingItem[];
+    };
+    expect(items.find((item) => item.key === "general.privateMode")?.value).toBe(true);
   });
 
   test("saves a setting, keeps it after a restart and audits the change", async () => {
@@ -129,5 +145,25 @@ describe("AI connection profiles", () => {
     });
     const back = await patch({ provider: "ollama" });
     expect(await back.json()).toMatchObject({ provider: "ollama", model: "llama3.1:8b" });
+  });
+
+  test("accepts the OpenCode provider", async () => {
+    env = createTestEnv();
+    const res = await createTestApp(env).request("/api/ai/config", {
+      method: "PATCH",
+      ...json({
+        provider: "opencode",
+        baseUrl: "https://opencode.ai/inference/openai/v1",
+        model: "glm-5.3",
+        apiKey: "opencode-key",
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      provider: "opencode",
+      baseUrl: "https://opencode.ai/inference/openai/v1",
+      model: "glm-5.3",
+      hasApiKey: true,
+    });
   });
 });

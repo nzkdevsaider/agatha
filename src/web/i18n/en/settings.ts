@@ -8,6 +8,7 @@ export const settings = {
   "settings.module.settings": "General",
   "settings.module.obligations": "Obligations",
   "settings.item.general.locale": "Language",
+  "settings.item.general.privateMode": "Private mode (hides amounts and names)",
   "settings.item.obligations.prepareLeadDays": "Days of notice to prepare a payment",
   "settings.item.obligations.expiringLeadDays": "Days of notice before the grace period ends",
   "settings.option.general.locale.es": "Español",

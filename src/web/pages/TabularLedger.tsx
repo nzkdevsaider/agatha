@@ -71,7 +71,7 @@ export function TabularLedger({
   dashboard: DashboardView;
   onMutated: () => Promise<void>;
 }) {
-  const { t, tc, money, date } = useI18n();
+  const { t, tc, money, date, secret } = useI18n();
   const id = useId();
   const [linkFilters] = useState(initialLinkFilters);
 
@@ -195,15 +195,15 @@ export function TabularLedger({
         header: t("ledger.col.description"),
         cell: ({ row }) => {
           const tx = row.original;
-          const accountName = accountNames.get(tx.accountId) ?? t("ledger.unknownAccount");
-          const cardLabel = tx.cardId ? cardNames.get(tx.cardId) : undefined;
+          const accountName = secret(accountNames.get(tx.accountId)) ?? t("ledger.unknownAccount");
+          const cardLabel = tx.cardId ? secret(cardNames.get(tx.cardId)) : undefined;
           const link =
-            (tx.subscriptionId && subscriptionNames.get(tx.subscriptionId)) ||
+            (tx.subscriptionId && secret(subscriptionNames.get(tx.subscriptionId))) ||
             (cardLabel !== accountName && cardLabel) ||
             null;
           return (
             <div className="flex min-w-0 max-w-xl flex-col gap-0.5 whitespace-normal">
-              <span className="font-medium [overflow-wrap:anywhere]">{tx.description}</span>
+              <span className="font-medium [overflow-wrap:anywhere]">{secret(tx.description)}</span>
               <span className="text-muted-foreground text-xs tabular-nums [overflow-wrap:anywhere]">
                 {[date(tx.occurredOn), accountName, tx.category, link].filter(Boolean).join(" · ")}
               </span>
@@ -264,7 +264,7 @@ export function TabularLedger({
         ),
       },
     ];
-  }, [accountNames, cards, date, money, subscriptions, t]);
+  }, [accountNames, cards, date, money, secret, subscriptions, t]);
 
   const typeItems = [
     { value: null, label: t("ledger.filterAll") },

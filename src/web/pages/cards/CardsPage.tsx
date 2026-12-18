@@ -74,6 +74,7 @@ function networkIcon(network: string | null) {
 }
 
 function CardVisual({ card }: { card: CardView }) {
+  const { secret } = useI18n();
   const icon = networkIcon(card.network);
   const expiry =
     card.expiryMonth && card.expiryYear
@@ -83,16 +84,16 @@ function CardVisual({ card }: { card: CardView }) {
     <CreditCard className="text-primary-foreground" aria-hidden="true">
       <CreditCardFront className="bg-primary" safeArea={18}>
         <CreditCardName className="absolute top-0 left-0 max-w-[75%] truncate text-sm">
-          {card.bank ?? card.label}
+          {secret(card.bank ?? card.label)}
         </CreditCardName>
         <CreditCardChip />
         <div className="absolute bottom-0 left-0 flex flex-col gap-1">
           <CreditCardNumber className="text-base tabular-nums tracking-widest">
-            •••• {card.last4 ?? "····"}
+            •••• {secret(card.last4) ?? "····"}
           </CreditCardNumber>
           {(card.holderName || expiry) && (
             <p className="max-w-[60cqw] truncate font-mono text-xs uppercase opacity-80">
-              {[card.holderName, expiry].filter(Boolean).join("  ")}
+              {[secret(card.holderName), expiry].filter(Boolean).join("  ")}
             </p>
           )}
         </div>
@@ -111,7 +112,7 @@ interface CardTileProps {
 }
 
 function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTileProps) {
-  const { t, money, date } = useI18n();
+  const { t, money, date, secret } = useI18n();
   return (
     <Card
       className={cn(
@@ -120,13 +121,13 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
       )}
     >
       <CardHeader>
-        <CardTitle className="truncate" title={card.label}>
-          {card.label}
+        <CardTitle className="truncate" title={secret(card.label)}>
+          {secret(card.label)}
         </CardTitle>
         <CardDescription className="flex flex-col gap-1.5">
           {card.description !== "" && (
-            <p className="line-clamp-2 break-words" title={card.description}>
-              {card.description}
+            <p className="line-clamp-2 break-words" title={secret(card.description)}>
+              {secret(card.description)}
             </p>
           )}
           <span className="flex flex-wrap items-center gap-1.5">
@@ -207,9 +208,9 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
             </p>
             <p
               className="max-w-full truncate text-muted-foreground text-xs"
-              title={card.accountName}
+              title={secret(card.accountName)}
             >
-              {t("cards.drawsFrom", { account: card.accountName })}
+              {t("cards.drawsFrom", { account: secret(card.accountName) })}
             </p>
           </>
         )}

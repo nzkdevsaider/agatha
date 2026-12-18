@@ -28,29 +28,37 @@ import { NotificationBell } from "./components/NotificationBell";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { useI18n } from "./i18n";
 import { type DashboardView, api } from "./lib/api";
+import { withViewTransition } from "./lib/view-transition";
 import { type WebModule, findModuleByHash, webModules } from "./modules/registry";
 
-function useHashModule(): WebModule {
+function useHashModule(onNavigated: () => void): WebModule {
   const [module, setModule] = useState(() => findModuleByHash(window.location.hash));
+  const onNavigatedRef = useRef(onNavigated);
+  onNavigatedRef.current = onNavigated;
   useEffect(() => {
-    const onHashChange = () => setModule(findModuleByHash(window.location.hash));
+    const onHashChange = () => {
+      const next = findModuleByHash(window.location.hash);
+      void withViewTransition(() => setModule(next)).then(() => onNavigatedRef.current());
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
   return module;
 }
 
-function useServerLocale() {
-  const { setLocale } = useI18n();
+function useServerPreferences() {
+  const { setLocale, setPrivateMode } = useI18n();
   useEffect(() => {
     api
       .getSettings()
       .then(({ items }) => {
-        const locale = items.find((item) => item.key === "general.locale")?.value;
+        const settingValue = (key: string) => items.find((item) => item.key === key)?.value;
+        const locale = settingValue("general.locale");
         if (locale === "en" || locale === "es") setLocale(locale);
+        setPrivateMode(settingValue("general.privateMode") === true);
       })
       .catch(() => undefined);
-  }, [setLocale]);
+  }, [setLocale, setPrivateMode]);
 }
 
 function AppSidebar({
@@ -67,7 +75,7 @@ function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
-              render={(props) => <a {...props} href="#/mission" />}
+              render={(props) => <a {...props} href="#/dashboard" />}
               onClick={closeOnMobile}
             >
               <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary font-semibold text-primary-foreground">
@@ -161,15 +169,15 @@ function AppSidebar({
 
 export function App() {
   const { t, tc, range } = useI18n();
-  const activeModule = useHashModule();
+  const mainRef = useRef<HTMLDivElement>(null);
+  const activeModule = useHashModule(() => mainRef.current?.focus({ preventScroll: true }));
   const [dashboard, setDashboard] = useState<DashboardView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const mainRef = useRef<HTMLDivElement>(null);
   const routeTitle = t(activeModule.labelKey);
   const Screen = activeModule.Screen;
 
-  useServerLocale();
+  useServerPreferences();
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -196,7 +204,7 @@ export function App() {
         </Button>
         <AppSidebar activeId={activeModule.id} onOpenSettings={() => setSettingsOpen(true)} />
         <SidebarInset>
-          <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur">
+          <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur [view-transition-name:app-header]">
             <SidebarTrigger aria-label={t("nav.toggleSidebar")} className="-ml-1" />
             <Separator
               orientation="vertical"

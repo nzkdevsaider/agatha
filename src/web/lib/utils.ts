@@ -11,7 +11,25 @@ export const LOCALE_TAGS: Record<Locale, string> = { en: "en-US", es: "es-PA" };
 
 const PANAMA_TIME_ZONE = "America/Panama";
 
-export function formatMoney(amountCents: number, locale: Locale = "en"): string {
+export const MASKED_TEXT = "••••••";
+
+const MASKED_MONEY = "$••••";
+
+export function maskSecret(text: string, privateMode: boolean): string;
+export function maskSecret(
+  text: string | null | undefined,
+  privateMode: boolean,
+): string | null | undefined;
+export function maskSecret(text: string | null | undefined, privateMode: boolean) {
+  return privateMode && text ? MASKED_TEXT : text;
+}
+
+export function formatMoney(
+  amountCents: number,
+  locale: Locale = "en",
+  privateMode = false,
+): string {
+  if (privateMode) return MASKED_MONEY;
   return new Intl.NumberFormat(LOCALE_TAGS[locale], {
     style: "currency",
     currency: "USD",

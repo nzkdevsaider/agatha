@@ -32,7 +32,7 @@ interface AccountsPageProps {
 }
 
 export function AccountsPage({ onMutated }: AccountsPageProps) {
-  const { t, money } = useI18n();
+  const { t, money, secret } = useI18n();
   const [accounts, setAccounts] = useState<AccountView[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogTarget, setDialogTarget] = useState<AccountDialogTarget | null>(null);
@@ -69,7 +69,7 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
         accessorFn: (row) => row.name,
         header: ({ column }) => <SortableHeader column={column} label={t("accounts.col.name")} />,
         cell: ({ row }) => (
-          <span className="font-medium [overflow-wrap:anywhere]">{row.original.name}</span>
+          <span className="font-medium [overflow-wrap:anywhere]">{secret(row.original.name)}</span>
         ),
       },
       {
@@ -86,13 +86,13 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
         id: "bank",
         accessorFn: (row) => row.bank ?? "",
         header: ({ column }) => <SortableHeader column={column} label={t("accounts.col.bank")} />,
-        cell: ({ row }) => row.original.bank ?? "",
+        cell: ({ row }) => secret(row.original.bank) ?? "",
       },
       {
         id: "last4",
         accessorFn: (row) => row.last4 ?? "",
         header: t("accounts.col.last4"),
-        cell: ({ row }) => <span className="tabular-nums">{row.original.last4 ?? ""}</span>,
+        cell: ({ row }) => <span className="tabular-nums">{secret(row.original.last4) ?? ""}</span>,
       },
       {
         id: "balance",
@@ -148,7 +148,7 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
         },
       },
     ],
-    [money, t],
+    [money, t, secret],
   );
 
   return (

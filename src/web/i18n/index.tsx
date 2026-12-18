@@ -14,6 +14,7 @@ import {
   formatCivilRange,
   formatMoney,
   formatTimestamp,
+  maskSecret,
 } from "../lib/utils";
 import { type TranslationKey, en } from "./en";
 import { es } from "./es";
@@ -25,6 +26,13 @@ type PluralBase = {
 }[TranslationKey];
 
 export const LOCALE_STORAGE_KEY = "agatha.locale";
+
+const PRIVATE_MODE_STORAGE_KEY = "agatha.privateMode";
+
+interface SecretFormatter {
+  (text: string): string;
+  (text: string | null | undefined): string | null | undefined;
+}
 
 const DICTIONARIES: Record<Locale, Record<TranslationKey, string>> = {
   en,
@@ -70,6 +78,9 @@ export function translatePlural(
 interface I18nContextValue {
   locale: Locale;
   setLocale: (next: Locale) => void;
+  privateMode: boolean;
+  setPrivateMode: (next: boolean) => void;
+  secret: SecretFormatter;
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
   tc: (base: PluralBase, count: number, vars?: Record<string, string | number>) => string;
   money: (amountCents: number) => string;
@@ -99,6 +110,21 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [locale],
   );
 
+  const [privateMode, setPrivateModeState] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.localStorage.getItem(PRIVATE_MODE_STORAGE_KEY) === "true",
+  );
+
+  const setPrivateMode = useCallback((next: boolean) => {
+    setPrivateModeState(next);
+    window.localStorage.setItem(PRIVATE_MODE_STORAGE_KEY, String(next));
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-private", privateMode);
+  }, [privateMode]);
+
   useEffect(() => {
     document.documentElement.lang = locale;
     document.title = translate(locale, "app.documentTitle");
@@ -111,14 +137,18 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     () => ({
       locale,
       setLocale,
+      privateMode,
+      setPrivateMode,
+      secret: ((text: string | null | undefined) =>
+        maskSecret(text, privateMode)) as SecretFormatter,
       t,
       tc: (base, count, vars) => translatePlural(locale, base, count, vars),
-      money: (amountCents) => formatMoney(amountCents, locale),
+      money: (amountCents) => formatMoney(amountCents, locale, privateMode),
       date: (civilDate, options) => formatCivilDate(civilDate, locale, options),
       range: (startDate, endDate) => formatCivilRange(startDate, endDate, locale),
       timestamp: (isoInstant) => formatTimestamp(isoInstant, locale),
     }),
-    [locale, setLocale, t],
+    [locale, setLocale, privateMode, setPrivateMode, t],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

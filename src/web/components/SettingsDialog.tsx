@@ -37,6 +37,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { z } from "zod";
 
 const LOCALE_KEY = "general.locale";
+const PRIVATE_MODE_KEY = "general.privateMode";
 
 function groupByModule(items: SettingItemView[]): Map<string, SettingItemView[]> {
   const groups = new Map<string, SettingItemView[]>();
@@ -148,7 +149,7 @@ function SettingField({ item, value, form, onChange }: SettingFieldProps) {
 }
 
 export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t, locale: activeLocale, setLocale } = useI18n();
+  const { t, locale: activeLocale, setLocale, setPrivateMode } = useI18n();
   const [items, setItems] = useState<SettingItemView[] | null>(null);
   const [edits, setEdits] = useState<Record<string, string | boolean>>({});
   const [saving, setSaving] = useState(false);
@@ -185,6 +186,9 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       const localeChange = changed.find((item) => item.key === LOCALE_KEY);
       const nextLocale = localeChange ? (values[LOCALE_KEY] as Locale) : activeLocale;
       setLocale(nextLocale);
+      if (changed.some((item) => item.key === PRIVATE_MODE_KEY)) {
+        setPrivateMode(values[PRIVATE_MODE_KEY] === true);
+      }
       toast.add({ title: translate(nextLocale, "settings.saved"), type: "success" });
       onClose();
     } catch (err) {
