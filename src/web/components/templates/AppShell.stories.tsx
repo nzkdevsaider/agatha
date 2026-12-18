@@ -1,0 +1,48 @@
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { webModules } from "@/modules/registry";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { fn } from "storybook/test";
+import { AppShell } from "./AppShell";
+
+const meta = {
+  title: "Templates/AppShell",
+  component: AppShell,
+  parameters: { layout: "fullscreen" },
+  args: {
+    modules: webModules,
+    activeId: "dashboard",
+    routeTitle: "Dashboard",
+    headerStatus: "Q30 · Dec 2026 · 12 days left",
+    onOpenSettings: fn(),
+    onSkipToContent: fn(),
+    children: (
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Free cash</CardTitle>
+          </CardHeader>
+          <CardContent className="font-semibold text-3xl tabular-nums">$1,204.50</CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Daily allowance</CardTitle>
+          </CardHeader>
+          <CardContent className="font-semibold text-3xl tabular-nums">$100.37</CardContent>
+        </Card>
+      </div>
+    ),
+  },
+} satisfies Meta<typeof AppShell>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+
+export const WithError: Story = {
+  args: { error: "The server could not be reached. Showing the last known data." },
+};
+
+export const ChildRouteActive: Story = {
+  args: { activeId: "banks", routeTitle: "Banks" },
+};

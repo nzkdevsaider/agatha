@@ -11,7 +11,13 @@ const preview: Preview = {
     layout: "centered",
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     options: {
-      storySort: { order: ["Brand", "Molecules", "Organisms", "Templates"] },
+      storySort: { order: [
+        "Brand",
+        ["Overview", "Logo", "Typography", "Tokens", "*"],
+        "Molecules",
+        "Organisms",
+        "Templates",
+      ] },
     },
   },
   decorators: [

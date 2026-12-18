@@ -5,6 +5,7 @@ const config: StorybookConfig = {
   stories: ["../src/web/**/*.mdx", "../src/web/**/*.stories.tsx"],
   addons: ["@storybook/addon-docs", "@storybook/addon-a11y", "@storybook/addon-themes"],
   typescript: { reactDocgen: "react-docgen-typescript" },
+  core: { disableTelemetry: true },
 };
 
 export default config;
