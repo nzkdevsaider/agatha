@@ -1,4 +1,15 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -20,7 +31,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { fv, useZodForm } from "@/lib/zod-form";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, Trash2Icon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useI18n } from "../../i18n";
@@ -63,7 +74,13 @@ function fieldsFor(config: AiPublicConfigView | null, provider: AiProvider): Pro
   return config?.profiles?.[provider] ?? PRESETS[provider];
 }
 
-export function ConnectionForm() {
+export function ConnectionForm({
+  hasHistory,
+  onClearHistory,
+}: {
+  hasHistory: boolean;
+  onClearHistory: () => void;
+}) {
   const { t, tc } = useI18n();
   const [config, setConfig] = useState<AiPublicConfigView | null>(null);
   const [provider, setProvider] = useState<AiProvider>("ollama");
@@ -286,6 +303,32 @@ export function ConnectionForm() {
             {testing ? t("ai.testing") : t("ai.testConnectionBtn")}
           </Button>
         </div>
+
+        <Field className="border-t pt-6">
+          <FieldLabel>{t("ai.historyTitle")}</FieldLabel>
+          <FieldDescription>{t("ai.historyDescription")}</FieldDescription>
+          <AlertDialog>
+            <AlertDialogTrigger
+              render={<Button type="button" variant="destructive" className="w-fit" />}
+              disabled={!hasHistory}
+            >
+              <Trash2Icon data-icon="inline-start" aria-hidden="true" />
+              {t("ai.clearHistoryBtn")}
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("ai.clearHistoryTitle")}</AlertDialogTitle>
+                <AlertDialogDescription>{t("ai.clearHistoryBody")}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("ai.clearHistoryCancel")}</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={onClearHistory}>
+                  {t("ai.clearHistoryConfirm")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </Field>
       </FieldGroup>
     </form>
   );

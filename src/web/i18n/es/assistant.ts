@@ -96,6 +96,15 @@ export const assistant: Record<keyof typeof source, string> = {
   "ai.apiKeySavedPlaceholder": "•••••••• (clave guardada)",
   "ai.showApiKey": "Mostrar la clave por 3 segundos",
   "ai.redactPiiLabel": "Ocultar banco y últimos 4 dígitos antes de enviar",
+  "ai.historyTitle": "Historial del chat",
+  "ai.historyDescription":
+    "Se guarda solo en este navegador. Las propuestas aprobadas o pendientes no se ven afectadas.",
+  "ai.clearHistoryBtn": "Borrar historial",
+  "ai.clearHistoryTitle": "¿Borrar el historial del chat?",
+  "ai.clearHistoryBody":
+    "Se eliminan de este navegador todos los mensajes de la conversación. No se puede deshacer. Las propuestas que ya se prepararon siguen en Notificaciones.",
+  "ai.clearHistoryCancel": "Cancelar",
+  "ai.clearHistoryConfirm": "Borrar historial",
   "ai.saveConfigBtn": "Guardar",
   "ai.saving": "Guardando…",
   "ai.saveFailed": "No se pudo guardar la conexión.",

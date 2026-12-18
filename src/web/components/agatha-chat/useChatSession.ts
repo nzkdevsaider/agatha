@@ -138,6 +138,13 @@ export function useChatSession(onMutated: () => Promise<void>) {
     abortRef.current?.abort();
   }
 
+  function clearHistory() {
+    abortRef.current?.abort();
+    setMessages([]);
+    setInput("");
+    setError(null);
+  }
+
   async function decide(proposalId: string, decision: "approve" | "reject") {
     setDeciding(proposalId);
     setError(null);
@@ -184,6 +191,7 @@ export function useChatSession(onMutated: () => Promise<void>) {
     send,
     stop,
     decide,
+    clearHistory,
     syncProposalStatuses,
   };
 }

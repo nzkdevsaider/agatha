@@ -55,7 +55,13 @@ export function ChatPanel({
         </div>
       </div>
       {showConnection ? (
-        <ConnectionForm />
+        <ConnectionForm
+          hasHistory={session.messages.length > 0}
+          onClearHistory={() => {
+            session.clearHistory();
+            setShowConnection(false);
+          }}
+        />
       ) : (
         <ChatView session={session} composerRef={composerRef} />
       )}

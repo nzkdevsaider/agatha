@@ -94,6 +94,15 @@ export const assistant = {
   "ai.apiKeySavedPlaceholder": "•••••••• (key saved)",
   "ai.showApiKey": "Show the key for 3 seconds",
   "ai.redactPiiLabel": "Redact bank and last 4 digits before sending",
+  "ai.historyTitle": "Chat history",
+  "ai.historyDescription":
+    "Saved only in this browser. Approved or pending proposals are not affected.",
+  "ai.clearHistoryBtn": "Clear history",
+  "ai.clearHistoryTitle": "Clear the chat history?",
+  "ai.clearHistoryBody":
+    "Every message in this conversation is deleted from this browser. This cannot be undone. Proposals you already staged stay in Notifications.",
+  "ai.clearHistoryCancel": "Cancel",
+  "ai.clearHistoryConfirm": "Clear history",
   "ai.saveConfigBtn": "Save",
   "ai.saving": "Saving…",
   "ai.saveFailed": "The connection could not be saved.",
