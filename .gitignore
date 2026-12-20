@@ -15,5 +15,5 @@ docs/designs/
 docs/egm/
 odd/
 storybook-static/
-.claude/settings.local.json
 .storybook/storybook.lock
+.claude/
