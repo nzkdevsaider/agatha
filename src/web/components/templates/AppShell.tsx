@@ -54,7 +54,7 @@ export function AppShell({
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
                 {headerStatus}
               </p>
-              <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
+              <div className="flex shrink-0 items-center gap-2">{headerActions}</div>
             </header>
 
             <div

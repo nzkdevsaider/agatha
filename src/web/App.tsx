@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { isObligationPaid } from "../core/cycles";
 import { isLocale } from "../core/locales";
 import { AppSidebar } from "./components/organisms/AppSidebar";
+import { CommandSearch } from "./components/organisms/CommandSearch";
 import { NotificationBell } from "./components/organisms/NotificationBell";
 import { SettingsDialog } from "./components/organisms/SettingsDialog";
 import { AgathaChat } from "./components/organisms/agatha-chat/AgathaChat";
@@ -98,6 +99,7 @@ export function App() {
   const [dashboard, setDashboard] = useState<DashboardView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocusKey, setSettingsFocusKey] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [openMovementId, setOpenMovementId] = useState<string | null>(null);
   const recentMovements = useRecentMovements(dashboard?.ledgerRevision);
@@ -154,13 +156,23 @@ export function App() {
         )
       }
       headerActions={
-        dashboard && (
-          <NotificationBell
-            badgeCount={dashboard.notificationCount}
-            today={dashboard.today}
-            onMutated={loadDashboard}
+        <>
+          {dashboard && (
+            <NotificationBell
+              badgeCount={dashboard.notificationCount}
+              today={dashboard.today}
+              onMutated={loadDashboard}
+            />
+          )}
+          <CommandSearch
+            modules={webModules}
+            onOpenMovement={setOpenMovementId}
+            onOpenSetting={(key) => {
+              setSettingsFocusKey(key);
+              setSettingsOpen(true);
+            }}
           />
-        )
+        </>
       }
       error={error}
       mainRef={mainRef}
@@ -187,8 +199,10 @@ export function App() {
           />
           <SettingsDialog
             open={settingsOpen}
+            focusKey={settingsFocusKey}
             onClose={() => {
               setSettingsOpen(false);
+              setSettingsFocusKey(null);
               reloadAiStatus();
             }}
           />
