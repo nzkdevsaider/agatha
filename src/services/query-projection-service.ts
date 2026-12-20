@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { type SQL, and, asc, desc, eq, gte, lt, lte, or, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
 import {
   type CivilDate,
   type PayCycleId,
@@ -27,6 +27,7 @@ import {
   isUnpaidObligationStatus,
   materializeCycleObligations,
 } from "../core/cycles";
+import { notFound } from "../core/errors";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
 import { computeNetWorthByCycle } from "../core/ledger";
 import { type Cents, cents, formatUsd, sumCents } from "../core/money";
@@ -38,6 +39,7 @@ import {
 import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
+  auditEvents,
   cards,
   carryoverRules,
   cycleObligations,
@@ -684,6 +686,45 @@ export class QueryProjectionService {
       limit: filter.limit,
       offset: filter.offset,
       items,
+    };
+  }
+
+  getTransactionDetail(id: string) {
+    const transaction = this.handle.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.id, id))
+      .get();
+    if (!transaction) throw notFound("TRANSACTION_NOT_FOUND", `Transaction not found: ${id}`);
+    const legs = transaction.transferGroupId
+      ? this.handle.db
+          .select()
+          .from(transactions)
+          .where(eq(transactions.transferGroupId, transaction.transferGroupId))
+          .all()
+      : [transaction];
+    const legIds = legs.map((leg) => leg.id);
+    const proposal =
+      this.handle.db
+        .select({
+          id: mutationProposals.id,
+          source: mutationProposals.source,
+          modelId: mutationProposals.modelId,
+          summary: mutationProposals.summary,
+        })
+        .from(mutationProposals)
+        .where(inArray(mutationProposals.committedTransactionId, legIds))
+        .get() ?? null;
+    const commitAudit = this.handle.db
+      .select({ actor: auditEvents.actor })
+      .from(auditEvents)
+      .where(and(eq(auditEvents.entityType, "transaction"), inArray(auditEvents.entityId, legIds)))
+      .get();
+    const proposalActor = proposal ? `${proposal.source}:${proposal.modelId ?? "unknown"}` : null;
+    return {
+      transaction,
+      legs,
+      origin: { actor: commitAudit?.actor ?? proposalActor, proposal },
     };
   }
 }

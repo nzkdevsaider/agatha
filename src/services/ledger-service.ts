@@ -161,6 +161,8 @@ export class LedgerService {
         traceId: `tr-${crypto.randomUUID()}`,
         actor,
         action: `commit:${input.type}`,
+        entityType: "transaction",
+        entityId: primaryId,
         ledgerRevision: nextRevision,
         beforeBalancesJson: JSON.stringify(beforeBalances),
         afterBalancesJson: JSON.stringify(afterBalances),

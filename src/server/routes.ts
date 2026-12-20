@@ -398,6 +398,10 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     return c.json(deps.queryService.queryTransactions(filter));
   });
 
+  app.get("/api/transactions/:id", (c) =>
+    c.json(deps.queryService.getTransactionDetail(c.req.param("id"))),
+  );
+
   app.get("/api/categories", (c) => c.json({ items: categoryService.list() }));
 
   app.post("/api/categories", async (c) => {
