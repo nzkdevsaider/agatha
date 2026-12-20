@@ -14,6 +14,7 @@ Agatha is a local-first personal finance app for Panama's semi-monthly pay cycle
 - Plain shadcn/ui on Base UI (`components.json`), no third-party registries. Check the `@shadcn` registry (shadcn MCP or `bunx --bun shadcn@latest search @shadcn -q "<term>"`) before building a component, and add it with `bunx --bun shadcn@latest add <name>`. Base UI triggers use `render`, not `asChild`.
 - Tables use the Data Table pattern (TanStack Table), navigation the shadcn Sidebar, create and edit flows a `Dialog`, destructive confirmations an `AlertDialog`.
 - Use semantic tokens (`bg-background`, `text-muted-foreground`, `bg-primary`). Dark mode is the `.dark` class, synced with the OS by the inline script in `index.html`. Respect `prefers-reduced-motion`; financial tables stay dense with `tabular-nums`.
+- UI animation uses `motion` (`motion/react`), wrapped in `MotionConfig reducedMotion="user"` by `AppShell`. Animate Base UI popups with `AnimatePresence`, `keepMounted` on the `Portal` and `render={<motion.div />}` on the `Popup`.
 
 ## Repo
 - Keep `odd/`, `docs/design/`, `docs/designs/` and `docs/egm/` gitignored. EGM artifacts go in `docs/egm`.
