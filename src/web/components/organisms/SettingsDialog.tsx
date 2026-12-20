@@ -148,7 +148,17 @@ function SettingField({ item, value, form, onChange }: SettingFieldProps) {
   }
 }
 
-export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+const FOCUSABLE_CONTROL = "input, button, textarea, [role=combobox], [role=switch]";
+
+export function SettingsDialog({
+  open,
+  focusKey = null,
+  onClose,
+}: {
+  open: boolean;
+  focusKey?: string | null;
+  onClose: () => void;
+}) {
   const { t, locale: activeLocale, setLocale, setPrivateMode } = useI18n();
   const [items, setItems] = useState<SettingItemView[] | null>(null);
   const [edits, setEdits] = useState<Record<string, string | boolean>>({});
@@ -165,6 +175,17 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
       .then(({ items: loaded }) => setItems(loaded))
       .catch((err) => setError(err instanceof Error ? err.message : t("records.requestFailed")));
   }, [open, t]);
+
+  useEffect(() => {
+    if (!items || !focusKey) return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(`[data-setting-key="${focusKey}"]`)
+        ?.querySelector<HTMLElement>(FOCUSABLE_CONTROL)
+        ?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [items, focusKey]);
 
   const currentValue = (item: SettingItemView) => edits[item.key] ?? formValue(item, item.value);
   const changed = (items ?? []).filter(
@@ -232,15 +253,16 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
                   <FieldLegend>{t(`settings.module.${module}` as TranslationKey)}</FieldLegend>
                   <FieldGroup>
                     {moduleItems.map((item) => (
-                      <SettingField
-                        key={item.key}
-                        item={item}
-                        value={currentValue(item)}
-                        form={form}
-                        onChange={(value) =>
-                          setEdits((previous) => ({ ...previous, [item.key]: value }))
-                        }
-                      />
+                      <div key={item.key} data-setting-key={item.key} className="contents">
+                        <SettingField
+                          item={item}
+                          value={currentValue(item)}
+                          form={form}
+                          onChange={(value) =>
+                            setEdits((previous) => ({ ...previous, [item.key]: value }))
+                          }
+                        />
+                      </div>
                     ))}
                   </FieldGroup>
                 </FieldSet>

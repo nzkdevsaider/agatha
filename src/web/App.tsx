@@ -15,20 +15,19 @@ import { useI18n } from "./i18n";
 import { type DashboardView, type TransactionRowView, api } from "./lib/api";
 import { type WebModule, findModuleByHash, webModules } from "./modules/registry";
 
-function useHashModule(onNavigated: () => void): WebModule {
-  const [module, setModule] = useState(() => findModuleByHash(window.location.hash));
+function useHashRoute(onNavigated: () => void): { module: WebModule; hash: string } {
+  const [hash, setHash] = useState(() => window.location.hash);
   const onNavigatedRef = useRef(onNavigated);
   onNavigatedRef.current = onNavigated;
   useEffect(() => {
     const onHashChange = () => {
-      const next = findModuleByHash(window.location.hash);
-      flushSync(() => setModule(next));
+      flushSync(() => setHash(window.location.hash));
       onNavigatedRef.current();
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
-  return module;
+  return { module: findModuleByHash(hash), hash };
 }
 
 function useServerPreferences() {
@@ -93,7 +92,9 @@ function useAiStatus() {
 export function App() {
   const { t, tc, range } = useI18n();
   const mainRef = useRef<HTMLDivElement>(null);
-  const activeModule = useHashModule(() => mainRef.current?.focus({ preventScroll: true }));
+  const { module: activeModule, hash } = useHashRoute(() =>
+    mainRef.current?.focus({ preventScroll: true }),
+  );
   const [dashboard, setDashboard] = useState<DashboardView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -195,7 +196,7 @@ export function App() {
         </>
       }
     >
-      {dashboard && <Screen dashboard={dashboard} onMutated={loadDashboard} />}
+      {dashboard && <Screen key={hash} dashboard={dashboard} onMutated={loadDashboard} />}
     </AppShell>
   );
 }
