@@ -62,6 +62,29 @@ export function formatCivilRange(startDate: string, endDate: string, locale: Loc
   }).formatRange(civilDateToInstant(startDate), civilDateToInstant(endDate));
 }
 
+const RELATIVE_UNITS = [
+  { unit: "minute", seconds: 60, limit: 60 },
+  { unit: "hour", seconds: 3_600, limit: 24 },
+  { unit: "day", seconds: 86_400, limit: 7 },
+] as const;
+
+export function formatRelativeTime(isoInstant: string, locale: Locale = "en", now = new Date()) {
+  const instant = new Date(isoInstant);
+  const elapsedSeconds = Math.max(0, (now.getTime() - instant.getTime()) / 1000);
+  const relative = new Intl.RelativeTimeFormat(LOCALE_TAGS[locale], { numeric: "auto" });
+  if (elapsedSeconds < 60) return relative.format(0, "second");
+  for (const { unit, seconds, limit } of RELATIVE_UNITS) {
+    const count = Math.floor(elapsedSeconds / seconds);
+    if (count < limit) return relative.format(-count, unit);
+  }
+  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    timeZone: PANAMA_TIME_ZONE,
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  }).format(instant);
+}
+
 export function formatTimestamp(isoInstant: string, locale: Locale = "en"): string {
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     timeZone: PANAMA_TIME_ZONE,

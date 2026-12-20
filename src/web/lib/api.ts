@@ -387,6 +387,15 @@ export interface TransactionRowView {
   createdAt: string;
 }
 
+export interface TransactionDetailView {
+  transaction: TransactionRowView;
+  legs: TransactionRowView[];
+  origin: {
+    actor: string | null;
+    proposal: { id: string; source: string; modelId: string | null; summary: string } | null;
+  };
+}
+
 export type ProposalPayload =
   | {
       action: "create_transaction";
@@ -847,17 +856,20 @@ export const api = {
     obligationTypeId?: string;
     cardId?: string;
     subscriptionId?: string;
+    sort?: "occurred" | "recorded";
     offset?: number;
+    limit?: number;
   }) => {
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ limit: "50" });
     for (const [key, value] of Object.entries(params ?? {})) {
       if (value !== undefined && value !== "") qs.set(key, String(value));
     }
-    qs.set("limit", "50");
     return requestJson<{ total: number; items: TransactionRowView[] }>(
       `/api/transactions?${qs.toString()}`,
     );
   },
+  getTransaction: (id: string) =>
+    requestJson<TransactionDetailView>(`/api/transactions/${encodeURIComponent(id)}`),
   createTransaction: (body: {
     accountId: string;
     counterpartyAccountId?: string;
