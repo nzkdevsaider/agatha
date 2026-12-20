@@ -7,6 +7,14 @@
         "shadcn@latest",
         "mcp"
       ]
+    },
+    "svgator": {
+      "type": "http",
+      "url": "https://mcp.svgator.com/mcp"
+    },
+    "storybook": {
+      "url": "http://localhost:6006/mcp",
+      "type": "http"
     }
   }
 }
