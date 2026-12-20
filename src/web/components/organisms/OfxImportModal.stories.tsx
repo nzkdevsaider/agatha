@@ -1,5 +1,6 @@
 import type { OfxPreviewResponseView } from "@/lib/api";
 import { accounts } from "@/stories/fixtures";
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn, userEvent, within } from "storybook/test";
 import { OfxImportModal } from "./OfxImportModal";
@@ -72,7 +73,7 @@ const preview: OfxPreviewResponseView = {
 
 const uploadStatement = async () => {
   const body = within(document.body);
-  const input = await body.findByLabelText(/OFX/i);
+  const input = await body.findByLabelText(text("ofx.fileLabel"));
   await userEvent.upload(
     input,
     new File(["OFXHEADER:100"], "statement-december.ofx", { type: "application/x-ofx" }),

@@ -88,8 +88,12 @@ interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-export function I18nProvider({ children }: { children: ReactNode }) {
+export function I18nProvider({
+  children,
+  initialLocale,
+}: { children: ReactNode; initialLocale?: Locale }) {
   const [locale, setLocaleState] = useState<Locale>(() => {
+    if (initialLocale) return initialLocale;
     if (typeof window === "undefined") return "en";
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
     return resolveInitialLocale(stored, window.navigator.language);

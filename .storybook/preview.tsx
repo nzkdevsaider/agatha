@@ -1,12 +1,21 @@
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { I18nProvider } from "@/i18n";
+import { STORY_LOCALE } from "@/stories/i18n";
 import { withThemeByClassName } from "@storybook/addon-themes";
 import type { Preview } from "@storybook/react-vite";
+import { LOCALES, isLocale } from "../src/core/locales";
 import { type ApiMocks, installApiMock } from "../src/web/stories/api-mock";
 import "../src/web/index.css";
 
 const preview: Preview = {
   tags: ["autodocs"],
+  globalTypes: {
+    locale: {
+      description: "Interface language",
+      toolbar: { icon: "globe", items: [...LOCALES], dynamicTitle: true },
+    },
+  },
+  initialGlobals: { locale: STORY_LOCALE },
   parameters: {
     layout: "centered",
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
@@ -24,8 +33,9 @@ const preview: Preview = {
     withThemeByClassName({ themes: { light: "", dark: "dark" }, defaultTheme: "light" }),
     (Story, context) => {
       installApiMock((context.parameters.api as ApiMocks | undefined) ?? {});
+      const locale = isLocale(context.globals.locale) ? context.globals.locale : STORY_LOCALE;
       return (
-        <I18nProvider>
+        <I18nProvider key={locale} initialLocale={locale}>
           <TooltipProvider>
             <Story />
           </TooltipProvider>

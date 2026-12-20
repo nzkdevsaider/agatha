@@ -1,3 +1,4 @@
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { ChatView } from "./ChatView";
@@ -60,7 +61,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    const sendButton = canvas.getByRole("button", { name: /send|enviar/i });
+    const sendButton = canvas.getByRole("button", { name: text("ai.sendBtn") });
     await expect(sendButton).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(sendButton);
     await expect(args.session.send).not.toHaveBeenCalled();
@@ -84,7 +85,7 @@ export const Sending: Story = {
 export const WithDraft: Story = {
   args: { session: buildSession({ input: "How much did I spend on groceries this month?" }) },
   play: async ({ args, canvas, userEvent }) => {
-    const sendButton = canvas.getByRole("button", { name: /send|enviar/i });
+    const sendButton = canvas.getByRole("button", { name: text("ai.sendBtn") });
     await expect(sendButton).toHaveAttribute("aria-disabled", "false");
     await userEvent.click(sendButton);
     await expect(args.session.send).toHaveBeenCalled();

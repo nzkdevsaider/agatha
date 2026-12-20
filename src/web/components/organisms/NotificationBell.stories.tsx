@@ -1,5 +1,6 @@
 import type { AppNotificationView, ProposalView, VirtualTentativeMovementView } from "@/lib/api";
 import { TODAY, catalogMocks, pendingProposal } from "@/stories/fixtures";
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn, userEvent, within } from "storybook/test";
 import { NotificationBell } from "./NotificationBell";
@@ -150,7 +151,7 @@ export const OpenHistory: Story = {
   play: async (context) => {
     await openBell(context);
     const toggle = await within(document.body).findByRole("button", {
-      name: /recent decisions|decisiones recientes/i,
+      name: text("bell.historyToggle"),
     });
     await userEvent.click(toggle);
   },
