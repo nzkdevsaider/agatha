@@ -1,19 +1,33 @@
+import { AppSidebar } from "@/components/organisms/AppSidebar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { webModules } from "@/modules/registry";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import { AppShell } from "./AppShell";
 
+const sidebarFor = (activeId: string) => (
+  <AppSidebar
+    modules={webModules}
+    activeId={activeId}
+    badges={{ obligations: 2 }}
+    recentMovements={[]}
+    aiStatus="Ollama (local) · gemma4"
+    onNewMovement={fn()}
+    onOpenMovement={fn()}
+    onOpenChat={fn()}
+    onOpenSettings={fn()}
+  />
+);
+
 const meta = {
   title: "Templates/AppShell",
   component: AppShell,
   parameters: { layout: "fullscreen" },
   args: {
-    modules: webModules,
+    sidebar: sidebarFor("dashboard"),
     activeId: "dashboard",
     routeTitle: "Dashboard",
     headerStatus: "Q30 · Dec 2026 · 12 days left",
-    onOpenSettings: fn(),
     onSkipToContent: fn(),
     children: (
       <div className="grid gap-4 md:grid-cols-2">
@@ -49,5 +63,5 @@ export const WithError: Story = {
 };
 
 export const ChildRouteActive: Story = {
-  args: { activeId: "banks", routeTitle: "Banks" },
+  args: { sidebar: sidebarFor("banks"), activeId: "banks", routeTitle: "Banks" },
 };

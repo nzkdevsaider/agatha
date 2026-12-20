@@ -1,15 +1,13 @@
-import { AppSidebar } from "@/components/organisms/AppSidebar";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
-import type { WebModule } from "@/modules/registry";
 import { MotionConfig, motion } from "motion/react";
 import type { ReactNode, Ref } from "react";
 
 export interface AppShellProps {
-  modules: WebModule[];
+  sidebar: ReactNode;
   activeId: string;
   routeTitle: string;
   headerStatus: ReactNode;
@@ -17,13 +15,12 @@ export interface AppShellProps {
   error?: string | null;
   mainRef?: Ref<HTMLDivElement>;
   onSkipToContent?: () => void;
-  onOpenSettings: () => void;
   overlays?: ReactNode;
   children: ReactNode;
 }
 
 export function AppShell({
-  modules,
+  sidebar,
   activeId,
   routeTitle,
   headerStatus,
@@ -31,7 +28,6 @@ export function AppShell({
   error,
   mainRef,
   onSkipToContent,
-  onOpenSettings,
   overlays,
   children,
 }: AppShellProps) {
@@ -47,13 +43,13 @@ export function AppShell({
           >
             {t("nav.skipToContent")}
           </Button>
-          <AppSidebar modules={modules} activeId={activeId} onOpenSettings={onOpenSettings} />
+          {sidebar}
           <SidebarInset>
             <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur">
-              <SidebarTrigger aria-label={t("nav.toggleSidebar")} className="-ml-1" />
+              <SidebarTrigger aria-label={t("nav.toggleSidebar")} className="-ml-1 md:hidden" />
               <Separator
                 orientation="vertical"
-                className="mr-1 data-vertical:h-4 data-vertical:self-center"
+                className="mr-1 data-vertical:h-4 data-vertical:self-center md:hidden"
               />
               <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
                 {headerStatus}

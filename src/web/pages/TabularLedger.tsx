@@ -181,6 +181,14 @@ export function TabularLedger({
     void fetchRows(0);
   }, [fetchRows]);
 
+  const ledgerRevision = dashboard.ledgerRevision;
+  const fetchedRevision = useRef(ledgerRevision);
+  useEffect(() => {
+    if (fetchedRevision.current === ledgerRevision) return;
+    fetchedRevision.current = ledgerRevision;
+    void fetchRows(0);
+  }, [ledgerRevision, fetchRows]);
+
   async function refreshAfterMutation(message: string) {
     await Promise.all([fetchRows(0), onMutated()]);
     toast.add({ title: message, type: "success" });
