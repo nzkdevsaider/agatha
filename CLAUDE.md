@@ -1,38 +1,21 @@
 # Agatha — Agent Instructions
 
-## Project Overview
-Agatha is a local-first TypeScript personal finance system tailored to Panama semi-monthly (`Q15`/`Q30`, USD/PAB 1:1) cash-flow management.
+Agatha is a local-first personal finance app for Panama's semi-monthly pay cycle (`Q15`/`Q30`, USD/PAB 1:1).
 
-## EGM Artifact Directory
-EGM artifact directory: docs/egm
+## Invariants
+- SQLite runs on `bun:sqlite` (WAL, `PRAGMA foreign_keys = ON`) through `drizzle-orm/bun-sqlite`. `better-sqlite3` and `db.backup()` are not used under Bun, so atomic backups use `VACUUM INTO ?`.
+- `src/core/` stays pure (no I/O, DB or React imports) so the money logic is testable in isolation. Amounts are integer cents (`Cents`) to avoid float rounding; civil dates are `YYYY-MM-DD` in `America/Panama` (UTC-5, no DST).
+- Ledger entries (`Income`, `RealExpense`, `Transfer`, `ReconciliationAdjustment`) are append-only so history can always be reconciled. A `Transfer` stores two zero-sum legs sharing `transfer_group_id`. Free Cash and the Dec 15 `$534.00` quarantine are computed projections, never stored.
+- `POST /api/capture` always requires a timing-safe `Authorization: Bearer <AGATHA_CAPTURE_TOKEN>`. Requests with proxy or tunnel headers (`CF-Connecting-IP`, `X-Forwarded-For`, `Forwarded`, `Tailscale-User-Login`) or a non-loopback `Host`/`Origin` need it too, because the server may be reached through a tunnel (`src/server/auth-guard.ts`).
+- Receipts (`src/storage/receipts.ts`) are validated by magic bytes (JPEG, PNG, WebP, PDF), max 10 MB, and images are downscaled to WebP (1600px, quality 80) with `sharp`. Windows `sharp` binaries have no HEIC.
+- AI clients never change balances directly: they read bounded summaries (≤ 4,000 tokens, PII redacted for cloud profiles) and submit Zod-validated proposals to `mutation_proposals` for human approval. The in-app chat stages category renames and recategorization as one `update_categories` proposal (`propose_category_changes`) and account or bank changes as one `update_accounts` proposal (`propose_account_changes`); each shows Approve/Reject in the chat and in Notifications.
 
-## Architecture & Invariants
-- **Runtime & DB:** Bun (`bun:sqlite` in WAL mode + `PRAGMA foreign_keys = ON`) + Drizzle ORM (`drizzle-orm/bun-sqlite`). Never use `better-sqlite3` or `db.backup()` (use `VACUUM INTO ?` for atomic SQLite backups).
-- **Pure Core (`src/core/`):** Zero I/O, zero DB, zero React imports. All monetary amounts use integer cents (`Cents`); all civil dates use `YYYY-MM-DD` in `America/Panama` (`UTC-5`, no DST).
-- **Accounting Separation:** Physical ledger entries (`Income`, `RealExpense`, `Transfer`, `ReconciliationAdjustment`) are append-only; `Transfer` entries always store two zero-sum legs sharing `transfer_group_id`. Virtual reservations (Free Cash, Dec 15 `$534.00` quarantine) are read-only deterministic projections.
-- **Security (`src/server/auth-guard.ts`):** `POST /api/capture` unconditionally requires a timing-safe `Authorization: Bearer <AGATHA_CAPTURE_TOKEN>`. Requests carrying proxy/tunnel headers (`CF-Connecting-IP`, `X-Forwarded-For`, `Forwarded`, `Tailscale-User-Login`) or non-loopback `Host`/`Origin` require Bearer auth.
-- **Receipts (`src/storage/receipts.ts`):** Validate by magic bytes (JPEG, PNG, WebP, PDF), max 10 MB, downscale images to WebP (max 1600px, quality 80) via `sharp`. Windows prebuilt `sharp` binaries exclude HEIC.
-- **AI Boundary:** External AI clients read bounded summaries (`<= 4,000` tokens, PII redacted by default for cloud profiles) and submit Zod-validated proposals to `mutation_proposals` (`src/services/proposal-service.ts` / `src/mcp/server.ts`). Never mutate balances directly without human approval. In the in-app chat, category renames and recategorization are staged as one `update_categories` proposal (`propose_category_changes`); account and bank creation or edits are staged as one `update_accounts` proposal (`propose_account_changes`); the chat never gets direct category, account or bank writes, and every staged proposal shows Approve/Reject in the chat and in Notifications.
-- **Frontend (`src/web/`):** React + Vite + Tailwind CSS v4 + shadcn/ui (`components.json`, `@/*` -> `./src/web/*`). Respect `prefers-reduced-motion` and keep financial tables dense with `tabular-nums`.
+## UI
+- Plain shadcn/ui on Base UI (`components.json`), no third-party registries. Check the `@shadcn` registry (shadcn MCP or `bunx --bun shadcn@latest search @shadcn -q "<term>"`) before building a component, and add it with `bunx --bun shadcn@latest add <name>`. Base UI triggers use `render`, not `asChild`.
+- Tables use the Data Table pattern (TanStack Table), navigation the shadcn Sidebar, create and edit flows a `Dialog`, destructive confirmations an `AlertDialog`.
+- Use semantic tokens (`bg-background`, `text-muted-foreground`, `bg-primary`). Dark mode is the `.dark` class, synced with the OS by the inline script in `index.html`. Respect `prefers-reduced-motion`; financial tables stay dense with `tabular-nums`.
 
-## UI Components (shadcn, Base UI)
-- UI is built with shadcn/ui on Base UI (`components.json`: style `base-nova`, preset `b1e5wCMQ6M`, icons `lucide`). Only plain shadcn: no third-party registries (no Aceternity, no Kibo UI).
-- The `shadcn` MCP server (`.mcp.json`) browses the `@shadcn` registry. Docs: https://ui.shadcn.com/docs/mcp
-- Before building or changing any UI piece, search the registry first: shadcn MCP tools, or `bunx --bun shadcn@latest search @shadcn -q "<term>"`, `bunx --bun shadcn@latest docs <component>` and `bunx --bun shadcn@latest view @shadcn/<name>`.
-- Install with `bunx --bun shadcn@latest add <name>`; components land in `src/web/components/ui/`. Base UI triggers use `render`, not `asChild`.
-- Tabular data uses the Data Table pattern (TanStack Table on top of `table`), never a bare `Table`: https://ui.shadcn.com/docs/components/base/data-table
-- Navigation uses the shadcn Sidebar: https://ui.shadcn.com/docs/components/base/sidebar
-- Create and edit flows open in a `Dialog`; destructive confirmations use `AlertDialog`.
-- Use semantic tokens (`bg-background`, `text-muted-foreground`, `bg-primary`); dark mode is the `.dark` class, kept in sync with the OS by the inline script in `index.html`.
-
-## Git & Directory Rules
-- Always keep `odd/`, `docs/design/`, `docs/designs/`, and `docs/egm/` gitignored.
-- Use Conventional Commits without AI attribution or `Co-Authored-By`.
-
-## Verification Commands
-```bash
-bun test                  # Unit, service, server, and E2E tests
-bun run typecheck         # tsc --noEmit
-bun run lint              # biome check src tests
-bun run build             # Vite production SPA + typecheck
-```
+## Repo
+- Keep `odd/`, `docs/design/`, `docs/designs/` and `docs/egm/` gitignored. EGM artifacts go in `docs/egm`.
+- Conventional Commits, without AI attribution or `Co-Authored-By`.
+- `scripts/check.sh` runs `bun test`, `bun run typecheck` and `bun run lint`; the Stop hook runs it when the working tree changed. `bun run build` is the slower production build.
