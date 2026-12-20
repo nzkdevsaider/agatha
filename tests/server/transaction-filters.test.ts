@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { transactions } from "../../src/db/schema";
 import { type TestEnv, createTestApp, createTestEnv } from "../helpers/test-env";
 
 let env: TestEnv | undefined;
@@ -83,6 +85,27 @@ describe("GET /api/transactions filters", () => {
       total: 4,
       items: ["Riba Smith groceries"],
     });
+  });
+
+  test("sort=recorded lists the most recently recorded movements first", async () => {
+    env = createTestEnv();
+    seedExpenses(env);
+    const { transactionId } = env.ledgerService.commitTransaction({
+      accountId: "acc-checking",
+      type: "RealExpense",
+      amountCents: 90000,
+      category: "Housing",
+      description: "Backdated rent",
+      occurredOn: "2026-11-20",
+    });
+    env.handle.db
+      .update(transactions)
+      .set({ createdAt: "2099-01-01T00:00:00.000Z" })
+      .where(eq(transactions.id, transactionId))
+      .run();
+
+    expect((await descriptions("?sort=recorded&limit=1")).items).toEqual(["Backdated rent"]);
+    expect((await descriptions("?limit=1")).items).toEqual(["Uber ride"]);
   });
 
   test("an impossible date is rejected", async () => {

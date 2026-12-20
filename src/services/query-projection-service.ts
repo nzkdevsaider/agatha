@@ -677,7 +677,11 @@ export class QueryProjectionService {
       .select()
       .from(transactions)
       .where(where)
-      .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt))
+      .orderBy(
+        ...(filter.sort === "recorded"
+          ? [desc(transactions.createdAt), desc(transactions.occurredOn)]
+          : [desc(transactions.occurredOn), desc(transactions.createdAt)]),
+      )
       .limit(filter.limit)
       .offset(filter.offset)
       .all();

@@ -290,13 +290,14 @@ export const QueryTransactionsFilterSchema = z.object({
   subscriptionId: z.string().min(1).optional(),
   category: CategoryNameSchema.optional(),
   bank: z.string().trim().min(1).max(80).optional(),
+  sort: z.enum(["occurred", "recorded"]).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(25),
   offset: z.coerce.number().int().nonnegative().default(0),
 });
 
 export type QueryTransactionsFilter = z.infer<typeof QueryTransactionsFilterSchema>;
 
-export const AiTransactionsQuerySchema = QueryTransactionsFilterSchema.extend({
+export const AiTransactionsQuerySchema = QueryTransactionsFilterSchema.omit({ sort: true }).extend({
   limit: z.coerce
     .number()
     .int()
