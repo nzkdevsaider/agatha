@@ -37,15 +37,15 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
         openingBalanceCents: 0,
         provider: "MASTERCARD",
         bank: "BAC Panama",
-        last4: "4821",
+        accountNumber: "4821",
         dueDay: 15,
         closingDay: 17,
         monthlyInterestBps: 200,
       }),
     });
     expect(accRes.status).toBe(201);
-    const createdAcc = (await accRes.json()) as { id: string; last4: string };
-    expect(createdAcc.last4).toBe("4821");
+    const createdAcc = (await accRes.json()) as { id: string; accountNumber: string };
+    expect(createdAcc.accountNumber).toBe("4821");
 
     // Update account bank name
     const patchAcc = await app.request(`http://127.0.0.1:3001/api/accounts/${createdAcc.id}`, {

@@ -28,7 +28,9 @@ describe("account and bank changes staged as proposals", () => {
           createAccounts: [
             { name: "Ahorro viaje", type: "Savings", openingBalanceCents: 10000, bank: "Banistmo" },
           ],
-          accountUpdates: [{ accountId: "acc-checking", name: "Cuenta principal", last4: "1234" }],
+          accountUpdates: [
+            { accountId: "acc-checking", name: "Cuenta principal", accountNumber: "1234" },
+          ],
         },
       },
     });
@@ -49,7 +51,7 @@ describe("account and bank changes staged as proposals", () => {
     expect(savings).toMatchObject({ type: "Savings", bank: "Banistmo", balanceCents: 10000 });
     expect(accountsAfter.find((a) => a.id === "acc-checking")).toMatchObject({
       name: "Cuenta principal",
-      last4: "1234",
+      accountNumber: "1234",
     });
     expect(env.bankService.get(bank.id).name).toBe("Banco General");
   });

@@ -65,6 +65,17 @@ export function createAtomicBackup(options: {
   return { snapshotDir, dbSnapshotPath, receiptCount, createdAt };
 }
 
+export function backupBeforeHistoryChange(
+  options: { handle: AgathaDbHandle; dataDir: string; backupDir: string },
+  kind: "initial" | "change",
+) {
+  createAtomicBackup({
+    handle: options.handle,
+    dataDir: options.dataDir,
+    backupDir: path.join(options.backupDir, kind === "initial" ? "history-initial" : "history"),
+  });
+}
+
 export class AutoBackupScheduler {
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastBackupAt: string | null = null;
@@ -152,8 +163,8 @@ export class AutoBackupScheduler {
 }
 
 if (import.meta.main) {
-  const dataDir = process.env.AGATHA_DATA_DIR ?? "./data";
-  const backupDir = process.env.AGATHA_BACKUP_DIR ?? "./backups";
+  const dataDir = process.env.AGATHA_DATA_DIR || "./data";
+  const backupDir = process.env.AGATHA_BACKUP_DIR || "./backups";
   const handle = openAgathaDb();
   try {
     const res = createAtomicBackup({ handle, dataDir, backupDir });

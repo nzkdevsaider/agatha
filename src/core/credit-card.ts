@@ -8,6 +8,7 @@ import {
   makeCivilDate,
   parseCivilDate,
 } from "./calendar";
+import { invalid } from "./errors";
 import { type Cents, cents, multiplyBps, subCents } from "./money";
 
 export interface CreditCardCycleInput {
@@ -104,6 +105,23 @@ export function computeReconciliationDelta(
   actualBankStatementDebtCents: Cents,
 ): Cents {
   return subCents(actualBankStatementDebtCents, projectedDebtCents);
+}
+
+export function lastFourDigits(accountNumber: string | null | undefined): string | null {
+  const digits = accountNumber?.replace(/\D/g, "") ?? "";
+  return digits.length >= 4 ? digits.slice(-4) : null;
+}
+
+export function assertStorableAccountNumber(
+  type: string,
+  accountNumber: string | null | undefined,
+) {
+  if (type === "CreditCard" && accountNumber && !/^\d{4}$/.test(accountNumber)) {
+    throw invalid(
+      "CARD_NUMBER_NOT_ALLOWED",
+      "A credit card account keeps only its last four digits",
+    );
+  }
 }
 
 export function cardLabel(bank: string | null, last4: string | null): string {

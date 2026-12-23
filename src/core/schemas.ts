@@ -80,6 +80,7 @@ export const ObligationHistoryQuerySchema = z.object({
   from: CivilDateSchema.optional(),
   to: CivilDateSchema.optional(),
   payCycleId: PayCycleIdSchema.optional(),
+  beforePayCycleId: PayCycleIdSchema.optional(),
   status: ObligationStatusSchema.optional(),
   today: CivilDateSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -120,17 +121,22 @@ export type UpdateCategoriesInput = z.infer<typeof UpdateCategoriesInputSchema>;
 
 export const BankNameSchema = z.string().trim().min(1).max(80);
 
+const AccountNumberSchema = z
+  .string()
+  .trim()
+  .max(34)
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9 -]*$/,
+    "Account number accepts letters, digits, spaces and hyphens",
+  );
+
 export const CreateAccountInputSchema = z.object({
   name: z.string().min(1).max(80),
   type: AccountTypeSchema,
   openingBalanceCents: CentsSchema.default(0),
   provider: z.string().max(40).nullable().optional(),
   bank: z.string().max(80).nullable().optional(),
-  last4: z
-    .string()
-    .regex(/^\d{4}$/, "last4 must be 4 digits")
-    .nullable()
-    .optional(),
+  accountNumber: AccountNumberSchema.nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
   closingDay: z.number().int().min(1).max(31).nullable().optional(),
   monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
@@ -142,11 +148,7 @@ export const UpdateAccountInputSchema = z.object({
   name: z.string().min(1).max(80).optional(),
   provider: z.string().max(40).nullable().optional(),
   bank: z.string().max(80).nullable().optional(),
-  last4: z
-    .string()
-    .regex(/^\d{4}$/, "last4 must be 4 digits")
-    .nullable()
-    .optional(),
+  accountNumber: AccountNumberSchema.nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
   closingDay: z.number().int().min(1).max(31).nullable().optional(),
   monthlyInterestBps: z.number().int().min(0).max(5000).nullable().optional(),
@@ -481,7 +483,7 @@ export const OfxCommitRequestSchema = z.object({
 
 export type OfxCommitRequest = z.infer<typeof OfxCommitRequestSchema>;
 
-export const AiProviderSchema = z.enum(["ollama", "gemini", "opencode", "custom"]);
+export const AiProviderSchema = z.enum(["ollama", "gemini", "custom"]);
 
 export type AiProvider = z.infer<typeof AiProviderSchema>;
 
@@ -495,9 +497,18 @@ export const AiConfigUpdateSchema = z.object({
 
 export type AiConfigUpdate = z.infer<typeof AiConfigUpdateSchema>;
 
+export const DatabaseWipeSchema = z.object({ confirm: z.literal("DELETE") });
+
+export const LedgerCommitActionSchema = z.object({
+  operationId: z.string().min(1),
+  expectedHead: z.string().length(64),
+});
+
 export const AiChatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().min(1).max(4000),
+  images: z.array(z.string().startsWith("data:image/").max(14_000_000)).max(3).optional(),
+  hadImages: z.boolean().optional(),
 });
 
 export const AiChatRequestSchema = z.object({

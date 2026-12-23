@@ -194,7 +194,7 @@ describe("card and debt account stay in sync", () => {
     const card = (await send(app, "POST", "/api/cards", NEW_CREDIT_CARD)).body.item as CardBody;
     const patched = await send(app, "PATCH", `/api/accounts/${card.accountId}`, {
       name: "Renamed card",
-      last4: "2222",
+      accountNumber: "2222",
       bank: "Other bank",
     });
     expect(patched.status).toBe(200);
@@ -208,16 +208,16 @@ describe("card and debt account stay in sync", () => {
       bank: "Other bank",
     });
   });
-  test("editing a legacy credit account with a malformed last4 keeps its card valid", async () => {
+  test("a long number on a credit account only gives its card the last four digits", async () => {
     env = createTestEnv();
-    env.handle.sqlite.run("UPDATE accounts SET last4 = '12345' WHERE id = 'acc-credit'");
+    env.handle.sqlite.run("UPDATE accounts SET account_number = '12345' WHERE id = 'acc-credit'");
     const app = createTestApp(env);
     const patched = await send(app, "PATCH", "/api/accounts/acc-credit", { name: "Legacy" });
     expect(patched.status).toBe(200);
     const cards = (await send(app, "GET", "/api/cards")).body.items as CardBody[];
     expect(cards.find((item) => item.id === "card-acc-credit")).toMatchObject({
       description: "Credit Card",
-      last4: null,
+      last4: "2345",
     });
   });
 });

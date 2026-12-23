@@ -10,6 +10,7 @@ import {
   parsePayCycleId,
   prevPayCycle,
 } from "../core/calendar";
+import { lastFourDigits } from "../core/credit-card";
 import {
   computeCreditCardCycleInfo,
   estimateMonthlyInterestCents,
@@ -37,6 +38,7 @@ import {
   type QueryTransactionsFilter,
 } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
+import { isEmptied } from "../db/emptied";
 import {
   accounts,
   auditEvents,
@@ -88,6 +90,10 @@ export interface VirtualTentativeMovement {
     afterBalanceCents: Cents;
   };
 }
+
+const revertedIds = sql`(select r.reverses_id from transactions r where r.reverses_id is not null and r.id not in (select reverses_id from transactions where reverses_id is not null))`;
+const notReverted = sql`${transactions.id} not in ${revertedIds}`;
+const adjustmentNotReverted = sql`(${statementSnapshots.adjustmentTransactionId} is null or ${statementSnapshots.adjustmentTransactionId} not in ${revertedIds})`;
 
 export class QueryProjectionService {
   constructor(
@@ -294,6 +300,8 @@ export class QueryProjectionService {
     if (filter.from) conditions.push(gte(cycleObligations.dueDate, filter.from));
     if (filter.to) conditions.push(lte(cycleObligations.dueDate, filter.to));
     if (filter.payCycleId) conditions.push(eq(cycleObligations.payCycleId, filter.payCycleId));
+    if (filter.beforePayCycleId)
+      conditions.push(lt(cycleObligations.payCycleId, filter.beforePayCycleId));
     const matching = this.handle.db
       .select()
       .from(cycleObligations)
@@ -393,7 +401,7 @@ export class QueryProjectionService {
     const cycleIncomeRows = this.handle.db
       .select()
       .from(transactions)
-      .where(eq(transactions.payCycleId, payCycleId))
+      .where(and(eq(transactions.payCycleId, payCycleId), notReverted))
       .all()
       .filter((t) => t.type === "Income");
 
@@ -435,7 +443,7 @@ export class QueryProjectionService {
     const cycleTx = this.handle.db
       .select()
       .from(transactions)
-      .where(eq(transactions.payCycleId, payCycleId))
+      .where(and(eq(transactions.payCycleId, payCycleId), notReverted))
       .all();
 
     let discretionarySpent = 0;
@@ -466,7 +474,7 @@ export class QueryProjectionService {
           this.handle.db
             .select()
             .from(statementSnapshots)
-            .where(eq(statementSnapshots.accountId, card.id))
+            .where(and(eq(statementSnapshots.accountId, card.id), adjustmentNotReverted))
             .orderBy(desc(statementSnapshots.createdAt))
             .get()?.deltaCents ?? 0,
         ),
@@ -521,7 +529,7 @@ export class QueryProjectionService {
       creditLimitCents: creditLimits.get(a.id) ?? null,
       provider: a.provider,
       bank: redactPii ? "[REDACTED]" : a.bank,
-      last4: redactPii ? "****" : a.last4,
+      accountNumber: redactPii ? "****" : forAi ? lastFourDigits(a.accountNumber) : a.accountNumber,
       dueDay: a.dueDay,
       closingDay: a.closingDay,
       monthlyInterestBps: a.monthlyInterestBps,
@@ -558,7 +566,13 @@ export class QueryProjectionService {
     return this.handle.db
       .select({ category: transactions.category, amountCents: spentCents })
       .from(transactions)
-      .where(and(eq(transactions.payCycleId, payCycleId), eq(transactions.type, "RealExpense")))
+      .where(
+        and(
+          eq(transactions.payCycleId, payCycleId),
+          eq(transactions.type, "RealExpense"),
+          notReverted,
+        ),
+      )
       .groupBy(transactions.category)
       .orderBy(desc(spentCents), asc(transactions.category))
       .all()
@@ -603,8 +617,10 @@ export class QueryProjectionService {
       today,
       expectedNetIncomePerCycleCents:
         params?.expectedNetIncomePerCycleCents ??
-        this.options.expectedNetIncomePerCycleCents ??
-        cents(DEFAULT_SEED_CONFIG.expectedBiweeklyNetCents),
+        (isEmptied(this.handle)
+          ? cents(0)
+          : (this.options.expectedNetIncomePerCycleCents ??
+            cents(DEFAULT_SEED_CONFIG.expectedBiweeklyNetCents))),
       templates,
     });
     return {

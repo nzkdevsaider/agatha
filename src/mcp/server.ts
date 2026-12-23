@@ -17,10 +17,12 @@ import { AuditService } from "../services/audit-service";
 import { BankService } from "../services/bank-service";
 import { CatalogService } from "../services/catalog-service";
 import { CategoryService } from "../services/category-service";
+import { LedgerHistory } from "../services/ledger-history";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
 import { SettingsService } from "../services/settings-service";
+import { backupBeforeHistoryChange } from "../storage/backup";
 
 export function createAgathaMcpServer(deps: ModuleDeps & { redactPii?: boolean }): McpServer {
   const redactPii = deps.redactPii ?? process.env.AGATHA_AI_REDACT_PII !== "false";
@@ -101,10 +103,20 @@ export function createAgathaMcpServer(deps: ModuleDeps & { redactPii?: boolean }
 if (import.meta.main) {
   const handle = openAgathaDb();
   seedAgathaDb(handle);
+  new LedgerHistory(handle, (kind) =>
+    backupBeforeHistoryChange(
+      {
+        handle,
+        dataDir: process.env.AGATHA_DATA_DIR || "./data",
+        backupDir: process.env.AGATHA_BACKUP_DIR || "./backups",
+      },
+      kind,
+    ),
+  ).initialize();
   const ledgerService = new LedgerService(handle);
   const queryService = new QueryProjectionService(handle, ledgerService, {
     expectedNetIncomePerCycleCents: cents(
-      loadSeedConfig(process.env.AGATHA_DATA_DIR ?? "./data").expectedBiweeklyNetCents,
+      loadSeedConfig(process.env.AGATHA_DATA_DIR || "./data").expectedBiweeklyNetCents,
     ),
   });
 

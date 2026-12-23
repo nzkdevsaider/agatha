@@ -168,13 +168,17 @@ describe("MCP tools", () => {
     }
   });
 
-  test("list_accounts redacts bank and last4", async () => {
+  test("list_accounts redacts bank and account number", async () => {
     const { client } = await connect();
     const result = await client.callTool({ name: "list_accounts", arguments: {} });
     const checking = JSON.parse(textOf(result)).data.accounts.find(
       (account: { id: string }) => account.id === "acc-checking",
     );
-    expect(checking).toMatchObject({ bank: "[REDACTED]", last4: "****", name: expect.any(String) });
+    expect(checking).toMatchObject({
+      bank: "[REDACTED]",
+      accountNumber: "****",
+      name: expect.any(String),
+    });
   });
 
   test("list_cards returns the seeded credit card with bank and last4 redacted", async () => {

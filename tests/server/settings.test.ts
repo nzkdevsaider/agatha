@@ -42,6 +42,22 @@ describe("settings", () => {
     );
   });
 
+  test("offers the theme, following the OS by default", async () => {
+    env = createTestEnv();
+    const app = createTestApp(env);
+    const { items } = (await (await app.request("/api/settings")).json()) as {
+      items: SettingItem[];
+    };
+    expect(items).toContainEqual(
+      expect.objectContaining({ key: "general.theme", type: "select", value: "system" }),
+    );
+    const save = await app.request("/api/settings", {
+      method: "PATCH",
+      ...json({ key: "general.theme", value: "sepia" }),
+    });
+    expect(save.status).toBe(400);
+  });
+
   test("turns private mode on and keeps it after a restart", async () => {
     env = createTestEnv();
     const save = await createTestApp(env).request("/api/settings", {
@@ -164,23 +180,12 @@ describe("AI connection profiles", () => {
     expect(await back.json()).toMatchObject({ provider: "ollama", model: "llama3.1:8b" });
   });
 
-  test("accepts the OpenCode provider", async () => {
+  test("rejects a provider outside Ollama, Gemini and Custom", async () => {
     env = createTestEnv();
     const res = await createTestApp(env).request("/api/ai/config", {
       method: "PATCH",
-      ...json({
-        provider: "opencode",
-        baseUrl: "https://opencode.ai/inference/openai/v1",
-        model: "glm-5.3",
-        apiKey: "opencode-key",
-      }),
+      ...json({ provider: "opencode" }),
     });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({
-      provider: "opencode",
-      baseUrl: "https://opencode.ai/inference/openai/v1",
-      model: "glm-5.3",
-      hasApiKey: true,
-    });
+    expect(res.status).toBe(400);
   });
 });

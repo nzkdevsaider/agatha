@@ -17,7 +17,7 @@ describe("AI connection test", () => {
     return (async (url: string, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
       calls.push({ url, auth: headers.Authorization });
-      return new Response(JSON.stringify({ data: [{ id: "glm-5.3" }] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ id: "gemini-2.5-flash" }] }), { status: 200 });
     }) as typeof fetch;
   }
 
@@ -30,19 +30,22 @@ describe("AI connection test", () => {
     );
 
     const res = await ai.testConnection({
-      provider: "opencode",
-      baseUrl: "https://opencode.ai/inference/openai/v1/",
-      model: "glm-5.3",
+      provider: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      model: "gemini-2.5-flash",
       apiKey: "draft-key",
     });
 
     expect(res).toMatchObject({
       ok: true,
-      baseUrl: "https://opencode.ai/inference/openai/v1",
-      model: "glm-5.3",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      model: "gemini-2.5-flash",
     });
     expect(calls).toEqual([
-      { url: "https://opencode.ai/inference/openai/v1/models", auth: "Bearer draft-key" },
+      {
+        url: "https://generativelanguage.googleapis.com/v1beta/openai/models",
+        auth: "Bearer draft-key",
+      },
     ]);
     expect(ai.getPublicConfig()).toMatchObject({
       provider: "ollama",
@@ -54,19 +57,39 @@ describe("AI connection test", () => {
     const calls: Array<{ url: string; auth?: string }> = [];
     const ai = new AiChatService(env, undefined, recordingFetch(calls));
     ai.updateConfig({
-      provider: "opencode",
-      baseUrl: "https://opencode.ai/inference/openai/v1",
-      model: "glm-5.3",
+      provider: "gemini",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      model: "gemini-2.5-flash",
       apiKey: "saved-key",
     });
     ai.updateConfig({ provider: "ollama", baseUrl: "http://127.0.0.1:11434/v1" });
 
-    await ai.testConnection({ provider: "opencode", model: "glm-5.3" });
+    await ai.testConnection({ provider: "gemini", model: "gemini-2.5-flash" });
 
     expect(calls[0]).toEqual({
-      url: "https://opencode.ai/inference/openai/v1/models",
+      url: "https://generativelanguage.googleapis.com/v1beta/openai/models",
       auth: "Bearer saved-key",
     });
+  });
+
+  test("moves a connection saved with a removed provider to Custom", () => {
+    env.settingsService.write("ai.connection", {
+      provider: "opencode",
+      redactPii: true,
+      profiles: {
+        opencode: { baseUrl: "https://example.test/v1", model: "glm-5.3", apiKey: "saved-key" },
+      },
+    });
+
+    const config = new AiChatService(env).getPublicConfig();
+
+    expect(config).toMatchObject({
+      provider: "custom",
+      baseUrl: "https://example.test/v1",
+      model: "glm-5.3",
+      hasApiKey: true,
+    });
+    expect(Object.keys(config.profiles)).toEqual(["custom"]);
   });
 
   test("without a draft it tests the saved connection", async () => {

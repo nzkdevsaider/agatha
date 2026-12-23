@@ -28,7 +28,9 @@ import {
   CreateSubscriptionInputSchema,
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
+  DatabaseWipeSchema,
   DeleteBankInputSchema,
+  LedgerCommitActionSchema,
   MobileCaptureInputSchema,
   NotificationIdSchema,
   ObligationHistoryQuerySchema,
@@ -57,13 +59,19 @@ import { BankService } from "../services/bank-service";
 import { CatalogService } from "../services/catalog-service";
 import { CategoryService } from "../services/category-service";
 import { DashboardService } from "../services/dashboard-service";
+import { wipeDatabase } from "../services/database-wipe";
 import { ImportService } from "../services/import-service";
+import { LedgerHistory } from "../services/ledger-history";
 import type { LedgerService } from "../services/ledger-service";
 import type { NotificationService } from "../services/notification-service";
 import type { ProposalService } from "../services/proposal-service";
 import type { QueryProjectionService } from "../services/query-projection-service";
 import { SettingsService } from "../services/settings-service";
-import { type AutoBackupScheduler, createAtomicBackup } from "../storage/backup";
+import {
+  type AutoBackupScheduler,
+  backupBeforeHistoryChange,
+  createAtomicBackup,
+} from "../storage/backup";
 import type { ReceiptStore } from "../storage/receipts";
 import { createAuthGuard } from "./auth-guard";
 
@@ -253,6 +261,29 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const body = PayObligationInputSchema.parse(await c.req.json());
     const result = deps.ledgerService.payObligation(obligationId, body, "user:ui");
     return c.json(result, 200);
+  });
+
+  app.post("/api/database/wipe", async (c) => {
+    if (!c.req.header("content-type")?.startsWith("application/json")) {
+      throw invalid("JSON_REQUIRED", "Send the confirmation as application/json");
+    }
+    DatabaseWipeSchema.parse(await c.req.json());
+    wipeDatabase(deps);
+    return c.json({ wiped: true }, 200);
+  });
+
+  const history = new LedgerHistory(deps.handle, (kind) => backupBeforeHistoryChange(deps, kind));
+
+  app.get("/api/ledger/commits", (c) => c.json(history.list()));
+
+  app.post("/api/ledger/commits/drop", async (c) => {
+    const { operationId, expectedHead } = LedgerCommitActionSchema.parse(await c.req.json());
+    return c.json(history.drop(operationId, expectedHead), 200);
+  });
+
+  app.post("/api/ledger/commits/reset", async (c) => {
+    const { operationId, expectedHead } = LedgerCommitActionSchema.parse(await c.req.json());
+    return c.json(history.resetTo(operationId, expectedHead), 200);
   });
 
   app.post("/api/obligations/:id/unpay", (c) => {
@@ -597,6 +628,13 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     );
     return c.json(status, status.ok ? 200 : 502);
   });
+
+  app.post("/api/ai/models", async (c) => {
+    const raw = await c.req.text();
+    return c.json(await aiChat.listModels(raw ? AiConfigUpdateSchema.parse(JSON.parse(raw)) : {}));
+  });
+
+  app.get("/api/ai/capabilities", async (c) => c.json(await aiChat.capabilities()));
 
   app.post("/api/ai/chat", async (c) => {
     const body = AiChatRequestSchema.parse(await c.req.json());

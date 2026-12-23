@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 
+const WIPE_PATH = "/api/database/wipe";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 function timingSafeEqualString(a: string, b: string): boolean {
@@ -26,6 +27,10 @@ function isLoopbackOriginHeader(originHeader: string | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+function isSameOrigin(originHeader: string | undefined, hostHeader: string | undefined): boolean {
+  return !originHeader || URL.parse(originHeader)?.host === hostHeader?.toLowerCase();
 }
 
 function hasTunnelOrProxyHeaders(headers: Headers): boolean {
@@ -64,7 +69,7 @@ export function createAuthGuard(options: { captureToken?: string }): MiddlewareH
     const loopbackOrigin = isLoopbackOriginHeader(c.req.header("origin"));
 
     if (isProxied || !loopbackHost || !loopbackOrigin) {
-      if (!isTokenValid) {
+      if (!isTokenValid || path === WIPE_PATH) {
         return c.json(
           {
             error: "FORBIDDEN",
@@ -73,6 +78,10 @@ export function createAuthGuard(options: { captureToken?: string }): MiddlewareH
           403,
         );
       }
+    }
+
+    if (path === WIPE_PATH && !isSameOrigin(c.req.header("origin"), c.req.header("host"))) {
+      return c.json({ error: "FORBIDDEN", message: "Only Agatha itself can erase its data" }, 403);
     }
 
     await next();

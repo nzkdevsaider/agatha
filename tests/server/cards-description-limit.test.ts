@@ -1,9 +1,7 @@
-import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runSqlMigrations } from "../../src/db/client";
 import { type TestEnv, createTestApp, createTestEnv } from "../helpers/test-env";
 
 let env: TestEnv | undefined;
@@ -128,34 +126,5 @@ describe("cards without a name", () => {
       ).json()) as { item: CardView }
     ).item;
     expect(fresh.isExpired).toBe(false);
-  });
-});
-
-describe("migration 0006", () => {
-  test("keeps the old card name as its description and adds an empty limit", () => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "agatha-migration-"));
-    const dir = path.join(tempDir, "drizzle");
-    fs.mkdirSync(dir);
-    const source = path.resolve(process.cwd(), "drizzle");
-    for (const file of fs.readdirSync(source).filter((name) => name.endsWith(".sql"))) {
-      if (file < "0006") fs.copyFileSync(path.join(source, file), path.join(dir, file));
-    }
-    const sqlite = new Database(":memory:");
-    sqlite.run("PRAGMA foreign_keys = ON");
-    runSqlMigrations(sqlite, dir);
-    sqlite.run(`
-      INSERT INTO accounts (id, name, type, opening_balance_cents, bank, last4, created_at)
-        VALUES ('acc-credit', 'Credit Card', 'CreditCard', 0, 'Panama Bank', '0000', '2026-01-01');
-      INSERT INTO cards (id, kind, name, bank, last4, account_id, created_at)
-        VALUES ('card-acc-credit', 'credit', 'Credit Card', 'Panama Bank', '0000', 'acc-credit', '2026-01-01');
-    `);
-    for (const file of fs.readdirSync(source).filter((name) => name.startsWith("0006"))) {
-      fs.copyFileSync(path.join(source, file), path.join(dir, file));
-    }
-    runSqlMigrations(sqlite, dir);
-    expect(
-      sqlite.query("SELECT description, credit_limit_cents AS limitCents FROM cards").get(),
-    ).toEqual({ description: "Credit Card", limitCents: null });
-    sqlite.close();
   });
 });

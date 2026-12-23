@@ -36,6 +36,7 @@ import {
   transactions,
 } from "../db/schema";
 import { ensureCategory } from "./category-service";
+import { sealCommit } from "./commit-log";
 
 export interface CommitResult {
   transactionId: string;
@@ -51,6 +52,7 @@ export interface TransactionLinks {
 }
 
 export interface ReverseTransactionOptions {
+  operationId?: string;
   occurredOn: CreateTransactionInput["occurredOn"];
   descriptionPrefix: string;
   actor: string;
@@ -64,6 +66,8 @@ export interface UnpayResult {
   beforeBalances: Record<string, Cents>;
   afterBalances: Record<string, Cents>;
 }
+
+export const newOperationId = () => `op-${crypto.randomUUID()}`;
 
 export class LedgerService {
   constructor(private readonly handle: AgathaDbHandle) {}
@@ -110,6 +114,8 @@ export class LedgerService {
     input: CreateTransactionInput,
     actor: string,
     linksOverride?: TransactionLinks,
+    operationId = newOperationId(),
+    origin: { reversesId?: string; replacesId?: string } = {},
   ): CommitResult {
     const beforeBalances = this.getAccountBalances();
     const now = new Date().toISOString();
@@ -136,6 +142,8 @@ export class LedgerService {
           postedOn,
           payCycleId,
           transferGroupId,
+          operationId,
+          ...origin,
           receiptId: input.receiptId ?? null,
           externalFitId: index === 0 ? (input.externalFitId ?? null) : null,
           ...links,
@@ -170,6 +178,7 @@ export class LedgerService {
         createdAt: now,
       })
       .run();
+    sealCommit(this.handle, operationId);
 
     return {
       transactionId: primaryId,
@@ -219,6 +228,7 @@ export class LedgerService {
       .where(eq(transactions.id, transactionId))
       .get();
     if (!original) return false;
+    const operationId = options.operationId ?? newOperationId();
     const legs = original.transferGroupId
       ? this.handle.db
           .select()
@@ -245,6 +255,8 @@ export class LedgerService {
               cardId: leg.cardId,
               subscriptionId: leg.subscriptionId,
             },
+        operationId,
+        { reversesId: leg.id },
       );
     }
     return true;
@@ -269,7 +281,26 @@ export class LedgerService {
     return tx.immediate();
   }
 
-  unpayObligationInTx(obligationId: string, actor: string): UnpayResult {
+  private sealObligationChange(operationId: string, before: typeof cycleObligations.$inferSelect) {
+    const { actualCents, status, transactionId, receiptId, paidOn, tentativeDismissed } = before;
+    sealCommit(this.handle, operationId, {
+      obligationId: before.id,
+      obligationBefore: JSON.stringify({
+        actualCents,
+        status,
+        transactionId,
+        receiptId,
+        paidOn,
+        tentativeDismissed,
+      }),
+    });
+  }
+
+  unpayObligationInTx(
+    obligationId: string,
+    actor: string,
+    operationId = newOperationId(),
+  ): UnpayResult {
     const ob = this.getObligationOrThrow(obligationId);
     if (!isObligationPaid(ob)) {
       throw conflict("OBLIGATION_NOT_PAID", "Obligation has not been paid");
@@ -280,6 +311,7 @@ export class LedgerService {
         occurredOn: formatCivilDate(new Date()),
         descriptionPrefix: "Payment reversal",
         actor,
+        operationId,
         payCycleId: ob.payCycleId as PayCycleId,
       });
     }
@@ -295,6 +327,7 @@ export class LedgerService {
       })
       .where(eq(cycleObligations.id, obligationId))
       .run();
+    if (ob.transactionId) this.sealObligationChange(operationId, ob);
     return {
       reversedTransactionId: ob.transactionId,
       ledgerRevision: this.getLedgerRevision(),
@@ -354,6 +387,7 @@ export class LedgerService {
       throw notFound("TEMPLATE_NOT_FOUND", `Template not found for obligation: ${obligationId}`);
     }
 
+    const operationId = newOperationId();
     const commitRes = this.commitTransactionInTx(
       {
         accountId: input.accountId,
@@ -372,6 +406,8 @@ export class LedgerService {
         obligationId,
       },
       actor,
+      undefined,
+      operationId,
     );
 
     const status = input.receiptId ? "PaidWithProof" : "PaidUnverified";
@@ -386,6 +422,7 @@ export class LedgerService {
       })
       .where(eq(cycleObligations.id, obligationId))
       .run();
+    this.sealObligationChange(operationId, ob);
 
     return commitRes;
   }
@@ -423,6 +460,7 @@ export class LedgerService {
       cents(input.actualStatementDebtCents),
     );
 
+    const operationId = newOperationId();
     let adjustmentTxId: string | null = null;
     let revision = this.getLedgerRevision();
 
@@ -441,6 +479,8 @@ export class LedgerService {
           postedOn: input.statementClosingDate,
         },
         actor,
+        undefined,
+        operationId,
       );
       adjustmentTxId = res.transactionId;
       revision = res.ledgerRevision;
@@ -461,6 +501,7 @@ export class LedgerService {
         createdAt: new Date().toISOString(),
       })
       .run();
+    sealCommit(this.handle, operationId, { snapshotId });
 
     return {
       snapshotId,

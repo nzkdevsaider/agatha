@@ -4,6 +4,7 @@ const CHARS_PER_TOKEN = 4;
 
 const PII_MASKS: Record<string, string> = {
   bank: "[REDACTED]",
+  accountNumber: "****",
   last4: "****",
   holderName: "[REDACTED]",
   externalFitId: "[REDACTED]",

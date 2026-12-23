@@ -5,7 +5,8 @@ import type { AgathaDbHandle } from "../db/client";
 import { auditEvents } from "../db/schema";
 import type { LedgerService } from "./ledger-service";
 
-const SENSITIVE_KEY_PATTERN = /(api[_-]?key|token|secret|password|authorization|cookie)/i;
+const SENSITIVE_KEY_PATTERN =
+  /(api[_-]?key|token|secret|password|authorization|cookie|account[_-]?number)/i;
 const MAX_DETAILS_CHARS = 4096;
 
 function sanitizeValue(value: unknown, depth = 0): unknown {

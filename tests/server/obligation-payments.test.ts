@@ -270,6 +270,23 @@ describe("obligation history", () => {
     expect((page.body.items as ObligationView[]).length).toBe(2);
     expect(page.body.totalCount as number).toBeGreaterThan(2);
   });
+
+  test("lists only cycles before a given cycle", async () => {
+    const app = setup();
+    await cycleObligations(app, "2026-11-Q15");
+    await cycleObligations(app, "2026-12-Q15");
+
+    const res = await send(
+      app,
+      "GET",
+      `/api/obligations/history?today=${TODAY}&beforePayCycleId=2026-12-Q15`,
+    );
+    expect(res.status).toBe(200);
+    const cycles = new Set((res.body.items as ObligationView[]).map((o) => o.payCycleId));
+    expect(cycles.has("2026-11-Q15")).toBe(true);
+    expect(cycles.has("2026-12-Q15")).toBe(false);
+    expect(res.body.totalCount).toBe((res.body.items as ObligationView[]).length);
+  });
 });
 
 describe("audit", () => {

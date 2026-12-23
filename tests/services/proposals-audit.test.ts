@@ -140,7 +140,7 @@ describe("services: ledger, proposals, audit trail, PII redaction, and atomic ba
     });
     const checking = cloudSummary.accounts.find((a) => a.id === "acc-checking");
     expect(checking?.bank).toBe("[REDACTED]");
-    expect(checking?.last4).toBe("****");
+    expect(checking?.accountNumber).toBe("****");
 
     expect(runIntegrityCheck(env.handle.sqlite).ok).toBe(true);
 

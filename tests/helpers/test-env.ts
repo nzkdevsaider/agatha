@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { type AgathaDbHandle, openAgathaDb } from "../../src/db/client";
-import { seedAgathaDb } from "../../src/db/seed";
+import { DEFAULT_SEED_CONFIG, seedAgathaDb } from "../../src/db/seed";
 import { createNotificationService, moduleSettingDefinitions } from "../../src/modules/registry";
 import { type AgathaAppDeps, createAgathaApp } from "../../src/server/routes";
 import { AuditService } from "../../src/services/audit-service";
@@ -45,7 +45,7 @@ export function createTestEnv(): TestEnv {
     dbPath: path.join(dataDir, "agatha.db"),
     migrationsDir: path.resolve(process.cwd(), "drizzle"),
   });
-  seedAgathaDb(handle);
+  seedAgathaDb(handle, DEFAULT_SEED_CONFIG);
 
   const ledgerService = new LedgerService(handle);
   const queryService = new QueryProjectionService(handle, ledgerService);

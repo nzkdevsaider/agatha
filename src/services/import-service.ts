@@ -5,7 +5,7 @@ import type { OfxCommitRequest } from "../core/schemas";
 import type { AgathaDbHandle } from "../db/client";
 import { accounts, transactions } from "../db/schema";
 import type { AuditService } from "./audit-service";
-import type { LedgerService } from "./ledger-service";
+import { type LedgerService, newOperationId } from "./ledger-service";
 
 type TransactionRow = typeof transactions.$inferSelect;
 
@@ -102,6 +102,7 @@ export class ImportService {
       let skippedCount = 0;
       const createdTransactionIds: string[] = [];
 
+      const operationId = newOperationId();
       request.items.forEach((item, index) => {
         if (item.decision === "skip") {
           skippedCount++;
@@ -113,6 +114,7 @@ export class ImportService {
             descriptionPrefix: "OFX replace reversal",
             actor: IMPORT_ACTOR,
             asReconciliation: true,
+            operationId,
           });
           if (reversed) replacedCount++;
         }
@@ -132,6 +134,12 @@ export class ImportService {
                 : item.fitId,
           },
           IMPORT_ACTOR,
+          undefined,
+          operationId,
+          {
+            replacesId:
+              item.decision === "replace" ? (item.replaceTransactionId ?? undefined) : undefined,
+          },
         );
         createdTransactionIds.push(commitRes.transactionId);
         importedCount++;

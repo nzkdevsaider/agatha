@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { CivilDate } from "../core/calendar";
+import { assertStorableAccountNumber, lastFourDigits } from "../core/credit-card";
 import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
 import { DomainError, conflict, notFound } from "../core/errors";
 import { computeTransactionLegs } from "../core/ledger";
@@ -25,7 +26,7 @@ import {
 import type { BankService } from "./bank-service";
 import type { CatalogService } from "./catalog-service";
 import type { CategoryService } from "./category-service";
-import type { LedgerService } from "./ledger-service";
+import { type LedgerService, newOperationId } from "./ledger-service";
 
 export type ProposalErrorCode =
   | "NOT_FOUND"
@@ -82,6 +83,12 @@ const changedValues = (values: Array<string | number | null | undefined>) =>
   values.map((value) =>
     value === null || value === undefined || value === "" ? "—" : String(value),
   );
+
+function shown<T>(field: string, value: T): T | string {
+  return field === "accountNumber" && typeof value === "string"
+    ? `•••• ${lastFourDigits(value) ?? ""}`
+    : value;
+}
 
 export class ProposalService {
   constructor(
@@ -423,11 +430,16 @@ export class ProposalService {
         throw conflict("BANK_NAME_TAKEN", `Bank ${name} already exists`, { name });
       }
     }
-    const accountIds = new Set(this.catalogService.listAccounts().map((account) => account.id));
-    for (const { accountId } of changes.accountUpdates) {
-      if (!accountIds.has(accountId)) {
-        throw notFound("NOT_FOUND", `Account ${accountId} not found`);
-      }
+    for (const account of changes.createAccounts) {
+      assertStorableAccountNumber(account.type, account.accountNumber);
+    }
+    const types = new Map(
+      this.catalogService.listAccounts().map((account) => [account.id, account.type]),
+    );
+    for (const { accountId, accountNumber } of changes.accountUpdates) {
+      const type = types.get(accountId);
+      if (!type) throw notFound("NOT_FOUND", `Account ${accountId} not found`);
+      assertStorableAccountNumber(type, accountNumber);
     }
   }
 
@@ -468,7 +480,7 @@ export class ProposalService {
           account.name,
           account.type,
           account.bank,
-          account.last4 && `•••• ${account.last4}`,
+          account.accountNumber && `•••• ${lastFourDigits(account.accountNumber) ?? ""}`,
           formatUsd(cents(account.openingBalanceCents)),
         ]
           .filter(Boolean)
@@ -482,8 +494,8 @@ export class ProposalService {
         return {
           kind: "updateAccount" as const,
           subject: existing?.name ?? accountId,
-          before: changedValues(fields.map((field) => existing?.[field])).join(" · "),
-          after: changedValues(fields.map((field) => update[field])).join(" · "),
+          before: changedValues(fields.map((field) => shown(field, existing?.[field]))).join(" · "),
+          after: changedValues(fields.map((field) => shown(field, update[field]))).join(" · "),
         };
       }),
     ];
@@ -539,8 +551,14 @@ export class ProposalService {
         committedTransactionId = res.transactionId;
         nextRevision = res.ledgerRevision;
       } else if (payload.action === "create_transactions") {
+        const operationId = newOperationId();
         for (const transaction of payload.data.transactions) {
-          const res = this.ledgerService.commitTransactionInTx(transaction, actor);
+          const res = this.ledgerService.commitTransactionInTx(
+            transaction,
+            actor,
+            undefined,
+            operationId,
+          );
           committedTransactionId ??= res.transactionId;
           nextRevision = res.ledgerRevision;
         }

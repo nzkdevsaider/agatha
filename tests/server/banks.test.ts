@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { NO_BANK_FILTER } from "../../src/core/schemas";
-import { seedAgathaDb } from "../../src/db/seed";
+import { DEFAULT_SEED_CONFIG, seedAgathaDb } from "../../src/db/seed";
 import { AuditService } from "../../src/services/audit-service";
 import { type TestEnv, createTestApp, createTestEnv } from "../helpers/test-env";
 
@@ -43,7 +43,7 @@ describe("banks catalog", () => {
       ((await (await send("GET", "/api/categories")).json()) as { items: BankView[] }).items;
     const household = (await categories()).find((category) => category.name === "Household");
     await send("PATCH", `/api/categories/${household?.id}`, { name: "Hogar" });
-    seedAgathaDb(current.handle);
+    seedAgathaDb(current.handle, DEFAULT_SEED_CONFIG);
     expect((await list()).map((item) => item.name)).toEqual(["Banco General"]);
     expect((await categories()).map((item) => item.name)).not.toContain("Household");
   });

@@ -6,7 +6,12 @@ import {
   formatCivilDate,
   getPayCycleForDate,
 } from "../core/calendar";
-import { cardLabel, isCardExpired } from "../core/credit-card";
+import {
+  assertStorableAccountNumber,
+  cardLabel,
+  isCardExpired,
+  lastFourDigits,
+} from "../core/credit-card";
 import { allowedDueDays, isObligationPaid, resolveDueDateInCycle } from "../core/cycles";
 import { DomainError, conflict, invalid, notFound } from "../core/errors";
 import type {
@@ -70,6 +75,12 @@ function chunked<T>(items: readonly T[]): T[][] {
   return groups;
 }
 
+const MAIN_ACCOUNT_IDS = {
+  Checking: "acc-checking",
+  Savings: "acc-savings",
+  CreditCard: "acc-credit",
+} as const;
+
 export class CatalogService {
   constructor(
     private readonly handle: AgathaDbHandle,
@@ -100,15 +111,18 @@ export class CatalogService {
   }
 
   createAccount(input: CreateAccountInput, actor = "user:ui") {
+    assertStorableAccountNumber(input.type, input.accountNumber);
     const record = this.handle.sqlite.transaction(() => {
       const account = {
-        id: `acc-${crypto.randomUUID().slice(0, 8)}`,
+        id: this.findAccount(MAIN_ACCOUNT_IDS[input.type])
+          ? `acc-${crypto.randomUUID().slice(0, 8)}`
+          : MAIN_ACCOUNT_IDS[input.type],
         name: input.name,
         type: input.type,
         openingBalanceCents: input.openingBalanceCents,
         provider: input.provider ?? null,
         bank: resolveBankName(this.handle, input.bank) ?? null,
-        last4: input.last4 ?? null,
+        accountNumber: input.accountNumber ?? null,
         dueDay: input.dueDay ?? null,
         closingDay: input.closingDay ?? null,
         monthlyInterestBps: input.monthlyInterestBps ?? null,
@@ -132,6 +146,7 @@ export class CatalogService {
   updateAccount(id: string, input: UpdateAccountInput, actor = "user:ui") {
     const existing = this.findAccount(id);
     if (!existing) throw notFound("NOT_FOUND", `Account ${id} not found`);
+    assertStorableAccountNumber(existing.type, input.accountNumber);
     this.handle.sqlite.transaction(() => {
       this.db
         .update(accounts)
@@ -139,7 +154,7 @@ export class CatalogService {
           name: input.name ?? existing.name,
           provider: pick(input.provider, existing.provider),
           bank: pick(resolveBankName(this.handle, input.bank), existing.bank),
-          last4: pick(input.last4, existing.last4),
+          accountNumber: pick(input.accountNumber, existing.accountNumber),
           dueDay: pick(input.dueDay, existing.dueDay),
           closingDay: pick(input.closingDay, existing.closingDay),
           monthlyInterestBps: pick(input.monthlyInterestBps, existing.monthlyInterestBps),
@@ -196,7 +211,7 @@ export class CatalogService {
       description: details.description ?? account.name,
       bank: account.bank,
       network: account.provider,
-      last4: account.last4,
+      last4: lastFourDigits(account.accountNumber),
       holderName: details.holderName ?? null,
       expiryMonth: details.expiryMonth ?? null,
       expiryYear: details.expiryYear ?? null,
@@ -271,7 +286,7 @@ export class CatalogService {
           openingBalanceCents: -input.openingDebtCents,
           provider: input.network ?? null,
           bank,
-          last4: input.last4,
+          accountNumber: input.last4,
           dueDay: input.dueDay ?? null,
           closingDay: input.closingDay ?? null,
           monthlyInterestBps: input.monthlyInterestBps ?? null,
@@ -347,7 +362,7 @@ export class CatalogService {
               : undefined,
           provider: input.network,
           bank,
-          last4: input.last4,
+          accountNumber: input.last4,
           dueDay: input.dueDay,
           closingDay: input.closingDay,
           monthlyInterestBps: input.monthlyInterestBps,
@@ -541,6 +556,7 @@ export class CatalogService {
         } else if (input.cardAccount) {
           if (input.cardAccount.type === "CreditCard") {
             const card = input.cardAccount;
+            assertStorableAccountNumber("CreditCard", card.accountNumber);
             const accRecord: AccountRow = {
               id: `acc-${crypto.randomUUID().slice(0, 8)}`,
               name: card.name,
@@ -548,7 +564,7 @@ export class CatalogService {
               openingBalanceCents: card.openingBalanceCents,
               provider: card.provider ?? null,
               bank: resolveBankName(this.handle, card.bank) ?? null,
-              last4: card.last4 ?? null,
+              accountNumber: card.accountNumber ?? null,
               dueDay: card.dueDay ?? input.dueDay,
               closingDay: card.closingDay ?? null,
               monthlyInterestBps: card.monthlyInterestBps ?? null,
@@ -575,6 +591,9 @@ export class CatalogService {
         this.requireBankTransfer(resolvedAccountId, resolvedCounterpartyId);
       }
 
+      if (!this.findAccount(resolvedAccountId ?? "")) {
+        throw invalid("ACCOUNT_REQUIRED", "Create the account this obligation pays from first");
+      }
       const record = {
         id: `tpl-${crypto.randomUUID().slice(0, 8)}`,
         name: input.name,
@@ -624,13 +643,14 @@ export class CatalogService {
   private patchCardAccount(accountId: string, patch: CardAccountPatch) {
     const existing = this.findAccount(accountId);
     if (!existing) return;
+    assertStorableAccountNumber(existing.type, patch.accountNumber);
     this.db
       .update(accounts)
       .set({
         name: patch.name ?? existing.name,
         provider: pick(patch.provider, existing.provider),
         bank: pick(resolveBankName(this.handle, patch.bank), existing.bank),
-        last4: pick(patch.last4, existing.last4),
+        accountNumber: pick(patch.accountNumber, existing.accountNumber),
         dueDay: pick(patch.dueDay, existing.dueDay),
         closingDay: pick(patch.closingDay, existing.closingDay),
         monthlyInterestBps: pick(patch.monthlyInterestBps, existing.monthlyInterestBps),
@@ -648,7 +668,7 @@ export class CatalogService {
       .set({
         bank: account.bank,
         network: account.provider,
-        last4: account.last4 && /^\d{4}$/.test(account.last4) ? account.last4 : null,
+        last4: lastFourDigits(account.accountNumber),
       })
       .where(and(eq(cards.kind, "credit"), eq(cards.accountId, accountId)))
       .run();

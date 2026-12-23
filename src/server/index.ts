@@ -7,17 +7,18 @@ import { AuditService } from "../services/audit-service";
 import { BankService } from "../services/bank-service";
 import { CatalogService } from "../services/catalog-service";
 import { CategoryService } from "../services/category-service";
+import { LedgerHistory } from "../services/ledger-history";
 import { LedgerService } from "../services/ledger-service";
 import { ProposalService } from "../services/proposal-service";
 import { QueryProjectionService } from "../services/query-projection-service";
 import { SettingsService } from "../services/settings-service";
-import { AutoBackupScheduler } from "../storage/backup";
+import { AutoBackupScheduler, backupBeforeHistoryChange } from "../storage/backup";
 import { ReceiptStore } from "../storage/receipts";
 import { createAgathaApp } from "./routes";
 
 export function startAgathaServer() {
-  const dataDir = process.env.AGATHA_DATA_DIR ?? "./data";
-  const backupDir = process.env.AGATHA_BACKUP_DIR ?? "./backups";
+  const dataDir = process.env.AGATHA_DATA_DIR || "./data";
+  const backupDir = process.env.AGATHA_BACKUP_DIR || "./backups";
   const host = process.env.AGATHA_BIND_HOST ?? "127.0.0.1";
   const port = Number(process.env.AGATHA_PORT ?? 3001);
   const autoBackupIntervalMs = Number(process.env.AGATHA_AUTO_BACKUP_INTERVAL_MS ?? 300_000);
@@ -29,6 +30,10 @@ export function startAgathaServer() {
   if (!integrity.ok) {
     throw new Error(`SQLite integrity check failed: ${integrity.result}`);
   }
+
+  new LedgerHistory(handle, (kind) =>
+    backupBeforeHistoryChange({ handle, dataDir, backupDir }, kind),
+  ).initialize();
 
   const ledgerService = new LedgerService(handle);
   const queryService = new QueryProjectionService(handle, ledgerService, {

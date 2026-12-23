@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lastFourDigits } from "../core/credit-card";
 import {
   AccountUpdateSchema,
   BankNameSchema,
@@ -12,7 +13,7 @@ export const accountsModule: AgathaModule = {
   tools: ({ catalogService, bankService, proposalService }) => [
     moduleTool(
       "list_accounts",
-      "Returns every account and card with its internal id, name, type (Checking, Savings, CreditCard), last4 and balance. Use it to resolve an account by name.",
+      "Returns every account and card with its internal id, name, type (Checking, Savings, CreditCard), accountNumber (last four digits) and balance. Use it to resolve an account by name.",
       {},
       () => ({
         accounts: catalogService.listAccounts().map((account) => ({
@@ -20,7 +21,7 @@ export const accountsModule: AgathaModule = {
           name: account.name,
           type: account.type,
           bank: account.bank,
-          last4: account.last4,
+          accountNumber: lastFourDigits(account.accountNumber),
           balanceCents: account.balanceCents,
           formattedBalanceUsd: usd(account.balanceCents),
           dueDay: account.dueDay,
@@ -36,7 +37,7 @@ export const accountsModule: AgathaModule = {
     ),
     moduleTool(
       "propose_account_changes",
-      "Stages ONE proposal with every account and bank change for the user to approve: createAccounts (name, type Checking/Savings/CreditCard, openingBalanceCents, optional bank name, last4, dueDay, closingDay), accountUpdates (by accountId: name, bank, last4, dueDay, closingDay, monthlyInterestBps), createBanks (names) and bankRenames (by bankId). A bank named in an account is created automatically. Put all changes of the request in a single call. Nothing changes until the user approves.",
+      "Stages ONE proposal with every account and bank change for the user to approve: createAccounts (name, type Checking/Savings/CreditCard, openingBalanceCents, optional bank name, optional accountNumber, dueDay, closingDay), accountUpdates (by accountId: name, bank, accountNumber, dueDay, closingDay, monthlyInterestBps), createBanks (names) and bankRenames (by bankId). A bank named in an account is created automatically. Put all changes of the request in a single call. Nothing changes until the user approves.",
       {
         summary: z.string().trim().min(1).max(240),
         createAccounts: z.array(CreateAccountInputSchema).max(20).default([]),
