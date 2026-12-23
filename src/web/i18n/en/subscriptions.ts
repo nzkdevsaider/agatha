@@ -29,7 +29,7 @@ export const subscriptions = {
   "subscriptions.field.dueDay": "Charge day",
   "subscriptions.field.dueMonth": "Charge month",
   "subscriptions.field.paysWith": "Pays with",
-  "subscriptions.field.namePlaceholder": "e.g. Netflix…",
+  "subscriptions.field.namePlaceholder": "e.g. Service name…",
   "subscriptions.field.amountPlaceholder": "e.g. 9.99…",
   "subscriptions.field.dueMonthPlaceholder": "Choose a month…",
   "subscriptions.field.paysWithPlaceholder": "Choose an account or card…",

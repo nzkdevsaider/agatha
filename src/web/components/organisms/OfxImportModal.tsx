@@ -31,7 +31,8 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
-import { useId, useMemo, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
+import { useAccountCreation } from "./accounts/useAccountCreation";
 
 type Decision = "import" | "skip" | "replace" | "keep_distinct";
 type TxType = "Income" | "RealExpense" | "Transfer";
@@ -64,6 +65,7 @@ function ChoiceSelect({
   placeholder,
   disabled,
   onChange,
+  footer,
 }: {
   id?: string;
   label: string;
@@ -72,6 +74,7 @@ function ChoiceSelect({
   placeholder?: string;
   disabled?: boolean;
   onChange: (value: string) => void;
+  footer?: ReactNode;
 }) {
   return (
     <Select
@@ -93,6 +96,7 @@ function ChoiceSelect({
             </SelectItem>
           ))}
         </SelectGroup>
+        {footer}
       </SelectContent>
     </Select>
   );
@@ -122,6 +126,8 @@ export function OfxImportModal({
   const [statementFile, setStatementFile] = useState<File | null>(null);
 
   const busy = reading || committing;
+  const accountCreation = useAccountCreation();
+  const { onValueChange: withAccountCreation, option: createAccountOption } = accountCreation;
   const previewAccountId = preview?.accountId ?? "";
 
   const rows = useMemo<PreviewRow[]>(
@@ -290,7 +296,10 @@ export function OfxImportModal({
                   options={accountOptions}
                   placeholder={t("records.ofx.counterpartyPlaceholder")}
                   disabled={committing}
-                  onChange={(next) => setCounterparties((prev) => ({ ...prev, [fitId]: next }))}
+                  onChange={withAccountCreation((next) =>
+                    setCounterparties((prev) => ({ ...prev, [fitId]: next ?? "" })),
+                  )}
+                  footer={createAccountOption}
                 />
               )}
               <ChoiceSelect
@@ -308,7 +317,17 @@ export function OfxImportModal({
         },
       },
     ];
-  }, [accounts, previewAccountId, committing, t, money, date, secret]);
+  }, [
+    accounts,
+    previewAccountId,
+    committing,
+    t,
+    money,
+    date,
+    secret,
+    withAccountCreation,
+    createAccountOption,
+  ]);
 
   const importCount = rows.filter((row) => row.decision !== "skip").length;
   const accountOptions = accounts.map((account) => ({ value: account.id, label: account.name }));
@@ -334,10 +353,12 @@ export function OfxImportModal({
                 options={accountOptions}
                 placeholder={t("records.ofx.accountPlaceholder")}
                 disabled={busy}
-                onChange={(next) => {
+                onChange={withAccountCreation((next) => {
+                  if (!next) return;
                   setAccountId(next);
                   if (statementFile) void previewStatement(statementFile, next);
-                }}
+                })}
+                footer={createAccountOption}
               />
             </Field>
             <Field>
@@ -409,6 +430,7 @@ export function OfxImportModal({
             </Button>
           </DialogFooter>
         )}
+        {accountCreation.dialog}
       </DialogContent>
     </Dialog>
   );

@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
@@ -45,16 +44,12 @@ export function AppShell({
           </Button>
           {sidebar}
           <SidebarInset>
-            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur">
+            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur md:px-4">
               <SidebarTrigger aria-label={t("nav.toggleSidebar")} className="-ml-1 md:hidden" />
-              <Separator
-                orientation="vertical"
-                className="mr-1 data-vertical:h-4 data-vertical:self-center md:hidden"
-              />
-              <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+              <div className="flex min-w-0 flex-1 items-center text-sm text-muted-foreground">
                 {headerStatus}
-              </p>
-              <div className="flex shrink-0 items-center gap-2">{headerActions}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1 md:gap-2">{headerActions}</div>
             </header>
 
             <div

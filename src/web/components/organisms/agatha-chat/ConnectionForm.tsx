@@ -12,6 +12,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -35,7 +43,7 @@ import { EyeIcon, EyeOffIcon, Trash2Icon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useI18n } from "../../../i18n";
-import { type AiProvider, type AiPublicConfigView, api } from "../../../lib/api";
+import { type AiModelView, type AiProvider, type AiPublicConfigView, api } from "../../../lib/api";
 
 interface ProviderFields {
   baseUrl: string;
@@ -58,7 +66,7 @@ const connectionSchema = z.object({
 
 const API_KEY_REVEAL_MS = 3000;
 
-const PROVIDERS: AiProvider[] = ["ollama", "gemini", "opencode", "custom"];
+const PROVIDERS: AiProvider[] = ["ollama", "gemini", "custom"];
 
 const PRESETS: Record<AiProvider, ProviderFields> = {
   ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" },
@@ -66,7 +74,6 @@ const PRESETS: Record<AiProvider, ProviderFields> = {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: "gemini-2.5-flash",
   },
-  opencode: { baseUrl: "https://opencode.ai/inference/openai/v1", model: "glm-5.3" },
   custom: { baseUrl: "", model: "" },
 };
 
@@ -75,11 +82,13 @@ function fieldsFor(config: AiPublicConfigView | null, provider: AiProvider): Pro
 }
 
 export function ConnectionForm({
-  hasHistory,
+  hasHistory = false,
   onClearHistory,
+  onSaved,
 }: {
-  hasHistory: boolean;
-  onClearHistory: () => void;
+  hasHistory?: boolean;
+  onClearHistory?: () => void;
+  onSaved?: (config: AiPublicConfigView) => Promise<void>;
 }) {
   const { t, tc } = useI18n();
   const [config, setConfig] = useState<AiPublicConfigView | null>(null);
@@ -95,6 +104,22 @@ export function ConnectionForm({
   const hideApiKeyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const form = useZodForm(connectionSchema, { baseUrl, model, apiKey });
 
+  const [models, setModels] = useState<{ items: AiModelView[]; error?: string } | null>(null);
+  const listed = provider !== "custom";
+
+  const loadModels = useCallback(
+    async (draft: { provider: AiProvider; baseUrl: string; apiKey?: string }) => {
+      setModels(null);
+      if (draft.provider === "custom") return;
+      setModels(
+        await api
+          .listAiModels(draft)
+          .catch((err) => ({ items: [], error: err instanceof Error ? err.message : "" })),
+      );
+    },
+    [],
+  );
+
   useEffect(() => () => clearTimeout(hideApiKeyTimer.current), []);
 
   function revealApiKey() {
@@ -105,14 +130,18 @@ export function ConnectionForm({
 
   const providerItems = PROVIDERS.map((value) => ({ value, label: t(`ai.provider.${value}`) }));
 
-  const applyConfig = useCallback((next: AiPublicConfigView) => {
-    setConfig(next);
-    setProvider(next.provider);
-    setBaseUrl(next.baseUrl);
-    setModel(next.model);
-    setRedactPii(next.redactPii);
-    setApiKey("");
-  }, []);
+  const applyConfig = useCallback(
+    (next: AiPublicConfigView) => {
+      setConfig(next);
+      setProvider(next.provider);
+      setBaseUrl(next.baseUrl);
+      setModel(next.model);
+      setRedactPii(next.redactPii);
+      setApiKey("");
+      void loadModels({ provider: next.provider, baseUrl: next.baseUrl });
+    },
+    [loadModels],
+  );
 
   useEffect(() => {
     api
@@ -129,6 +158,7 @@ export function ConnectionForm({
     setApiKey("");
     form.edit("baseUrl");
     form.edit("model");
+    void loadModels({ provider: next, baseUrl: fields.baseUrl });
   }
 
   async function handleSave(values: z.output<typeof connectionSchema>) {
@@ -143,7 +173,8 @@ export function ConnectionForm({
         apiKey: values.apiKey,
       });
       applyConfig(updated);
-      toast.add({ title: t("manage.savedNotice"), type: "success" });
+      if (onSaved) await onSaved(updated);
+      else toast.add({ title: t("manage.savedNotice"), type: "success" });
     } catch (err) {
       setError(err instanceof Error ? err.message : t("ai.saveFailed"));
     } finally {
@@ -178,6 +209,28 @@ export function ConnectionForm({
   }
 
   const hasApiKey = config?.profiles?.[provider]?.hasApiKey ?? false;
+  const reloadModels = () =>
+    void loadModels({ provider, baseUrl: baseUrl.trim(), apiKey: apiKey.trim() || undefined });
+  const selected = models?.items.find((item) => item.id === model);
+  const modelNote = !listed
+    ? t("ai.modelUnverified")
+    : !models
+      ? t("ai.modelsLoading")
+      : models.error
+        ? t("ai.modelsFailed", { error: models.error })
+        : selected?.vision === true
+          ? t("ai.modelVision")
+          : selected?.vision === false
+            ? t("ai.modelTextOnly")
+            : t("ai.modelUnverified");
+  const capabilityOf = (item: AiModelView) =>
+    item.tools === false
+      ? t("ai.modelNoTools")
+      : item.vision === true
+        ? t("ai.modelVision")
+        : item.vision === false
+          ? t("ai.modelTextOnly")
+          : "";
 
   return (
     <form
@@ -223,23 +276,59 @@ export function ConnectionForm({
             placeholder={t("ai.baseUrlPlaceholder")}
             value={baseUrl}
             onChange={(event) => setBaseUrl(event.target.value)}
+            onBlur={reloadModels}
           />
           <FieldError id={form.errorId("baseUrl")}>{form.error("baseUrl")}</FieldError>
         </Field>
 
         <Field data-invalid={form.invalid("model")}>
           <FieldLabel htmlFor={form.field("model").id}>{t("ai.modelLabel")}</FieldLabel>
-          <Input
-            {...form.field("model")}
-            type="text"
-            required
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            placeholder={t("ai.modelPlaceholder")}
-            value={model}
-            onChange={(event) => setModel(event.target.value)}
-          />
+          {listed && models && models.items.length > 0 ? (
+            <Combobox
+              items={models.items.map((item) => item.id)}
+              value={model}
+              onValueChange={(next) => {
+                if (next !== null) setModel(next);
+              }}
+            >
+              <ComboboxInput
+                {...form.field("model")}
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="none"
+                className="w-full"
+              />
+              <ComboboxContent>
+                <ComboboxEmpty>{t("ai.modelsEmpty")}</ComboboxEmpty>
+                <ComboboxList>
+                  {(id: string) => {
+                    const item = models.items.find((candidate) => candidate.id === id);
+                    return (
+                      <ComboboxItem key={id} value={id} disabled={item?.tools === false}>
+                        <span className="min-w-0 flex-1 truncate">{id}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {item && capabilityOf(item)}
+                        </span>
+                      </ComboboxItem>
+                    );
+                  }}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          ) : (
+            <Input
+              {...form.field("model")}
+              type="text"
+              required
+              autoComplete="off"
+              spellCheck={false}
+              autoCapitalize="none"
+              placeholder={t("ai.modelPlaceholder")}
+              value={model}
+              onChange={(event) => setModel(event.target.value)}
+            />
+          )}
+          <FieldDescription>{modelNote}</FieldDescription>
           <FieldError id={form.errorId("model")}>{form.error("model")}</FieldError>
         </Field>
 
@@ -255,6 +344,7 @@ export function ConnectionForm({
               placeholder={hasApiKey ? t("ai.apiKeySavedPlaceholder") : t("ai.apiKeyPlaceholder")}
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
+              onBlur={() => apiKey.trim() && reloadModels()}
             />
             <InputGroupAddon align="inline-end">
               <InputGroupButton
@@ -304,31 +394,33 @@ export function ConnectionForm({
           </Button>
         </div>
 
-        <Field className="border-t pt-6">
-          <FieldLabel>{t("ai.historyTitle")}</FieldLabel>
-          <FieldDescription>{t("ai.historyDescription")}</FieldDescription>
-          <AlertDialog>
-            <AlertDialogTrigger
-              render={<Button type="button" variant="destructive" className="w-fit" />}
-              disabled={!hasHistory}
-            >
-              <Trash2Icon data-icon="inline-start" aria-hidden="true" />
-              {t("ai.clearHistoryBtn")}
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t("ai.clearHistoryTitle")}</AlertDialogTitle>
-                <AlertDialogDescription>{t("ai.clearHistoryBody")}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t("ai.clearHistoryCancel")}</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={onClearHistory}>
-                  {t("ai.clearHistoryConfirm")}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </Field>
+        {onClearHistory && (
+          <Field className="border-t pt-6">
+            <FieldLabel>{t("ai.historyTitle")}</FieldLabel>
+            <FieldDescription>{t("ai.historyDescription")}</FieldDescription>
+            <AlertDialog>
+              <AlertDialogTrigger
+                render={<Button type="button" variant="destructive" className="w-fit" />}
+                disabled={!hasHistory}
+              >
+                <Trash2Icon data-icon="inline-start" aria-hidden="true" />
+                {t("ai.clearHistoryBtn")}
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t("ai.clearHistoryTitle")}</AlertDialogTitle>
+                  <AlertDialogDescription>{t("ai.clearHistoryBody")}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t("ai.clearHistoryCancel")}</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" onClick={onClearHistory}>
+                    {t("ai.clearHistoryConfirm")}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </Field>
+        )}
       </FieldGroup>
     </form>
   );

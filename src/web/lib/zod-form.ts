@@ -122,6 +122,7 @@ export function useZodForm<S extends z.ZodTypeAny>(schema: S, values: z.input<S>
   function handleSubmit(onValid: (data: z.output<S>) => unknown) {
     return (event: FormEvent) => {
       event.preventDefault();
+      event.stopPropagation();
       const result = schema.safeParse(values);
       if (!result.success) {
         const next = fieldErrorsOf(result.error);

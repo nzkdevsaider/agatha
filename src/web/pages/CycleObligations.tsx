@@ -156,7 +156,11 @@ export function CycleObligations({
         </CardContent>
       </Card>
 
-      <ObligationHistory reloadKey={historyVersion} {...tableProps} />
+      <ObligationHistory
+        reloadKey={historyVersion}
+        currentPayCycleId={dashboard.payCycleId}
+        {...tableProps}
+      />
 
       <TemplatesSection accounts={dashboard.accounts} onMutated={onMutated} />
 

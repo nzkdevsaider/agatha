@@ -26,18 +26,34 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarInput,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+} from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { type Locale, translate, useI18n } from "@/i18n";
 import type { TranslationKey } from "@/i18n/en";
 import { type SettingItemView, type SettingValue, api } from "@/lib/api";
+import { matchesSearch } from "@/lib/search";
+import { applyTheme } from "@/lib/theme";
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
-import { useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { z } from "zod";
+import { isTheme } from "../../../core/themes";
+import { WipeDatabaseDrawer } from "./WipeDatabaseDrawer";
 
 const LOCALE_KEY = "general.locale";
 const PRIVATE_MODE_KEY = "general.privateMode";
+const THEME_KEY = "general.theme";
 
 function groupByModule(items: SettingItemView[]): Map<string, SettingItemView[]> {
   const groups = new Map<string, SettingItemView[]>();
@@ -149,27 +165,36 @@ function SettingField({ item, value, form, onChange }: SettingFieldProps) {
 }
 
 const FOCUSABLE_CONTROL = "input, button, textarea, [role=combobox], [role=switch]";
+const FIRST_SECTION = "settings";
+const DATA_SECTION = "data";
 
 export function SettingsDialog({
   open,
   focusKey = null,
   onClose,
+  onWiped,
 }: {
   open: boolean;
   focusKey?: string | null;
   onClose: () => void;
+  onWiped?: () => void;
 }) {
   const { t, locale: activeLocale, setLocale, setPrivateMode } = useI18n();
+  const formId = useId();
   const [items, setItems] = useState<SettingItemView[] | null>(null);
   const [edits, setEdits] = useState<Record<string, string | boolean>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [section, setSection] = useState(FIRST_SECTION);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setItems(null);
     setEdits({});
     setError(null);
+    setSection(FIRST_SECTION);
+    setQuery("");
     api
       .getSettings()
       .then(({ items: loaded }) => setItems(loaded))
@@ -177,7 +202,10 @@ export function SettingsDialog({
   }, [open, t]);
 
   useEffect(() => {
-    if (!items || !focusKey) return;
+    const target = items?.find((item) => item.key === focusKey);
+    if (!target) return;
+    setSection(target.module);
+    setQuery("");
     const frame = requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-setting-key="${focusKey}"]`)
@@ -210,6 +238,8 @@ export function SettingsDialog({
       if (changed.some((item) => item.key === PRIVATE_MODE_KEY)) {
         setPrivateMode(values[PRIVATE_MODE_KEY] === true);
       }
+      const theme = values[THEME_KEY];
+      if (isTheme(theme)) applyTheme(theme);
       toast.add({ title: translate(nextLocale, "settings.saved"), type: "success" });
       onClose();
     } catch (err) {
@@ -219,64 +249,162 @@ export function SettingsDialog({
     }
   }
 
+  function submit(event: FormEvent) {
+    const result = schema.safeParse(
+      Object.fromEntries((items ?? []).map((item) => [item.key, currentValue(item)])),
+    );
+    const failed = items?.find((item) => item.key === result.error?.issues[0]?.path[0]);
+    if (failed) {
+      setSection(failed.module);
+      setQuery("");
+    }
+    form.handleSubmit(save)(event);
+  }
+
+  const sectionName = (id: string) => t(`settings.module.${id}` as TranslationKey);
+  const searching = query.trim() !== "";
+  const matches = (item: SettingItemView) =>
+    matchesSearch(
+      [
+        t(`settings.item.${item.key}` as TranslationKey),
+        sectionName(item.module),
+        ...(item.type === "select"
+          ? item.options.map((option) =>
+              t(`settings.option.${item.key}.${option}` as TranslationKey),
+            )
+          : []),
+      ],
+      query,
+    );
+  const dataMatches = matchesSearch(
+    [sectionName(DATA_SECTION), t("settings.data.wipeTitle"), t("settings.data.wipeDescription")],
+    query,
+  );
+  const groups = [...groupByModule(items ?? [])].sort(
+    ([a], [b]) => Number(b === FIRST_SECTION) - Number(a === FIRST_SECTION),
+  );
+  const sections = [
+    ...groups.filter(([, list]) => !searching || list.some(matches)).map(([id]) => id),
+    ...(!searching || dataMatches ? [DATA_SECTION] : []),
+  ];
+  const shown = (id: string) => (searching ? sections.includes(id) : section === id);
+
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogContent
         closeLabel={t("common.close")}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+        className="flex h-[min(36rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
       >
-        <DialogHeader>
-          <DialogTitle>{t("settings.title")}</DialogTitle>
-          <DialogDescription>{t("settings.description")}</DialogDescription>
-        </DialogHeader>
-        {items === null && !error && (
-          <p className="flex items-center gap-2 text-muted-foreground text-sm">
-            <Spinner aria-hidden="true" />
-            {t("settings.loading")}
-          </p>
-        )}
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        <form
-          ref={form.formRef}
-          noValidate
-          onSubmit={form.handleSubmit(save)}
-          className="flex flex-col gap-6"
-        >
-          {items && (
-            <FieldGroup>
-              {[...groupByModule(items)].map(([module, moduleItems]) => (
-                <FieldSet key={module}>
-                  <FieldLegend>{t(`settings.module.${module}` as TranslationKey)}</FieldLegend>
-                  <FieldGroup>
-                    {moduleItems.map((item) => (
-                      <div key={item.key} data-setting-key={item.key} className="contents">
-                        <SettingField
-                          item={item}
-                          value={currentValue(item)}
-                          form={form}
-                          onChange={(value) =>
-                            setEdits((previous) => ({ ...previous, [item.key]: value }))
-                          }
-                        />
-                      </div>
+        <SidebarProvider className="min-h-0 flex-1 flex-col md:flex-row">
+          <Sidebar
+            collapsible="none"
+            className="h-auto w-full shrink-0 border-b md:h-full md:w-56 md:border-r md:border-b-0"
+          >
+            <SidebarHeader>
+              <SidebarInput
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label={t("settings.search")}
+                placeholder={t("settings.search")}
+              />
+            </SidebarHeader>
+            <SidebarContent>
+              <SidebarGroup>
+                <nav aria-label={t("settings.sections")}>
+                  <SidebarMenu className="flex-row overflow-x-auto md:flex-col">
+                    {sections.map((id) => (
+                      <SidebarMenuItem key={id}>
+                        <SidebarMenuButton
+                          isActive={shown(id) && !searching}
+                          aria-current={shown(id) && !searching ? "page" : undefined}
+                          onClick={() => {
+                            setSection(id);
+                            setQuery("");
+                          }}
+                        >
+                          {sectionName(id)}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
                     ))}
-                  </FieldGroup>
-                </FieldSet>
-              ))}
-            </FieldGroup>
-          )}
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>{t("common.close")}</DialogClose>
-            <Button type="submit" disabled={changed.length === 0 || saving}>
-              {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}
-              {t("settings.save")}
-            </Button>
-          </DialogFooter>
-        </form>
+                  </SidebarMenu>
+                </nav>
+              </SidebarGroup>
+            </SidebarContent>
+          </Sidebar>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <DialogHeader className="p-4 pr-12">
+              <DialogTitle>{t("settings.title")}</DialogTitle>
+              <DialogDescription>{t("settings.description")}</DialogDescription>
+            </DialogHeader>
+            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pb-4">
+              {items === null && !error && (
+                <p className="flex items-center gap-2 text-muted-foreground text-sm">
+                  <Spinner aria-hidden="true" />
+                  {t("settings.loading")}
+                </p>
+              )}
+              {error && (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+              {searching && sections.length === 0 && (
+                <p className="text-muted-foreground text-sm">
+                  {t("settings.noResults", { query: query.trim() })}
+                </p>
+              )}
+              <form
+                id={formId}
+                ref={form.formRef}
+                noValidate
+                onSubmit={submit}
+                className="flex flex-col gap-6 empty:hidden"
+              >
+                {groups.map(([module, moduleItems]) => (
+                  <FieldSet key={module} hidden={!shown(module)}>
+                    <FieldLegend>{sectionName(module)}</FieldLegend>
+                    <FieldGroup>
+                      {moduleItems.map((item) => (
+                        <div
+                          key={item.key}
+                          data-setting-key={item.key}
+                          hidden={searching && !matches(item)}
+                          className="contents"
+                        >
+                          <SettingField
+                            item={item}
+                            value={currentValue(item)}
+                            form={form}
+                            onChange={(value) =>
+                              setEdits((previous) => ({ ...previous, [item.key]: value }))
+                            }
+                          />
+                        </div>
+                      ))}
+                    </FieldGroup>
+                  </FieldSet>
+                ))}
+              </form>
+              {shown(DATA_SECTION) && (
+                <section className="flex flex-col items-start gap-2">
+                  <h3 className="font-medium">{t("settings.data.wipeTitle")}</h3>
+                  <p className="text-muted-foreground text-sm">
+                    {t("settings.data.wipeDescription")}
+                  </p>
+                  <WipeDatabaseDrawer onWiped={onWiped} />
+                </section>
+              )}
+            </div>
+            <DialogFooter className="m-0">
+              <DialogClose render={<Button variant="outline" />}>{t("common.close")}</DialogClose>
+              <Button type="submit" form={formId} disabled={changed.length === 0 || saving}>
+                {saving && <Spinner data-icon="inline-start" aria-hidden="true" />}
+                {t("settings.save")}
+              </Button>
+            </DialogFooter>
+          </div>
+        </SidebarProvider>
       </DialogContent>
     </Dialog>
   );

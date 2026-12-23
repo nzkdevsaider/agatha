@@ -1,11 +1,11 @@
 import { Field, FieldLabel } from "@/components/ui/field";
+import { banks } from "@/stories/fixtures";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { banks } from "../../stories/fixtures";
 import { BankSelect } from "./BankSelect";
 
 const meta = {
-  title: "Molecules/BankSelect",
+  title: "Organisms/BankSelect",
   component: BankSelect,
   parameters: { layout: "padded", api: { "/api/banks": { items: banks } } },
   args: { id: "bank", value: "", onChange: () => undefined },

@@ -20,6 +20,7 @@ const meta = {
   },
   args: {
     reloadKey: 0,
+    currentPayCycleId: "2026-12-Q15",
     receipts: {},
     uploadingId: null,
     onAttach: fn(),

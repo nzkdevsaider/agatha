@@ -28,6 +28,8 @@ import { fv, useZodForm } from "@/lib/zod-form";
 import { useId, useState } from "react";
 import { z } from "zod";
 import { DueDayField, dueDayForCycle } from "../../molecules/DueDayField";
+import { useAccountCreation } from "../accounts/useAccountCreation";
+import { useCardCreation } from "../cards/useCardCreation";
 
 export type SubscriptionDialogTarget = "create" | SubscriptionView;
 
@@ -142,6 +144,12 @@ function SubscriptionForm({
     paysWith: paysWith ?? "",
   });
 
+  const accountCreation = useAccountCreation();
+  const cardCreation = useCardCreation(accounts);
+  const choosePaysWith = (next: string | null) => {
+    setPaysWith(next);
+    form.edit("paysWith");
+  };
   const cardItems = cards
     .filter((card) => card.isActive || card.id === subscription?.cardId)
     .map((card) => ({
@@ -308,10 +316,10 @@ function SubscriptionForm({
           <Select
             items={[...cardItems, ...accountItems]}
             value={paysWith}
-            onValueChange={(next) => {
-              setPaysWith(next);
-              form.edit("paysWith");
-            }}
+            onValueChange={accountCreation.onValueChange(
+              cardCreation.onValueChange(choosePaysWith, (card) => choosePaysWith(`card:${card}`)),
+              (account) => choosePaysWith(`account:${account}`),
+            )}
           >
             <SelectTrigger {...form.field("paysWith")} className="w-full">
               <SelectValue placeholder={t("subscriptions.field.paysWithPlaceholder")} />
@@ -335,8 +343,12 @@ function SubscriptionForm({
                   </SelectItem>
                 ))}
               </SelectGroup>
+              {cardCreation.option}
+              {accountCreation.option}
             </SelectContent>
           </Select>
+          {cardCreation.dialog}
+          {accountCreation.dialog}
           <FieldError id={form.errorId("paysWith")}>{form.error("paysWith")}</FieldError>
         </Field>
       </FieldGroup>

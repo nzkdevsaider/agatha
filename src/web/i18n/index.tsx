@@ -72,7 +72,7 @@ export function translatePlural(
   });
 }
 
-interface I18nContextValue {
+export interface I18nContextValue {
   locale: Locale;
   setLocale: (next: Locale) => void;
   privateMode: boolean;

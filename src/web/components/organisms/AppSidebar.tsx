@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useI18n } from "@/i18n";
 import type { TransactionRowView } from "@/lib/api";
-import { formatRelativeTime } from "@/lib/utils";
+import { cn, formatRelativeTime } from "@/lib/utils";
 import type { WebModule } from "@/modules/registry";
 import {
   ArrowDownLeft,
@@ -96,7 +96,7 @@ export function AppSidebar({
               tooltip={t("sidebar.newMovement")}
               onClick={runAndClose(onNewMovement)}
               aria-keyshortcuts={NEW_MOVEMENT_SHORTCUT.toUpperCase()}
-              className="h-10 bg-primary font-medium text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground group-data-[collapsible=icon]:p-2!"
+              className="h-11 md:h-10 bg-primary font-medium text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground group-data-[collapsible=icon]:p-2!"
             >
               <Plus aria-hidden="true" />
               <span>{t("sidebar.newMovement")}</span>
@@ -136,23 +136,6 @@ export function AppSidebar({
 
       <SidebarFooter>
         <SidebarMenu className="gap-1">
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              size="lg"
-              tooltip={t("sidebar.askAgatha")}
-              onClick={runAndClose(onOpenChat)}
-              className="h-auto rounded-lg border border-sidebar-border bg-background py-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-2!"
-            >
-              <AstroidIcon aria-hidden="true" className="text-primary" />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{t("sidebar.askAgatha")}</span>
-                <span className="truncate text-muted-foreground text-xs">
-                  {aiStatus ?? t("sidebar.aiNotConnected")}
-                </span>
-              </span>
-              <ChevronRight aria-hidden="true" className="text-muted-foreground" />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton tooltip={t("settings.title")} onClick={runAndClose(onOpenSettings)}>
               <Settings aria-hidden="true" />
@@ -240,13 +223,11 @@ function RecentMovements({
   movements: TransactionRowView[] | null;
   onOpenMovement: (transactionId: string) => void;
 }) {
-  const { t, locale, secret } = useI18n();
+  const { t, locale, secret, money } = useI18n();
   const now = useMinuteClock();
   return (
     <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-      <SidebarGroupLabel className="font-medium text-[11px] uppercase tracking-wider">
-        {t("sidebar.recentMovements")}
-      </SidebarGroupLabel>
+      <SidebarGroupLabel>{t("sidebar.recentMovements")}</SidebarGroupLabel>
       <SidebarGroupAction
         title={t("sidebar.viewAllMovements")}
         aria-label={t("sidebar.viewAllMovements")}
@@ -263,21 +244,33 @@ function RecentMovements({
               </SidebarMenuItem>
             ))
           ) : movements.length === 0 ? (
-            <p className="px-2 py-1.5 text-muted-foreground text-sm">{t("sidebar.recentEmpty")}</p>
+            <li className="px-2 py-1.5 text-muted-foreground text-sm">
+              {t("sidebar.recentEmpty")}
+            </li>
           ) : (
             movements.map((movement) => {
               const Icon = MOVEMENT_ICONS[movement.type];
               return (
                 <SidebarMenuItem key={movement.id}>
-                  <SidebarMenuButton onClick={() => onOpenMovement(movement.id)}>
+                  <SidebarMenuButton size="lg" onClick={() => onOpenMovement(movement.id)}>
                     <Icon aria-hidden="true" className="text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate">{secret(movement.description)}</span>
-                    <time
-                      dateTime={movement.createdAt}
-                      className="shrink-0 text-muted-foreground text-xs tabular-nums"
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{secret(movement.description)}</span>
+                      <time
+                        dateTime={movement.createdAt}
+                        className="text-muted-foreground text-xs tabular-nums"
+                      >
+                        {formatRelativeTime(movement.createdAt, locale, now)}
+                      </time>
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 font-medium tabular-nums",
+                        movement.amountCents >= 0 ? "text-positive" : "text-danger",
+                      )}
                     >
-                      {formatRelativeTime(movement.createdAt, locale, now)}
-                    </time>
+                      {money(movement.amountCents)}
+                    </span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               );

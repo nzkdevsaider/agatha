@@ -4,6 +4,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { Check, TriangleAlert, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useI18n } from "../../../i18n";
 import type { FieldRow } from "./movements";
 
@@ -35,6 +36,8 @@ export function MovementCard({
   balanceLines,
   busyKind,
   disabled,
+  approveDisabled = false,
+  children,
   onReject,
   onApprove,
 }: {
@@ -45,6 +48,8 @@ export function MovementCard({
   balanceLines: string[];
   busyKind: MovementBusyKind;
   disabled: boolean;
+  approveDisabled?: boolean;
+  children?: ReactNode;
   onReject: () => void;
   onApprove: () => void;
 }) {
@@ -62,7 +67,7 @@ export function MovementCard({
             <AlertDescription className="[overflow-wrap:anywhere]">{staleLabel}</AlertDescription>
           </Alert>
         )}
-        <FieldList rows={rows} />
+        {rows.length > 0 && <FieldList rows={rows} />}
         {balanceLines.length > 0 && (
           <ul className="flex flex-col gap-0.5 text-muted-foreground tabular-nums">
             {balanceLines.map((line) => (
@@ -72,6 +77,7 @@ export function MovementCard({
             ))}
           </ul>
         )}
+        {children}
       </CardContent>
       <CardFooter className="justify-end gap-2">
         <Button variant="outline" size="sm" disabled={disabled} onClick={onReject}>
@@ -83,7 +89,7 @@ export function MovementCard({
           {busyKind === "reject" ? t("bell.rejecting") : t("bell.reject")}
           <span className="sr-only"> {accessibleName}</span>
         </Button>
-        <Button size="sm" disabled={disabled} onClick={onApprove}>
+        <Button size="sm" disabled={disabled || approveDisabled} onClick={onApprove}>
           {busyKind === "approve" ? (
             <Spinner data-icon="inline-start" aria-hidden="true" />
           ) : (

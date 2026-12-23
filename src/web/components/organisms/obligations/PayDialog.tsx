@@ -31,6 +31,7 @@ import { type AccountView, type ObligationView, api } from "@/lib/api";
 import { fv, useZodForm } from "@/lib/zod-form";
 import { useState } from "react";
 import { z } from "zod";
+import { useAccountCreation } from "../accounts/useAccountCreation";
 import type { AttachedReceipt } from "./ObligationTable";
 
 const payAmountSchema = fv.money({ allowZero: false });
@@ -81,6 +82,7 @@ function PayForm({
   const [accountId, setAccountId] = useState<string | null>(obligation.accountId);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const accountCreation = useAccountCreation();
   const accountItems = accounts.map((account) => ({ value: account.id, label: account.name }));
 
   const form = useZodForm(paySchema, { amount, paidOn, accountId: accountId ?? "" });
@@ -147,10 +149,10 @@ function PayForm({
           <Select
             items={accountItems}
             value={accountId}
-            onValueChange={(next) => {
+            onValueChange={accountCreation.onValueChange((next) => {
               form.edit("accountId");
               setAccountId(next);
-            }}
+            })}
           >
             <SelectTrigger {...form.field("accountId")} className="w-full">
               <SelectValue placeholder={t("obligations.placeholder.account")} />
@@ -163,8 +165,10 @@ function PayForm({
                   </SelectItem>
                 ))}
               </SelectGroup>
+              {accountCreation.option}
             </SelectContent>
           </Select>
+          {accountCreation.dialog}
           <FieldError id={form.errorId("accountId")}>{form.error("accountId")}</FieldError>
         </Field>
         <Field>

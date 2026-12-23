@@ -1,3 +1,4 @@
+import { CycleStatus } from "@/components/molecules/CycleStatus";
 import { AppSidebar } from "@/components/organisms/AppSidebar";
 import { CommandSearch } from "@/components/organisms/CommandSearch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,16 @@ const meta = {
     sidebar: sidebarFor("dashboard"),
     activeId: "dashboard",
     routeTitle: "Dashboard",
-    headerStatus: "Q30 · Dec 2026 · 12 days left",
+    headerStatus: (
+      <CycleStatus
+        payCycleId="2026-12-Q30"
+        startDate="2026-12-30"
+        totalDays={16}
+        remainingDays={12}
+        obligations={[]}
+        movementCounts={{ "2026-12-30": 4, "2027-01-01": 2 }}
+      />
+    ),
     headerActions: (
       <CommandSearch modules={webModules} onOpenMovement={fn()} onOpenSetting={fn()} />
     ),

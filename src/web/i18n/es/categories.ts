@@ -20,6 +20,7 @@ export const categories: Record<keyof typeof source, string> = {
   "categories.loadFailed": "No se pudieron cargar las categorías.",
   "categories.saved": "Categoría guardada",
   "categories.saveFailed": "No se pudo guardar la categoría.",
+  "categories.createOption": "Crear categoría",
   "categories.createTitle": "Nueva categoría",
   "categories.editTitle": "Renombrar {name}",
   "categories.field.name": "Nombre",

@@ -27,6 +27,7 @@ export const cards: Record<keyof typeof source, string> = {
   "cards.deactivateTitle": "¿Desactivar {name}?",
   "cards.deactivateBody":
     "Sus movimientos quedan en el historial y puede reactivarla cuando quiera.",
+  "cards.createOption": "Crear tarjeta",
   "cards.createTitle": "Nueva tarjeta",
   "cards.editTitle": "Editar {name}",
   "cards.field.kind": "Tipo",
@@ -67,7 +68,6 @@ export const cards: Record<keyof typeof source, string> = {
   "cards.field.accountPlaceholder": "Elegir cuenta…",
   "cards.statementDebtPlaceholder": "Ej.: 350.00…",
   "cards.validation.interest": "Ingrese un porcentaje entre 0 y 50 (hasta 2 decimales).",
-  "cards.noDebitAccount": "Primero agregue una cuenta corriente o de ahorros.",
   "cards.reconcileTitle": "Conciliar {name}",
   "cards.reconcileBody":
     "Ingrese la deuda del estado de cuenta con corte al {date}. La diferencia se registra como un ajuste permanente.",

@@ -6,26 +6,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useBanks } from "@/hooks/use-banks";
+import { useCreation } from "@/hooks/use-creation";
 import { useI18n } from "@/i18n";
-import { type BankView, api } from "@/lib/api";
-import { useEffect, useState } from "react";
+import type { BankView } from "@/lib/api";
+import { useState } from "react";
+import { CreateOption } from "../../molecules/CreateOption";
+import { BankDialog } from "./BankDialog";
 
 const NONE = "__none__";
-
-export function useBanks() {
-  const [banks, setBanks] = useState<BankView[] | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getBanks()
-      .then(({ items }) => !cancelled && setBanks(items))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return banks;
-}
+const CREATE_BANK = "__create:bank__";
 
 export function BankSelect({
   id,
@@ -46,7 +36,14 @@ export function BankSelect({
 }) {
   const { t } = useI18n();
   const banks = useBanks();
-  const names = (banks ?? []).filter((bank) => bank.isActive).map((bank) => bank.name);
+  const [added, setAdded] = useState<string[]>([]);
+  const creation = useCreation<BankView>(CREATE_BANK);
+  const names = [
+    ...new Set([
+      ...(banks ?? []).filter((bank) => bank.isActive).map((bank) => bank.name),
+      ...added,
+    ]),
+  ];
   const match = names.find((name) => name.toLowerCase() === value.trim().toLowerCase());
   const selected = match ?? value;
   const bankItems = (match || value === "" ? names : [value, ...names]).map((name) => ({
@@ -61,7 +58,13 @@ export function BankSelect({
       <Select
         items={items}
         value={selected || (optional ? NONE : null)}
-        onValueChange={(next) => next && onChange(next === NONE ? "" : next)}
+        onValueChange={creation.handler(
+          (next) => next && onChange(next === NONE ? "" : next),
+          (bank) => {
+            setAdded((current) => [...current, bank.name]);
+            onChange(bank.name);
+          },
+        )}
       >
         <SelectTrigger
           id={id}
@@ -80,13 +83,14 @@ export function BankSelect({
               </SelectItem>
             ))}
           </SelectGroup>
+          <CreateOption value={CREATE_BANK} label={t("banks.createOption")} />
         </SelectContent>
       </Select>
-      {banks !== null && names.length === 0 && value === "" && (
-        <p className="text-muted-foreground text-sm">
-          {t("banks.select.empty")} <a href="#/banks">{t("banks.select.manage")}</a>
-        </p>
-      )}
+      <BankDialog
+        target={creation.open ? "create" : null}
+        onClose={creation.close}
+        onSaved={creation.saved}
+      />
     </>
   );
 }

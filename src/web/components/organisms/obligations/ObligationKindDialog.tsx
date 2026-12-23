@@ -41,7 +41,7 @@ export function ObligationKindDialog({ open, onClose, onPick }: ObligationKindDi
               <li key={kind}>
                 <Button
                   variant="outline"
-                  className="h-auto w-full justify-start gap-3 px-3 py-3 text-left whitespace-normal"
+                  className="h-auto md:h-auto w-full justify-start gap-3 px-3 py-3 text-left whitespace-normal"
                   onClick={() => onPick(kind)}
                 >
                   <Icon aria-hidden="true" className="text-muted-foreground" />

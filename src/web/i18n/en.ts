@@ -7,6 +7,7 @@ import { common } from "./en/common";
 import { dashboard } from "./en/dashboard";
 import { notifications } from "./en/notifications";
 import { obligations } from "./en/obligations";
+import { onboarding } from "./en/onboarding";
 import { records } from "./en/records";
 import { settings } from "./en/settings";
 import { subscriptions } from "./en/subscriptions";
@@ -15,6 +16,7 @@ export const en = {
   ...common,
   ...dashboard,
   ...obligations,
+  ...onboarding,
   ...records,
   ...assistant,
   ...cards,

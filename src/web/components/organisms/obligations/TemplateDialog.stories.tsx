@@ -1,8 +1,9 @@
 import type { ObligationTypeView, TemplateView } from "@/lib/api";
 import { accounts, cards, templates } from "@/stories/fixtures";
+import { text } from "@/stories/i18n";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import { TemplateDialog } from "./TemplateDialog";
 
 const CREATED_AT = "2026-11-01T14:00:00.000Z";
@@ -77,5 +78,16 @@ export const EditAnnualLongName: Story = {
       dueMonth: 6,
       expectedCents: 45_000_000,
     },
+  },
+};
+
+export const OffersToCreateCardsAndAccounts: Story = {
+  play: async ({ userEvent }) => {
+    await userEvent.click(
+      await screen.findByRole("combobox", { name: text("obligations.field.paysWith") }),
+    );
+    for (const name of [text("cards.createOption"), text("accounts.createOption")]) {
+      await expect(await screen.findByRole("option", { name })).toBeVisible();
+    }
   },
 };

@@ -1,9 +1,15 @@
+import { LedgerHistoryDialog } from "@/components/organisms/LedgerHistoryDialog";
 import { AppShell } from "@/components/templates/AppShell";
+import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toast";
+import { useCatalogRefresh } from "@/lib/catalog-events";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { isObligationPaid } from "../core/cycles";
 import { isLocale } from "../core/locales";
+import { isTheme } from "../core/themes";
+import { CycleStatus } from "./components/molecules/CycleStatus";
 import { AppSidebar } from "./components/organisms/AppSidebar";
 import { CommandSearch } from "./components/organisms/CommandSearch";
 import { NotificationBell } from "./components/organisms/NotificationBell";
@@ -12,8 +18,11 @@ import { AgathaChat } from "./components/organisms/agatha-chat/AgathaChat";
 import { askAgatha } from "./components/organisms/agatha-chat/chat-bridge";
 import { MovementDetailDialog } from "./components/organisms/ledger/MovementDetailDialog";
 import { RecordDialog } from "./components/organisms/ledger/RecordDialog";
+import { Onboarding } from "./components/organisms/onboarding/Onboarding";
+import { ONBOARDING_KEY } from "./components/organisms/onboarding/steps";
 import { useI18n } from "./i18n";
 import { type DashboardView, type TransactionRowView, api } from "./lib/api";
+import { applyTheme } from "./lib/theme";
 import { type WebModule, findModuleByHash, webModules } from "./modules/registry";
 
 function useHashRoute(onNavigated: () => void): { module: WebModule; hash: string } {
@@ -41,12 +50,25 @@ function useServerPreferences() {
         const locale = settingValue("general.locale");
         if (isLocale(locale)) setLocale(locale);
         setPrivateMode(settingValue("general.privateMode") === true);
+        const theme = settingValue("general.theme");
+        if (isTheme(theme)) applyTheme(theme);
       })
       .catch(() => undefined);
   }, [setLocale, setPrivateMode]);
 }
 
 const RECENT_MOVEMENTS_SHOWN = 5;
+const TRANSACTIONS_PAGE_SIZE = 50;
+
+function oneRowPerMovement(items: TransactionRowView[]): TransactionRowView[] {
+  const seenTransfers = new Set<string>();
+  return items.filter((item) => {
+    if (!item.transferGroupId) return true;
+    if (seenTransfers.has(item.transferGroupId)) return false;
+    seenTransfers.add(item.transferGroupId);
+    return true;
+  });
+}
 
 function useRecentMovements(ledgerRevision: number | undefined) {
   const [movements, setMovements] = useState<TransactionRowView[] | null>(null);
@@ -56,15 +78,7 @@ function useRecentMovements(ledgerRevision: number | undefined) {
     api
       .getTransactions({ sort: "recorded", limit: RECENT_MOVEMENTS_SHOWN * 2 })
       .then(({ items }) => {
-        if (!current) return;
-        const seenTransfers = new Set<string>();
-        const oneRowPerMovement = items.filter((item) => {
-          if (!item.transferGroupId) return true;
-          if (seenTransfers.has(item.transferGroupId)) return false;
-          seenTransfers.add(item.transferGroupId);
-          return true;
-        });
-        setMovements(oneRowPerMovement.slice(0, RECENT_MOVEMENTS_SHOWN));
+        if (current) setMovements(oneRowPerMovement(items).slice(0, RECENT_MOVEMENTS_SHOWN));
       })
       .catch(() => current && setMovements([]));
     return () => {
@@ -72,6 +86,44 @@ function useRecentMovements(ledgerRevision: number | undefined) {
     };
   }, [ledgerRevision]);
   return movements;
+}
+
+async function fetchCycleTransactions(payCycleId: string): Promise<TransactionRowView[]> {
+  const items: TransactionRowView[] = [];
+  for (;;) {
+    const page = await api.getTransactions({
+      payCycleId,
+      limit: TRANSACTIONS_PAGE_SIZE,
+      offset: items.length,
+    });
+    items.push(...page.items);
+    if (page.items.length === 0 || items.length >= page.total) return items;
+  }
+}
+
+function useCycleMovementCounts(
+  payCycleId: string | undefined,
+  ledgerRevision: number | undefined,
+) {
+  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (!payCycleId || ledgerRevision === undefined) return;
+    let current = true;
+    fetchCycleTransactions(payCycleId)
+      .then((items) => {
+        if (!current) return;
+        const byDay: Record<string, number> = {};
+        for (const item of oneRowPerMovement(items)) {
+          byDay[item.occurredOn] = (byDay[item.occurredOn] ?? 0) + 1;
+        }
+        setCounts(byDay);
+      })
+      .catch(() => current && setCounts(null));
+    return () => {
+      current = false;
+    };
+  }, [payCycleId, ledgerRevision]);
+  return counts;
 }
 
 function useAiStatus() {
@@ -91,7 +143,7 @@ function useAiStatus() {
 }
 
 export function App() {
-  const { t, tc, range } = useI18n();
+  const { t } = useI18n();
   const mainRef = useRef<HTMLDivElement>(null);
   const { module: activeModule, hash } = useHashRoute(() =>
     mainRef.current?.focus({ preventScroll: true }),
@@ -103,6 +155,10 @@ export function App() {
   const [recording, setRecording] = useState(false);
   const [openMovementId, setOpenMovementId] = useState<string | null>(null);
   const recentMovements = useRecentMovements(dashboard?.ledgerRevision);
+  const movementCounts = useCycleMovementCounts(
+    dashboard?.window.payCycleId,
+    dashboard?.ledgerRevision,
+  );
   const [aiStatus, reloadAiStatus] = useAiStatus();
   const openNewMovement = useCallback(() => setRecording(true), []);
   const Screen = activeModule.Screen;
@@ -121,6 +177,24 @@ export function App() {
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+  useCatalogRefresh(loadDashboard);
+
+  const onboarding =
+    dashboard &&
+    (dashboard.accounts.length === 0 || window.localStorage.getItem(ONBOARDING_KEY) !== null);
+  if (onboarding) {
+    return (
+      <>
+        <Onboarding
+          onDone={async () => {
+            window.location.hash = "";
+            await loadDashboard();
+          }}
+        />
+        <Toaster closeLabel={t("common.close")} label={t("common.notifications")} />
+      </>
+    );
+  }
 
   return (
     <AppShell
@@ -143,20 +217,30 @@ export function App() {
       routeTitle={t(activeModule.labelKey)}
       headerStatus={
         dashboard ? (
-          <>
-            <span className="font-medium text-foreground">
-              {range(dashboard.window.startDate, dashboard.window.endDate)}
-            </span>{" "}
-            <span className="tabular-nums">
-              {tc("cycle.daysLeft", dashboard.summary.remainingDays)}
-            </span>
-          </>
+          <CycleStatus
+            payCycleId={dashboard.window.payCycleId}
+            startDate={dashboard.window.startDate}
+            totalDays={dashboard.window.totalDays}
+            remainingDays={dashboard.summary.remainingDays}
+            obligations={dashboard.obligations}
+            movementCounts={movementCounts}
+          />
         ) : (
           t("header.loading")
         )
       }
       headerActions={
         <>
+          <Button
+            size="icon"
+            className="md:hidden"
+            aria-label={t("sidebar.newMovement")}
+            title={t("sidebar.newMovement")}
+            onClick={openNewMovement}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+          <LedgerHistoryDialog onChanged={() => window.location.reload()} />
           {dashboard && (
             <NotificationBell
               badgeCount={dashboard.notificationCount}

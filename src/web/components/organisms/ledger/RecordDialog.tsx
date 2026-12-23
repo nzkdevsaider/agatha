@@ -25,7 +25,8 @@ import { type AccountView, api } from "@/lib/api";
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
 import { useState } from "react";
 import { z } from "zod";
-import { CategorySelect } from "../../molecules/CategorySelect";
+import { useAccountCreation } from "../accounts/useAccountCreation";
+import { CategorySelect } from "../categories/CategorySelect";
 
 const RECORDABLE_TYPES = ["RealExpense", "Income", "Transfer"] as const;
 type RecordableType = (typeof RECORDABLE_TYPES)[number];
@@ -93,29 +94,34 @@ function AccountSelect({
   value: string | null;
   onChange: (value: string | null) => void;
 }) {
+  const creation = useAccountCreation();
   const items = accounts.map((account) => ({ value: account.id, label: account.name }));
   return (
-    <Select
-      items={items}
-      value={value}
-      onValueChange={(next) => {
-        form.edit(name);
-        onChange(next);
-      }}
-    >
-      <SelectTrigger {...form.field(name)} className="w-full">
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    <>
+      <Select
+        items={items}
+        value={value}
+        onValueChange={creation.onValueChange((next) => {
+          form.edit(name);
+          onChange(next);
+        })}
+      >
+        <SelectTrigger {...form.field(name)} className="w-full">
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+          {creation.option}
+        </SelectContent>
+      </Select>
+      {creation.dialog}
+    </>
   );
 }
 

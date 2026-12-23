@@ -1,6 +1,7 @@
 import type { SettingItemView } from "@/lib/api";
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { SettingsDialog } from "./SettingsDialog";
 
 const items: SettingItemView[] = [
@@ -46,6 +47,7 @@ const meta = {
   args: {
     open: true,
     onClose: fn(),
+    onWiped: fn(),
   },
 } satisfies Meta<typeof SettingsDialog>;
 
@@ -72,4 +74,58 @@ export const Loading: Story = {
 
 export const LoadFailed: Story = {
   parameters: { api: {} },
+};
+
+export const Search: Story = {
+  play: async ({ userEvent }) => {
+    const search = await screen.findByRole("searchbox", { name: text("settings.search") });
+    await userEvent.type(search, text("settings.item.obligations.prepareLeadDays"));
+    await expect(
+      screen.getByLabelText(text("settings.item.obligations.prepareLeadDays")),
+    ).toBeVisible();
+    await expect(screen.getByText(text("settings.item.general.privateMode"))).not.toBeVisible();
+  },
+};
+
+export const NoResults: Story = {
+  play: async ({ userEvent }) => {
+    const search = await screen.findByRole("searchbox", { name: text("settings.search") });
+    await userEvent.type(search, "zzz");
+    await expect(
+      screen.getByText(text("settings.noResults", { query: "zzz" })),
+    ).toBeInTheDocument();
+  },
+};
+
+export const InvalidValueInAnotherSection: Story = {
+  play: async ({ userEvent }) => {
+    const obligations = text("settings.module.obligations");
+    await userEvent.click(await screen.findByRole("button", { name: obligations }));
+    const lead = screen.getByLabelText(text("settings.item.obligations.prepareLeadDays"));
+    await userEvent.clear(lead);
+    await userEvent.type(lead, "999");
+    await userEvent.click(screen.getByRole("button", { name: text("settings.module.settings") }));
+    await userEvent.click(screen.getByRole("button", { name: text("settings.save") }));
+    await waitFor(() => expect(lead).toHaveFocus());
+  },
+};
+
+export const WipeDatabase: Story = {
+  parameters: {
+    api: { "/api/settings": { items }, "POST /api/database/wipe": { wiped: true } },
+  },
+  play: async ({ args, userEvent }) => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: text("settings.module.data") }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: text("settings.data.wipe") }));
+    const word = text("settings.data.word");
+    const input = await screen.findByLabelText(text("settings.data.typeWord", { word }));
+    const confirm = () =>
+      screen.getAllByRole("button", { name: text("settings.data.wipe") }).at(-1) as HTMLElement;
+    await expect(confirm()).toBeDisabled();
+    await userEvent.type(input, word);
+    await userEvent.click(confirm());
+    await waitFor(() => expect(args.onWiped).toHaveBeenCalled());
+  },
 };

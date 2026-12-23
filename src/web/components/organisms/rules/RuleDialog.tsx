@@ -80,10 +80,10 @@ function RuleForm({
   const [targetMonth, setTargetMonth] = useState(String(rule?.targetMonth ?? 12));
   const [targetHalf, setTargetHalf] = useState<TargetHalf>(rule?.targetHalf ?? "Q15");
   const [currentNetDollars, setCurrentNetDollars] = useState(
-    rule ? toDollars(rule.expectedCurrentCycleNetCents) : "534.00",
+    rule ? toDollars(rule.expectedCurrentCycleNetCents) : "",
   );
   const [reserveDollars, setReserveDollars] = useState(
-    rule ? toDollars(rule.expectedNextCycleReserveCents) : "534.00",
+    rule ? toDollars(rule.expectedNextCycleReserveCents) : "",
   );
   const [releaseDay, setReleaseDay] = useState(String(rule?.releaseDay ?? 30));
   const [pending, setPending] = useState(false);

@@ -1,6 +1,7 @@
-import { Badge } from "@/components/ui/badge";
+import { Attachment, AttachmentGroup, AttachmentMedia } from "@/components/ui/attachment";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
+import { Marker, MarkerContent } from "@/components/ui/marker";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import {
   MessageScroller,
@@ -11,71 +12,14 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from "@/components/ui/message-scroller";
-import { Spinner } from "@/components/ui/spinner";
-import { CheckIcon, XIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { ArrowDownIcon, RotateCcwIcon } from "lucide-react";
+import { motion } from "motion/react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../../i18n";
 import { Markdown } from "../../molecules/Markdown";
-import { ProposalDiff } from "./ProposalDiff";
-import type { ChatMsg, ChatProposal } from "./useChatSession";
-
-type Decide = (proposalId: string, decision: "approve" | "reject") => void;
-
-function ProposalCard({
-  proposal,
-  onDecide,
-  busy,
-}: {
-  proposal: ChatProposal;
-  onDecide?: Decide;
-  busy: boolean;
-}) {
-  const { t } = useI18n();
-  const actionable = proposal.status === "pending" && onDecide;
-
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 font-medium [overflow-wrap:anywhere]">{proposal.summary}</p>
-        <Badge variant={proposal.status === "approved" ? "default" : "secondary"}>
-          {t(`ai.proposalStatus.${proposal.status}`)}
-        </Badge>
-      </div>
-      {proposal.status === "pending" && <ProposalDiff proposalId={proposal.id} />}
-      {actionable ? (
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => onDecide(proposal.id, "reject")}
-          >
-            <XIcon data-icon="inline-start" aria-hidden="true" />
-            {t("ai.proposalReject")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy}
-            onClick={() => onDecide(proposal.id, "approve")}
-          >
-            {busy ? (
-              <Spinner data-icon="inline-start" aria-hidden="true" />
-            ) : (
-              <CheckIcon data-icon="inline-start" aria-hidden="true" />
-            )}
-            {t("ai.proposalApprove")}
-          </Button>
-        </div>
-      ) : (
-        proposal.status === "pending" && (
-          <p className="text-xs text-muted-foreground">{t("ai.proposalInNotifications")}</p>
-        )
-      )}
-    </div>
-  );
-}
+import { ChatProposalCard, type Decide } from "./ChatProposalCard";
+import { toolLabelKeys } from "./tool-labels";
+import type { ChatMsg, Deciding, ProposalDetails } from "./useChatSession";
 
 function ScrollToEndOnSend({ lastUserMessageId }: { lastUserMessageId: string | undefined }) {
   const { scrollToEnd } = useMessageScroller();
@@ -109,15 +53,26 @@ export function ChatMessages({
   messages,
   onDecide,
   deciding,
+  details,
+  onReloadDetails,
+  onRetry,
+  imagesFor,
+  sending = false,
   trailing,
 }: {
   messages: ChatMsg[];
   onDecide?: Decide;
-  deciding?: string | null;
+  deciding?: Deciding | null;
+  details: ProposalDetails;
+  onReloadDetails: () => void;
+  onRetry: (messageId: string) => void;
+  imagesFor?: (messageId: string) => string[] | undefined;
+  sending?: boolean;
   trailing?: ReactNode;
 }) {
-  const { t, locale } = useI18n();
+  const { t, tc, locale, date, money } = useI18n();
   const lastUserMessageId = [...messages].reverse().find((m) => m.role === "user")?.id;
+  const [mountedAt] = useState(() => Date.now());
 
   return (
     <MessageScrollerProvider autoScroll>
@@ -133,54 +88,125 @@ export function ChatMessages({
               return (
                 <MessageScrollerItem key={m.id} messageId={m.id}>
                   {startsDay && (
-                    <p className="mb-4 text-center text-xs text-muted-foreground">
-                      {dayLabel(sentAt, locale)}
-                    </p>
+                    <Marker variant="separator" className="mb-4 text-xs">
+                      <MarkerContent>{dayLabel(sentAt, locale)}</MarkerContent>
+                    </Marker>
                   )}
-                  <Message align={m.role === "user" ? "end" : "start"}>
-                    <MessageContent>
-                      <Bubble
-                        variant={m.role === "user" ? "default" : "muted"}
-                        align={m.role === "user" ? "end" : "start"}
-                        className={m.role === "user" ? undefined : "max-w-full"}
-                      >
-                        <BubbleContent
-                          className={
-                            m.role === "user"
-                              ? "whitespace-pre-wrap [overflow-wrap:anywhere]"
-                              : undefined
-                          }
+                  <motion.div
+                    initial={sentAt.getTime() >= mountedAt ? { opacity: 0, y: 4 } : false}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    <Message align={m.role === "user" ? "end" : "start"}>
+                      <MessageContent>
+                        {m.imageCount &&
+                          (imagesFor?.(m.id) ? (
+                            <AttachmentGroup className="self-end">
+                              {imagesFor(m.id)?.map((url, position) => (
+                                <Attachment key={url} orientation="vertical">
+                                  <AttachmentMedia variant="image">
+                                    <img
+                                      src={url}
+                                      alt={t("ai.imageAlt", { position: position + 1 })}
+                                      data-private-media
+                                    />
+                                  </AttachmentMedia>
+                                </Attachment>
+                              ))}
+                            </AttachmentGroup>
+                          ) : (
+                            <p className="self-end text-xs text-muted-foreground">
+                              {tc("ai.imagesNotKept", m.imageCount)}
+                            </p>
+                          ))}
+                        <Bubble
+                          variant={m.role === "user" ? "default" : "muted"}
+                          align={m.role === "user" ? "end" : "start"}
+                          className={m.role === "user" ? undefined : "max-w-full"}
                         >
-                          {m.role === "user" ? m.content : <Markdown>{m.content}</Markdown>}
-                        </BubbleContent>
-                      </Bubble>
-                      {m.proposals?.map((proposal) => (
-                        <ProposalCard
-                          key={proposal.id}
-                          proposal={proposal}
-                          onDecide={onDecide}
-                          busy={deciding === proposal.id}
-                        />
-                      ))}
-                      <MessageFooter className="gap-1.5 font-normal tabular-nums [overflow-wrap:anywhere]">
-                        <time dateTime={m.sentAt}>
-                          {sentAt.toLocaleTimeString(locale, { timeStyle: "short" })}
-                        </time>
-                        {m.toolsUsed && m.toolsUsed.length > 0 && (
-                          <span>
-                            · {t("ai.toolsUsed", { tools: [...new Set(m.toolsUsed)].join(", ") })}
-                          </span>
+                          <BubbleContent
+                            className={
+                              m.role === "user"
+                                ? "whitespace-pre-wrap [overflow-wrap:anywhere]"
+                                : undefined
+                            }
+                          >
+                            {m.role === "user" ? m.content : <Markdown>{m.content}</Markdown>}
+                          </BubbleContent>
+                        </Bubble>
+                        {m.skippedDuplicates && m.skippedDuplicates.length > 0 && (
+                          <div className="rounded-lg border px-3 py-2 text-sm">
+                            <p className="font-medium">{t("ai.duplicatesTitle")}</p>
+                            <ul className="mt-1 flex flex-col gap-1 tabular-nums">
+                              {m.skippedDuplicates.map((row, position) => (
+                                <li
+                                  key={`${row.occurredOn}-${position}`}
+                                  className="[overflow-wrap:anywhere]"
+                                >
+                                  {date(row.occurredOn)} · {row.description} ·{" "}
+                                  {money(row.amountCents)}
+                                  <span className="block text-xs text-muted-foreground">
+                                    {t(
+                                      row.match.pending
+                                        ? "ai.duplicatePending"
+                                        : "ai.duplicateRegistered",
+                                      {
+                                        description: row.match.description,
+                                        date: date(row.match.occurredOn),
+                                      },
+                                    )}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         )}
-                      </MessageFooter>
-                    </MessageContent>
-                  </Message>
+                        {m.proposals?.map((proposal) => (
+                          <ChatProposalCard
+                            key={proposal.id}
+                            proposal={proposal}
+                            details={details}
+                            onReloadDetails={onReloadDetails}
+                            onDecide={onDecide}
+                            busyKind={deciding?.id === proposal.id ? deciding.kind : null}
+                          />
+                        ))}
+                        <MessageFooter className="flex-wrap gap-x-1.5 font-normal tabular-nums [overflow-wrap:anywhere]">
+                          <time dateTime={m.sentAt}>
+                            {sentAt.toLocaleTimeString(locale, { timeStyle: "short" })}
+                          </time>
+                          {toolLabelKeys(m.toolsUsed).map((key) => (
+                            <span key={key}>· {t(key)}</span>
+                          ))}
+                          {m.failed && (
+                            <span className="text-destructive">· {t(`ai.failed.${m.failed}`)}</span>
+                          )}
+                          {m.failed && (!m.imageCount || imagesFor?.(m.id)) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              disabled={sending}
+                              onClick={() => onRetry(m.id)}
+                            >
+                              <RotateCcwIcon data-icon="inline-start" aria-hidden="true" />
+                              {t("ai.retry")}
+                            </Button>
+                          )}
+                        </MessageFooter>
+                      </MessageContent>
+                    </Message>
+                  </motion.div>
                 </MessageScrollerItem>
               );
             })}
             {trailing}
           </MessageScrollerContent>
         </MessageScrollerViewport>
-        <MessageScrollerButton />
+        <MessageScrollerButton>
+          <ArrowDownIcon aria-hidden="true" />
+          <span className="sr-only">{t("ai.scrollToEnd")}</span>
+        </MessageScrollerButton>
       </MessageScroller>
     </MessageScrollerProvider>
   );

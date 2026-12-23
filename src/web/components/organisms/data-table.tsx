@@ -116,7 +116,7 @@ export function DataTable<TData extends RowData>({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="overflow-hidden rounded-lg border">
+      <div className="overflow-hidden rounded-lg border in-data-[slot=card-content]:rounded-none in-data-[slot=card-content]:border-0">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (

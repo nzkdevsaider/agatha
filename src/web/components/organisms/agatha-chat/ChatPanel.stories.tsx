@@ -1,6 +1,7 @@
 import type { AiPublicConfigView } from "@/lib/api";
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { ChatPanel } from "./ChatPanel";
 import type { ChatMsg, ChatSession } from "./useChatSession";
 
@@ -40,12 +41,20 @@ function buildSession(messages: ChatMsg[]): ChatSession {
     setInput: fn(),
     sending: false,
     deciding: null,
+    details: { status: "ready", byId: {}, accountNames: {} },
+    retry: fn(async () => {}),
     error: null,
     send: fn(async () => {}),
     stop: fn(),
     decide: fn(async () => {}),
     clearHistory: fn(),
     syncProposalStatuses: fn(async () => {}),
+    attachments: [],
+    addFiles: fn(async () => {}),
+    removeAttachment: fn(),
+    imagesFor: () => undefined,
+    capabilities: { provider: "ollama", vision: true },
+    loadCapabilities: fn(async () => {}),
   };
 }
 
@@ -75,6 +84,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {};
+
+export const Expandable: Story = {
+  args: { onToggleExpanded: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: text("ai.expand") }));
+    await expect(args.onToggleExpanded).toHaveBeenCalled();
+  },
+};
 
 export const WithConversation: Story = {
   args: { session: buildSession(conversation) },

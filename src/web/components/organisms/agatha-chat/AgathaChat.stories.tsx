@@ -1,5 +1,6 @@
 import { SidebarProvider } from "@/components/ui/sidebar";
 import type { AiPublicConfigView } from "@/lib/api";
+import { accounts, pendingProposal } from "@/stories/fixtures";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn, userEvent, within } from "storybook/test";
 import { AgathaChat } from "./AgathaChat";
@@ -50,7 +51,8 @@ const meta = {
   parameters: {
     layout: "fullscreen",
     api: {
-      "/api/proposals": { items: [] },
+      "/api/proposals": { items: [pendingProposal] },
+      "/api/accounts": { items: accounts },
       "/api/proposals/*": { items: [] },
       "/api/ai/config": config,
       "POST /api/ai/chat": {

@@ -1,7 +1,15 @@
+import { accounts, pendingProposal } from "@/stories/fixtures";
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { ChatMessages } from "./ChatMessages";
-import type { ChatMsg } from "./useChatSession";
+import type { ChatMsg, ProposalDetails } from "./useChatSession";
+
+const details: ProposalDetails = {
+  status: "ready",
+  byId: { [pendingProposal.id]: pendingProposal },
+  accountNames: Object.fromEntries(accounts.map((account) => [account.id, account.name])),
+};
 
 const messages: ChatMsg[] = [
   {
@@ -50,16 +58,90 @@ const meta = {
     messages,
     onDecide: fn(),
     deciding: null,
+    details,
+    onReloadDetails: fn(),
+    onRetry: fn(),
   },
 } satisfies Meta<typeof ChatMessages>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const WithPendingProposal: Story = {};
+export const WithPendingProposal: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(canvas.getByText("Banco General Checking")).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: new RegExp(`^${text("bell.reject")}`) }),
+    );
+    await expect(args.onDecide).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("alertdialog");
+    await waitFor(() => expect(dialog).toBeVisible());
+  },
+};
+
+export const BatchProposal: Story = {
+  args: {
+    details: {
+      ...details,
+      byId: {
+        [pendingProposal.id]: {
+          ...pendingProposal,
+          payload: {
+            action: "create_transactions",
+            data: {
+              transactions: [
+                {
+                  accountId: "acc-checking",
+                  amountCents: -4_210,
+                  category: "Groceries",
+                  description: "Riba Smith",
+                  occurredOn: "2026-12-18",
+                },
+                {
+                  accountId: "acc-checking",
+                  amountCents: -650,
+                  category: "Food",
+                  description: "Coffee",
+                  occurredOn: "2026-12-17",
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
+export const LoadingDetails: Story = {
+  args: { details: { status: "loading", byId: {}, accountNames: {} } },
+};
+
+export const DetailsFailed: Story = {
+  args: { details: { status: "failed", byId: {}, accountNames: {} } },
+  play: async ({ args, canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("button", { name: new RegExp(`^${text("bell.accept")}`) }),
+    ).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: text("ai.retry") }));
+    await expect(args.onReloadDetails).toHaveBeenCalled();
+  },
+};
+
+export const SendFailed: Story = {
+  args: { messages: [{ ...messages[0], failed: "error" } as ChatMsg] },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: text("ai.retry") }));
+    await expect(args.onRetry).toHaveBeenCalledWith("u-1");
+  },
+};
+
+export const SendStopped: Story = {
+  args: { messages: [{ ...messages[0], failed: "stopped" } as ChatMsg] },
+};
 
 export const DecidingProposal: Story = {
-  args: { deciding: "prop-1" },
+  args: { deciding: { id: "prop-1", kind: "approve" } },
 };
 
 export const ProposalsAlreadyDecided: Story = {

@@ -18,6 +18,7 @@ import { ObligationTable, type ObligationTableProps } from "./ObligationTable";
 
 const PAGE_SIZE = 10;
 const ALL = "all";
+const PAST = "past";
 const STATUSES: ObligationView["status"][] = [
   "Upcoming",
   "Due",
@@ -32,11 +33,12 @@ type HistoryTableProps = Omit<ObligationTableProps, "items" | "showCycle" | "foo
 
 export function ObligationHistory({
   reloadKey,
+  currentPayCycleId,
   ...tableProps
-}: HistoryTableProps & { reloadKey: number }) {
+}: HistoryTableProps & { reloadKey: number; currentPayCycleId: string }) {
   const { t } = useI18n();
   const id = useId();
-  const [cycle, setCycle] = useState(ALL);
+  const [cycle, setCycle] = useState(PAST);
   const [status, setStatus] = useState(ALL);
   const [offset, setOffset] = useState(0);
   const [history, setHistory] = useState<ObligationHistoryView | null>(null);
@@ -48,13 +50,14 @@ export function ObligationHistory({
     () => ({
       reloadKey,
       filters: {
-        payCycleId: cycle === ALL ? undefined : cycle,
+        payCycleId: cycle === ALL || cycle === PAST ? undefined : cycle,
+        beforePayCycleId: cycle === PAST ? currentPayCycleId : undefined,
         status: status === ALL ? undefined : (status as ObligationView["status"]),
         limit: PAGE_SIZE,
         offset,
       },
     }),
-    [reloadKey, cycle, status, offset],
+    [reloadKey, cycle, status, offset, currentPayCycleId],
   );
 
   useEffect(() => {
@@ -86,6 +89,7 @@ export function ObligationHistory({
   }, [request, t]);
 
   const cycleItems = [
+    { value: PAST, label: t("obligations.historyPastCycles") },
     { value: ALL, label: t("obligations.historyAllCycles") },
     ...knownCycles.map((value) => ({ value, label: value })),
   ];

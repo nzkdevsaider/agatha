@@ -5,7 +5,6 @@ import {
   CommandGroup,
   CommandItem,
   CommandList,
-  CommandSeparator,
 } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
@@ -22,6 +21,7 @@ import {
   api,
 } from "@/lib/api";
 import { matchesSearch } from "@/lib/search";
+import { cn } from "@/lib/utils";
 import type { WebModule } from "@/modules/registry";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Command as CommandPrimitive } from "cmdk";
@@ -75,14 +75,15 @@ export function CommandSearch({ modules, onOpenMovement, onOpenSetting }: Comman
       <Button
         variant="outline"
         onClick={() => setOpen(true)}
-        aria-label={t("search.trigger")}
         aria-keyshortcuts="Control+K Meta+K"
         aria-haspopup="dialog"
-        className="size-9 justify-start gap-2 px-2.5 font-normal text-muted-foreground sm:w-56 sm:px-3 lg:w-64"
+        className="h-11 w-11 md:h-10 justify-start gap-2 px-2.5 font-normal text-muted-foreground sm:w-56 sm:px-3 lg:w-64"
       >
         <Search aria-hidden="true" />
-        <span className="hidden sm:inline">{t("search.trigger")}</span>
-        <Kbd className="ml-auto hidden sm:inline-flex">{shortcut}</Kbd>
+        <span className="sr-only sm:not-sr-only">{t("search.trigger")}</span>
+        <Kbd aria-hidden="true" className="ml-auto hidden sm:inline-flex">
+          {shortcut}
+        </Kbd>
       </Button>
       <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
         <AnimatePresence>
@@ -276,7 +277,7 @@ function SearchPalette({ modules, onNavigate, onOpenMovement, onOpenSetting }: S
             catalog.accounts.map((account) => ({
               key: `account:${account.id}`,
               label: secret(account.name),
-              meta: [account.bank, account.last4 && `•• ${account.last4}`]
+              meta: [account.bank, account.accountNumber && `•• ${account.accountNumber.slice(-4)}`]
                 .filter(Boolean)
                 .join(" · "),
               icon: Landmark,
@@ -372,10 +373,10 @@ function SearchPalette({ modules, onNavigate, onOpenMovement, onOpenSetting }: S
         />
         {searching && <Spinner aria-label={t("search.searching")} className="shrink-0" />}
       </div>
-      <CommandList className="max-h-75 p-1">
-        <CommandEmpty className="py-8 text-muted-foreground">
-          {searching ? t("search.searching") : t("search.empty")}
-        </CommandEmpty>
+      <CommandEmpty className="py-8 text-muted-foreground">
+        {searching ? t("search.searching") : t("search.empty")}
+      </CommandEmpty>
+      <CommandList className={cn("max-h-75 p-1", visibleGroups.length === 0 && "hidden")}>
         {visibleGroups.map((group, index) => (
           <ResultGroup key={group.heading} heading={group.heading} separated={index > 0}>
             {group.results.map((result) => (
@@ -412,12 +413,9 @@ function ResultGroup({
   children: ReactNode;
 }) {
   return (
-    <>
-      {separated && <CommandSeparator alwaysRender className="mx-0 my-1" />}
-      <CommandGroup heading={heading} className="p-0">
-        {children}
-      </CommandGroup>
-    </>
+    <CommandGroup heading={heading} className={cn("p-0", separated && "mt-1 border-t pt-1")}>
+      {children}
+    </CommandGroup>
   );
 }
 

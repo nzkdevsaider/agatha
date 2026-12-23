@@ -1,4 +1,4 @@
-import { BankSelect } from "@/components/molecules/BankSelect";
+import { BankSelect } from "@/components/organisms/banks/BankSelect";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +23,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type AccountView, api } from "@/lib/api";
 import { fv, useZodForm } from "@/lib/zod-form";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { z } from "zod";
 
 export type AccountDialogTarget = "create" | AccountView;
@@ -36,9 +36,10 @@ const accountSchema = z.object({
   name: fv.text(80),
   type: z.enum(["Checking", "Savings"]),
   bank: fv.optionalText(80),
-  last4: z
+  accountNumber: z
     .string()
-    .regex(/^(\d{4})?$/, "accounts.invalidLast4")
+    .trim()
+    .regex(/^([A-Za-z0-9][A-Za-z0-9 -]{0,33})?$/, "accounts.invalidNumber")
     .transform((value) => (value === "" ? null : value)),
   openingBalance: fv.optionalMoney({ allowNegative: true }),
 });
@@ -46,7 +47,7 @@ const accountSchema = z.object({
 interface AccountDialogProps {
   target: AccountDialogTarget | null;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: AccountView) => Promise<void>;
 }
 
 export function AccountDialog({ target, onClose, onSaved }: AccountDialogProps) {
@@ -68,24 +69,28 @@ export function AccountDialog({ target, onClose, onSaved }: AccountDialogProps) 
   );
 }
 
-function AccountForm({
+export function AccountForm({
   account,
   onSaved,
+  initialBank = "",
+  secondary,
 }: {
   account: AccountView | null;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: AccountView) => Promise<void>;
+  initialBank?: string;
+  secondary?: ReactNode;
 }) {
   const { t } = useI18n();
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<BankAccountType>(
     account?.type === "Savings" ? "Savings" : "Checking",
   );
-  const [bank, setBank] = useState(account?.bank ?? "");
-  const [last4, setLast4] = useState(account?.last4 ?? "");
+  const [bank, setBank] = useState(account?.bank ?? initialBank);
+  const [accountNumber, setAccountNumber] = useState(account?.accountNumber ?? "");
   const [openingBalance, setOpeningBalance] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const form = useZodForm(accountSchema, { name, type, bank, last4, openingBalance });
+  const form = useZodForm(accountSchema, { name, type, bank, accountNumber, openingBalance });
 
   const typeItems = BANK_ACCOUNT_TYPES.map((value) => ({
     value,
@@ -96,21 +101,19 @@ function AccountForm({
     const details = {
       name: values.name,
       bank: values.bank === "" ? null : values.bank,
-      last4: values.last4,
+      accountNumber: values.accountNumber,
     };
     setPending(true);
     setError(null);
     try {
-      if (account) {
-        await api.updateAccount(account.id, details);
-      } else {
-        await api.createAccount({
-          ...details,
-          type: values.type,
-          openingBalanceCents: values.openingBalance ?? 0,
-        });
-      }
-      await onSaved();
+      const saved = account
+        ? await api.updateAccount(account.id, details)
+        : await api.createAccount({
+            ...details,
+            type: values.type,
+            openingBalanceCents: values.openingBalance ?? 0,
+          });
+      await onSaved(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("accounts.saveFailed"));
       setPending(false);
@@ -180,20 +183,24 @@ function AccountForm({
             />
             <FieldError id={form.errorId("bank")}>{form.error("bank")}</FieldError>
           </Field>
-          <Field className="col-span-2 sm:col-span-1" data-invalid={form.invalid("last4")}>
-            <FieldLabel htmlFor={form.field("last4").id}>{t("accounts.field.last4")}</FieldLabel>
+          <Field className="col-span-2 sm:col-span-1" data-invalid={form.invalid("accountNumber")}>
+            <FieldLabel htmlFor={form.field("accountNumber").id}>
+              {t("accounts.field.number")}
+            </FieldLabel>
             <Input
-              {...form.field("last4")}
+              {...form.field("accountNumber")}
               type="text"
-              inputMode="numeric"
+              autoCorrect="off"
               autoComplete="off"
-              maxLength={4}
+              maxLength={34}
               className="tabular-nums"
-              placeholder={t("accounts.field.last4Placeholder")}
-              value={last4}
-              onChange={(event) => setLast4(event.target.value.replace(/\D/g, ""))}
+              placeholder={t("accounts.field.numberPlaceholder")}
+              value={accountNumber}
+              onChange={(event) => setAccountNumber(event.target.value)}
             />
-            <FieldError id={form.errorId("last4")}>{form.error("last4")}</FieldError>
+            <FieldError id={form.errorId("accountNumber")}>
+              {form.error("accountNumber")}
+            </FieldError>
           </Field>
         </div>
         {!account && (
@@ -225,9 +232,11 @@ function AccountForm({
       )}
 
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" disabled={pending} />}>
-          {t("accounts.cancel")}
-        </DialogClose>
+        {secondary ?? (
+          <DialogClose render={<Button variant="outline" disabled={pending} />}>
+            {t("accounts.cancel")}
+          </DialogClose>
+        )}
         <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending ? t("accounts.saving") : account ? t("accounts.save") : t("accounts.create")}

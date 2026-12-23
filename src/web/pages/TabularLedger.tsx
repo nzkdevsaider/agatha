@@ -19,6 +19,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
+import { useCategories } from "@/hooks/use-categories";
 import { useI18n } from "@/i18n";
 import {
   type CardView,
@@ -33,7 +34,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { BankFilter } from "../components/molecules/BankFilter";
-import { useCategories } from "../components/molecules/CategorySelect";
 import { FilterSelect } from "../components/molecules/FilterSelect";
 import { OfxImportModal } from "../components/organisms/OfxImportModal";
 import { ChangeCategoryDialog } from "../components/organisms/ledger/ChangeCategoryDialog";
@@ -58,6 +58,8 @@ function initialLinkFilters() {
     accountId: params.get("accountId"),
     category: params.get("category"),
     bank: params.get("bank"),
+    from: params.get("from"),
+    to: params.get("to"),
     obligationTypeId: cardId ? CARDS_TYPE_ID : subscriptionId ? SUBSCRIPTIONS_TYPE_ID : null,
     cardId,
     subscriptionId,
@@ -83,8 +85,8 @@ export function TabularLedger({
   const [filterAccount, setFilterAccount] = useState<string | null>(linkFilters.accountId);
   const [filterCategory, setFilterCategory] = useState<string | null>(linkFilters.category);
   const [filterBank, setFilterBank] = useState<string | null>(linkFilters.bank);
-  const [filterFrom, setFilterFrom] = useState("");
-  const [filterTo, setFilterTo] = useState("");
+  const [filterFrom, setFilterFrom] = useState(linkFilters.from ?? "");
+  const [filterTo, setFilterTo] = useState(linkFilters.to ?? "");
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterObligationType, setFilterObligationType] = useState<string | null>(

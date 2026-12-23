@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type BankView, api } from "@/lib/api";
 import { fv, useZodForm } from "@/lib/zod-form";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { z } from "zod";
 
 const bankSchema = z.object({ name: fv.text(80) });
@@ -24,7 +24,7 @@ export type BankDialogTarget = "create" | BankView;
 interface BankDialogProps {
   target: BankDialogTarget | null;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: BankView) => Promise<void>;
 }
 
 export function BankDialog({ target, onClose, onSaved }: BankDialogProps) {
@@ -46,15 +46,19 @@ export function BankDialog({ target, onClose, onSaved }: BankDialogProps) {
   );
 }
 
-function BankForm({
+export function BankForm({
   bank,
   onSaved,
+  initialName = "",
+  secondary,
 }: {
   bank: BankView | null;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: BankView) => Promise<void>;
+  initialName?: string;
+  secondary?: ReactNode;
 }) {
   const { t } = useI18n();
-  const [name, setName] = useState(bank?.name ?? "");
+  const [name, setName] = useState(bank?.name ?? initialName);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const form = useZodForm(bankSchema, { name });
@@ -63,12 +67,10 @@ function BankForm({
     setPending(true);
     setError(null);
     try {
-      if (bank) {
-        await api.updateBank(bank.id, { name: values.name });
-      } else {
-        await api.createBank(values.name);
-      }
-      await onSaved();
+      const saved = bank
+        ? await api.updateBank(bank.id, { name: values.name })
+        : await api.createBank(values.name);
+      await onSaved(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("banks.saveFailed"));
       setPending(false);
@@ -106,9 +108,11 @@ function BankForm({
       )}
 
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" disabled={pending} />}>
-          {t("banks.cancel")}
-        </DialogClose>
+        {secondary ?? (
+          <DialogClose render={<Button variant="outline" disabled={pending} />}>
+            {t("banks.cancel")}
+          </DialogClose>
+        )}
         <Button type="submit" disabled={pending}>
           {pending && <Spinner data-icon="inline-start" />}
           {pending ? t("banks.saving") : bank ? t("banks.save") : t("banks.create")}

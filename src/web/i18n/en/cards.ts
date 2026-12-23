@@ -23,6 +23,7 @@ export const cards = {
   "cards.reactivate": "Reactivate",
   "cards.deactivateTitle": "Deactivate {name}?",
   "cards.deactivateBody": "Its movements stay in your history and you can reactivate it anytime.",
+  "cards.createOption": "Create card",
   "cards.createTitle": "New card",
   "cards.editTitle": "Edit {name}",
   "cards.field.kind": "Type",
@@ -63,7 +64,6 @@ export const cards = {
   "cards.field.accountPlaceholder": "Choose an account…",
   "cards.statementDebtPlaceholder": "e.g. 350.00…",
   "cards.validation.interest": "Enter a percentage between 0 and 50 (up to 2 decimals).",
-  "cards.noDebitAccount": "Add a checking or savings account first.",
   "cards.reconcileTitle": "Reconcile {name}",
   "cards.reconcileBody":
     "Enter the debt on the statement with cutoff {date}. The difference is posted as a permanent adjustment.",

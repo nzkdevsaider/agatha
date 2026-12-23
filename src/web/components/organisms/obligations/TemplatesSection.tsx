@@ -40,6 +40,7 @@ import {
   type TemplateView,
   api,
 } from "@/lib/api";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -85,6 +86,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
   useEffect(() => {
     void load();
   }, [load]);
+  useCatalogRefresh(load);
 
   const setActive = useCallback(
     async (template: TemplateView, isActive: boolean) => {

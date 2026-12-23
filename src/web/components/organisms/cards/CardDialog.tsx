@@ -1,4 +1,4 @@
-import { BankSelect } from "@/components/molecules/BankSelect";
+import { BankSelect } from "@/components/organisms/banks/BankSelect";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ import { type AccountView, type CardView, type CreateCardInput, api } from "@/li
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
 import { useId, useState } from "react";
 import { z } from "zod";
+import { useAccountCreation } from "../accounts/useAccountCreation";
 
 export type CardDialogTarget = "create" | CardView;
 
@@ -65,11 +66,12 @@ function buildCardSchema(accountRequired: boolean) {
 interface CardDialogProps {
   target: CardDialogTarget | null;
   accounts: AccountView[];
+  initialKind?: "credit" | "debit";
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: CardView) => Promise<void>;
 }
 
-export function CardDialog({ target, accounts, onClose, onSaved }: CardDialogProps) {
+export function CardDialog({ target, accounts, initialKind, onClose, onSaved }: CardDialogProps) {
   const { t } = useI18n();
   const editing = target !== null && target !== "create" ? target : null;
   return (
@@ -88,6 +90,7 @@ export function CardDialog({ target, accounts, onClose, onSaved }: CardDialogPro
             key={editing?.id ?? "create"}
             card={editing}
             accounts={accounts}
+            initialKind={initialKind}
             onSaved={onSaved}
           />
         )}
@@ -99,16 +102,18 @@ export function CardDialog({ target, accounts, onClose, onSaved }: CardDialogPro
 function CardForm({
   card,
   accounts,
+  initialKind = "credit",
   onSaved,
 }: {
   card: CardView | null;
   accounts: AccountView[];
-  onSaved: () => Promise<void>;
+  initialKind?: "credit" | "debit";
+  onSaved: (saved: CardView) => Promise<void>;
 }) {
   const { t } = useI18n();
   const id = useId();
   const debitAccounts = accounts.filter((account) => account.type !== "CreditCard");
-  const [kind, setKind] = useState<"credit" | "debit">(card?.kind ?? "credit");
+  const [kind, setKind] = useState<"credit" | "debit">(card?.kind ?? initialKind);
   const [description, setDescription] = useState(card?.description ?? "");
   const [bank, setBank] = useState(card?.bank ?? "");
   const [network, setNetwork] = useState<string | null>(card?.network?.toLowerCase() ?? null);
@@ -153,6 +158,7 @@ function CardForm({
     ...NETWORKS.map((value) => ({ value, label: value === "amex" ? "Amex" : capitalize(value) })),
     { value: "other", label: t("cards.network.other") },
   ];
+  const accountCreation = useAccountCreation();
   const accountItems = debitAccounts.map((account) => ({ value: account.id, label: account.name }));
 
   async function submit(values: z.output<ReturnType<typeof buildCardSchema>>) {
@@ -174,11 +180,12 @@ function CardForm({
     setPending(true);
     setError(null);
     try {
+      let saved: CardView;
       if (card) {
-        await api.updateCard(
+        ({ item: saved } = await api.updateCard(
           card.id,
           card.kind === "credit" ? { ...details, ...creditCycle } : details,
-        );
+        ));
       } else {
         const body: CreateCardInput =
           kind === "credit"
@@ -189,9 +196,9 @@ function CardForm({
                 openingDebtCents: values.openingDebt ?? 0,
               }
             : { kind, ...details, accountId: values.accountId };
-        await api.createCard(body);
+        ({ item: saved } = await api.createCard(body));
       }
-      await onSaved();
+      await onSaved(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("cards.saveFailed"));
       setPending(false);
@@ -401,31 +408,29 @@ function CardForm({
               <FieldLabel htmlFor={form.field("accountId").id}>
                 {t("cards.field.account")}
               </FieldLabel>
-              {accountItems.length > 0 ? (
-                <Select
-                  items={accountItems}
-                  value={accountId}
-                  onValueChange={(next) => {
-                    setAccountId(next);
-                    form.edit("accountId");
-                  }}
-                >
-                  <SelectTrigger {...form.field("accountId")} className="w-full">
-                    <SelectValue placeholder={t("cards.field.accountPlaceholder")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {accountItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              ) : (
-                <FieldDescription>{t("cards.noDebitAccount")}</FieldDescription>
-              )}
+              <Select
+                items={accountItems}
+                value={accountId}
+                onValueChange={accountCreation.onValueChange((next) => {
+                  setAccountId(next);
+                  form.edit("accountId");
+                })}
+              >
+                <SelectTrigger {...form.field("accountId")} className="w-full">
+                  <SelectValue placeholder={t("cards.field.accountPlaceholder")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {accountItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                  {accountCreation.option}
+                </SelectContent>
+              </Select>
+              {accountCreation.dialog}
               <FieldError id={form.errorId("accountId")}>{form.error("accountId")}</FieldError>
             </Field>
           )

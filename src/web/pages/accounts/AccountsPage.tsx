@@ -96,10 +96,12 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
         cell: ({ row }) => secret(row.original.bank) ?? "",
       },
       {
-        id: "last4",
-        accessorFn: (row) => row.last4 ?? "",
-        header: t("accounts.col.last4"),
-        cell: ({ row }) => <span className="tabular-nums">{secret(row.original.last4) ?? ""}</span>,
+        id: "accountNumber",
+        accessorFn: (row) => row.accountNumber ?? "",
+        header: t("accounts.col.number"),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{secret(row.original.accountNumber) ?? ""}</span>
+        ),
       },
       {
         id: "balance",

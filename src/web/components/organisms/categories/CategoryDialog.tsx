@@ -24,7 +24,7 @@ export type CategoryDialogTarget = "create" | CategoryView;
 interface CategoryDialogProps {
   target: CategoryDialogTarget | null;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: CategoryView) => Promise<void>;
 }
 
 export function CategoryDialog({ target, onClose, onSaved }: CategoryDialogProps) {
@@ -53,7 +53,7 @@ function CategoryForm({
   onSaved,
 }: {
   category: CategoryView | null;
-  onSaved: () => Promise<void>;
+  onSaved: (saved: CategoryView) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [name, setName] = useState(category?.name ?? "");
@@ -65,12 +65,10 @@ function CategoryForm({
     setPending(true);
     setError(null);
     try {
-      if (category) {
-        await api.updateCategory(category.id, values);
-      } else {
-        await api.createCategory(values.name);
-      }
-      await onSaved();
+      const saved = category
+        ? await api.updateCategory(category.id, values)
+        : await api.createCategory(values.name);
+      await onSaved(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("categories.saveFailed"));
       setPending(false);

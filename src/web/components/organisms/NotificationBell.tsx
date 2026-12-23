@@ -35,8 +35,8 @@ import { AlertNotification } from "../molecules/notifications/AlertNotification"
 import { HistoryCard } from "../molecules/notifications/HistoryCard";
 import { MovementCard } from "../molecules/notifications/MovementCard";
 import {
-  type FieldRow,
-  type Movement,
+  describeBalances,
+  describeMovement,
   movementOfPayload,
   movementOfVirtual,
 } from "../molecules/notifications/movements";
@@ -59,7 +59,8 @@ export function NotificationBell({
   today: string;
   onMutated: () => Promise<void>;
 }) {
-  const { t, tc, money, date, timestamp } = useI18n();
+  const i18n = useI18n();
+  const { t, tc, money, timestamp } = i18n;
   const [open, setOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -212,34 +213,6 @@ export function NotificationBell({
     }
   }
 
-  function describeMovement(movement: Movement, sourceLabel: string): FieldRow[] {
-    const rows: FieldRow[] = [];
-    if (movement.date) {
-      rows.push({ label: t("bell.field.date"), value: date(movement.date), numeric: true });
-    }
-    if (movement.accountId) {
-      rows.push({ label: t("bell.field.account"), value: accountName(movement.accountId) });
-    }
-    if (movement.counterpartyId) {
-      rows.push({ label: t("bell.field.toAccount"), value: accountName(movement.counterpartyId) });
-    }
-    if (movement.category) {
-      rows.push({ label: t("bell.field.category"), value: movement.category });
-    }
-    if (movement.amountCents !== undefined) {
-      rows.push({
-        label: t("bell.field.amount"),
-        value: money(movement.amountCents),
-        numeric: true,
-      });
-    }
-    if (movement.description) {
-      rows.push({ label: t("bell.field.description"), value: movement.description });
-    }
-    rows.push({ label: t("bell.field.source"), value: sourceLabel });
-    return rows;
-  }
-
   const totalPending =
     open && !showHistory ? alerts.length + virtualItems.length + proposals.length : badgeCount;
 
@@ -335,7 +308,12 @@ export function NotificationBell({
             <MovementCard
               summary={item.summary}
               accessibleName={item.name}
-              rows={describeMovement(movementOfVirtual(item), t("bell.sourceSystem"))}
+              rows={describeMovement(
+                movementOfVirtual(item),
+                i18n,
+                accountName,
+                t("bell.sourceSystem"),
+              )}
               balanceLines={[
                 t("bell.balanceChange", {
                   name: accountName(item.preview.accountId),
@@ -351,11 +329,6 @@ export function NotificationBell({
           </li>
         ))}
         {proposals.map((p) => {
-          const deltas = p.preview
-            ? Object.keys(p.preview.deltaBalances).filter(
-                (accId) => p.preview?.deltaBalances[accId] !== 0,
-              )
-            : [];
           return (
             <li key={p.id}>
               <MovementCard
@@ -371,15 +344,11 @@ export function NotificationBell({
                 }
                 rows={describeMovement(
                   movementOfPayload(p.payload),
+                  i18n,
+                  accountName,
                   p.source === "ai" ? t("proposalSource.ai") : t("proposalSource.mobile_capture"),
                 )}
-                balanceLines={deltas.map((accId) =>
-                  t("bell.balanceChange", {
-                    name: accountName(accId),
-                    before: money(p.preview?.beforeBalances[accId] ?? 0),
-                    after: money(p.preview?.afterBalances[accId] ?? 0),
-                  }),
-                )}
+                balanceLines={describeBalances(p.preview, i18n, accountName)}
                 busyKind={busy?.id === p.id ? busy.kind : null}
                 disabled={busy?.id === p.id}
                 onReject={() => setPendingAction({ kind: "reject-proposal", proposal: p })}

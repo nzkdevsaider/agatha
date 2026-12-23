@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -32,8 +32,10 @@ import {
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
 import { type ReactNode, useId, useState } from "react";
 import { z } from "zod";
-import { CategorySelect } from "../../molecules/CategorySelect";
 import { DueDayField, dueDayForCycle } from "../../molecules/DueDayField";
+import { useAccountCreation } from "../accounts/useAccountCreation";
+import { useCardCreation } from "../cards/useCardCreation";
+import { CategorySelect } from "../categories/CategorySelect";
 import { localizeTypeName } from "./form";
 
 type Cycle = TemplateView["assignedCycle"];
@@ -105,6 +107,7 @@ function OptionSelect({
   value,
   onChange,
   groups,
+  footer,
 }: {
   form: ZodForm;
   name: string;
@@ -112,6 +115,7 @@ function OptionSelect({
   value: string | null;
   onChange: (value: string | null) => void;
   groups: { label?: string; items: Option[] }[];
+  footer?: ReactNode;
 }) {
   const items = groups.flatMap((group) => group.items);
   return (
@@ -139,6 +143,7 @@ function OptionSelect({
               ))}
             </SelectGroup>
           ))}
+        {footer}
       </SelectContent>
     </Select>
   );
@@ -267,6 +272,8 @@ function TemplateForm({
 
   const isCardType = handlerKind === "card";
   const selectedCard = activeCards.find((card) => card.id === cardId);
+  const accountCreation = useAccountCreation();
+  const cardCreation = useCardCreation(accounts);
   const cardItems = activeCards.map((card) => ({
     value: card.id,
     label: card.label,
@@ -382,7 +389,16 @@ function TemplateForm({
         name="paysWith"
         placeholder={t("obligations.placeholder.paysWith")}
         value={paysWith}
-        onChange={setPaysWith}
+        onChange={accountCreation.onValueChange(
+          cardCreation.onValueChange(setPaysWith, (card) => setPaysWith(`card:${card}`)),
+          (account) => setPaysWith(`account:${account}`),
+        )}
+        footer={
+          <>
+            {cardCreation.option}
+            {accountCreation.option}
+          </>
+        }
         groups={[
           {
             label: t("obligations.group.cards"),
@@ -513,7 +529,8 @@ function TemplateForm({
                     name="payFromId"
                     placeholder={t("obligations.placeholder.account")}
                     value={payFromId}
-                    onChange={changePayFrom}
+                    onChange={accountCreation.onValueChange(changePayFrom)}
+                    footer={accountCreation.option}
                     groups={[{ items: accountItems }]}
                   />
                   <FieldError id={form.errorId("payFromId")}>{form.error("payFromId")}</FieldError>
@@ -522,18 +539,15 @@ function TemplateForm({
                   <FieldLabel htmlFor={form.field("destinationId").id}>
                     {t("obligations.field.destination")}
                   </FieldLabel>
-                  {destinationItems.length > 0 ? (
-                    <OptionSelect
-                      form={form}
-                      name="destinationId"
-                      placeholder={t("obligations.placeholder.account")}
-                      value={destinationId}
-                      onChange={setDestinationId}
-                      groups={[{ items: destinationItems }]}
-                    />
-                  ) : (
-                    <FieldDescription>{t("obligations.noDestination")}</FieldDescription>
-                  )}
+                  <OptionSelect
+                    form={form}
+                    name="destinationId"
+                    placeholder={t("obligations.placeholder.account")}
+                    value={destinationId}
+                    onChange={accountCreation.onValueChange(setDestinationId)}
+                    footer={accountCreation.option}
+                    groups={[{ items: destinationItems }]}
+                  />
                   <FieldError id={form.errorId("destinationId")}>
                     {form.error("destinationId")}
                   </FieldError>
@@ -551,20 +565,15 @@ function TemplateForm({
                   <FieldLabel htmlFor={form.field("cardId").id}>
                     {t("obligations.field.card")}
                   </FieldLabel>
-                  {cardItems.length > 0 ? (
-                    <OptionSelect
-                      form={form}
-                      name="cardId"
-                      placeholder={t("obligations.placeholder.card")}
-                      value={cardId}
-                      onChange={setCardId}
-                      groups={[{ items: cardItems }]}
-                    />
-                  ) : (
-                    <FieldDescription>
-                      {t("obligations.noCards")} <a href="#/cards">{t("nav.cards")}</a>
-                    </FieldDescription>
-                  )}
+                  <OptionSelect
+                    form={form}
+                    name="cardId"
+                    placeholder={t("obligations.placeholder.card")}
+                    value={cardId}
+                    onChange={cardCreation.onValueChange(setCardId)}
+                    footer={cardCreation.option}
+                    groups={[{ items: cardItems }]}
+                  />
                   <FieldError id={form.errorId("cardId")}>{form.error("cardId")}</FieldError>
                 </Field>
                 {selectedCard?.kind === "credit" && (
@@ -577,7 +586,8 @@ function TemplateForm({
                       name="payFromId"
                       placeholder={t("obligations.placeholder.account")}
                       value={payFromId}
-                      onChange={setPayFromId}
+                      onChange={accountCreation.onValueChange(setPayFromId)}
+                      footer={accountCreation.option}
                       groups={[{ items: accountItems }]}
                     />
                     <FieldError id={form.errorId("payFromId")}>
@@ -600,6 +610,8 @@ function TemplateForm({
           </>
         )}
       </FieldGroup>
+      {cardCreation.dialog}
+      {accountCreation.dialog}
 
       {error && (
         <Alert variant="destructive">

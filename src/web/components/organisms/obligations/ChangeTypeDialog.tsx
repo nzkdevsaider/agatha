@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -30,8 +30,10 @@ import {
   api,
 } from "@/lib/api";
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { z } from "zod";
+import { useAccountCreation } from "../accounts/useAccountCreation";
+import { useCardCreation } from "../cards/useCardCreation";
 import { OBLIGATION_KINDS } from "./ObligationKindDialog";
 import { localizeTypeName } from "./form";
 
@@ -86,6 +88,7 @@ function OptionSelect({
   value,
   onChange,
   groups,
+  footer,
 }: {
   form: ZodForm;
   name: string;
@@ -93,6 +96,7 @@ function OptionSelect({
   value: string | null;
   onChange: (value: string | null) => void;
   groups: { label?: string; items: Option[] }[];
+  footer?: ReactNode;
 }) {
   const items = groups.flatMap((group) => group.items);
   return (
@@ -120,6 +124,7 @@ function OptionSelect({
               ))}
             </SelectGroup>
           ))}
+        {footer}
       </SelectContent>
     </Select>
   );
@@ -193,6 +198,8 @@ function ChangeTypeForm({
     value: type.id,
     label: localizeTypeName(t, type.slug, type.name),
   }));
+  const accountCreation = useAccountCreation();
+  const cardCreation = useCardCreation(accounts);
   const cardItems = activeCards.map((card) => ({ value: card.id, label: card.label }));
   const accountItems = cashAccounts.map((account) => ({ value: account.id, label: account.name }));
   const destinationItems = accountItems.filter((item) => item.value !== payFromId);
@@ -288,20 +295,15 @@ function ChangeTypeForm({
               <FieldLabel htmlFor={form.field("cardId").id}>
                 {t("obligations.field.card")}
               </FieldLabel>
-              {cardItems.length > 0 ? (
-                <OptionSelect
-                  form={form}
-                  name="cardId"
-                  placeholder={t("obligations.placeholder.card")}
-                  value={cardId}
-                  onChange={setCardId}
-                  groups={[{ items: cardItems }]}
-                />
-              ) : (
-                <FieldDescription>
-                  {t("obligations.noCards")} <a href="#/cards">{t("nav.cards")}</a>
-                </FieldDescription>
-              )}
+              <OptionSelect
+                form={form}
+                name="cardId"
+                placeholder={t("obligations.placeholder.card")}
+                value={cardId}
+                onChange={cardCreation.onValueChange(setCardId)}
+                footer={cardCreation.option}
+                groups={[{ items: cardItems }]}
+              />
               <FieldError id={form.errorId("cardId")}>{form.error("cardId")}</FieldError>
             </Field>
             {selectedCard?.kind === "credit" && (
@@ -314,7 +316,8 @@ function ChangeTypeForm({
                   name="payFromId"
                   placeholder={t("obligations.placeholder.account")}
                   value={payFromId}
-                  onChange={setPayFromId}
+                  onChange={accountCreation.onValueChange(setPayFromId)}
+                  footer={accountCreation.option}
                   groups={[{ items: accountItems }]}
                 />
                 <FieldError id={form.errorId("payFromId")}>{form.error("payFromId")}</FieldError>
@@ -333,7 +336,8 @@ function ChangeTypeForm({
                 name="payFromId"
                 placeholder={t("obligations.placeholder.account")}
                 value={payFromId}
-                onChange={changePayFrom}
+                onChange={accountCreation.onValueChange(changePayFrom)}
+                footer={accountCreation.option}
                 groups={[{ items: accountItems }]}
               />
               <FieldError id={form.errorId("payFromId")}>{form.error("payFromId")}</FieldError>
@@ -342,18 +346,15 @@ function ChangeTypeForm({
               <FieldLabel htmlFor={form.field("destinationId").id}>
                 {t("obligations.field.destination")}
               </FieldLabel>
-              {destinationItems.length > 0 ? (
-                <OptionSelect
-                  form={form}
-                  name="destinationId"
-                  placeholder={t("obligations.placeholder.account")}
-                  value={destinationId}
-                  onChange={setDestinationId}
-                  groups={[{ items: destinationItems }]}
-                />
-              ) : (
-                <FieldDescription>{t("obligations.noDestination")}</FieldDescription>
-              )}
+              <OptionSelect
+                form={form}
+                name="destinationId"
+                placeholder={t("obligations.placeholder.account")}
+                value={destinationId}
+                onChange={accountCreation.onValueChange(setDestinationId)}
+                footer={accountCreation.option}
+                groups={[{ items: destinationItems }]}
+              />
               <FieldError id={form.errorId("destinationId")}>
                 {form.error("destinationId")}
               </FieldError>
@@ -370,7 +371,16 @@ function ChangeTypeForm({
               name="paysWith"
               placeholder={t("obligations.placeholder.paysWith")}
               value={paysWith}
-              onChange={setPaysWith}
+              onChange={accountCreation.onValueChange(
+                cardCreation.onValueChange(setPaysWith, (card) => setPaysWith(`card:${card}`)),
+                (account) => setPaysWith(`account:${account}`),
+              )}
+              footer={
+                <>
+                  {cardCreation.option}
+                  {accountCreation.option}
+                </>
+              }
               groups={[
                 {
                   label: t("obligations.group.cards"),
@@ -386,6 +396,8 @@ function ChangeTypeForm({
           </Field>
         )}
       </FieldGroup>
+      {cardCreation.dialog}
+      {accountCreation.dialog}
 
       {error && (
         <Alert variant="destructive">

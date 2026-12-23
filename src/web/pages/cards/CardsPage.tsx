@@ -54,6 +54,7 @@ import {
   type DashboardView,
   api,
 } from "@/lib/api";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { cn } from "@/lib/utils";
 import { CreditCard as CreditCardIcon, EllipsisVertical, Plus, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -260,6 +261,7 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
   useEffect(() => {
     void load();
   }, [load]);
+  useCatalogRefresh(load);
 
   async function refresh(message: string) {
     await Promise.all([load(), onMutated()]);

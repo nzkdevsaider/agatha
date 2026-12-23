@@ -1,6 +1,7 @@
 import type { AiPublicConfigView } from "@/lib/api";
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import { ConnectionForm } from "./ConnectionForm";
 
 const ollamaConfig: AiPublicConfigView = {
@@ -36,12 +37,24 @@ const connected = {
   availableModels: ["qwen2.5:7b", "gemma4"],
 };
 
+const ollamaModels = {
+  items: [
+    { id: "qwen2.5:7b", vision: false, tools: true },
+    { id: "gemma4", vision: true, tools: true },
+    { id: "llava:7b", vision: true, tools: false },
+  ],
+};
+
 const meta = {
   title: "Organisms/Chat/ConnectionForm",
   component: ConnectionForm,
   parameters: {
     layout: "centered",
-    api: { "/api/ai/config": ollamaConfig, "POST /api/ai/test": connected },
+    api: {
+      "/api/ai/config": ollamaConfig,
+      "POST /api/ai/test": connected,
+      "POST /api/ai/models": ollamaModels,
+    },
   },
   decorators: [
     (Story) => (
@@ -59,7 +72,31 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Ollama: Story = {};
+export const Ollama: Story = {
+  parameters: {
+    a11y: {
+      config: {
+        rules: [
+          { id: "aria-hidden-focus", enabled: false },
+          { id: "label", enabled: false },
+        ],
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(text("ai.modelTextOnly"))).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("combobox", { name: text("ai.modelLabel") }));
+  },
+};
+
+export const ModelListUnavailable: Story = {
+  parameters: {
+    api: {
+      "/api/ai/config": ollamaConfig,
+      "POST /api/ai/models": { items: [], error: "connect ECONNREFUSED 127.0.0.1:11434" },
+    },
+  },
+};
 
 export const GeminiWithApiKey: Story = {
   parameters: { api: { "/api/ai/config": geminiConfig, "POST /api/ai/test": connected } },

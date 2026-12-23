@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   type ChatMsg,
+  markFailed,
   mergeArchivedConversations,
   recentTurns,
+  requeue,
 } from "../../src/web/components/organisms/agatha-chat/thread";
 
 function msg(id: string, role: ChatMsg["role"]): ChatMsg {
@@ -42,5 +44,36 @@ describe("chat thread", () => {
       "u2",
       "u3",
     ]);
+  });
+});
+
+describe("failed messages", () => {
+  test("markFailed flags only the given message", () => {
+    const result = markFailed([msg("u1", "user"), msg("u2", "user")], "u2", "stopped");
+
+    expect(result.map((m) => m.failed)).toEqual([undefined, "stopped"]);
+  });
+
+  test("requeue moves the failed message to the end without duplicating it", () => {
+    const messages = markFailed([msg("u1", "user"), msg("u2", "user")], "u1", "error");
+
+    const result = requeue(messages, "u1", "2026-12-17T12:00:00.000Z");
+
+    expect(result?.map((m) => m.id)).toEqual(["u2", "u1"]);
+    expect(result?.at(-1)).toEqual({ ...msg("u1", "user"), sentAt: "2026-12-17T12:00:00.000Z" });
+  });
+
+  test("requeue ignores messages that did not fail", () => {
+    expect(requeue([msg("u1", "user")], "u1", "2026-12-17T12:00:00.000Z")).toBeNull();
+  });
+
+  test("recentTurns leaves failed messages out of the model context", () => {
+    const messages = markFailed(
+      [msg("u1", "user"), msg("u2", "user"), msg("a2", "assistant")],
+      "u1",
+      "error",
+    );
+
+    expect(recentTurns(messages, 10).map((m) => m.id)).toEqual(["u2", "a2"]);
   });
 });

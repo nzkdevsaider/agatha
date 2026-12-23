@@ -1,5 +1,5 @@
+import { useBanks } from "@/hooks/use-banks";
 import { useI18n } from "@/i18n";
-import { useBanks } from "./BankSelect";
 import { FilterSelect } from "./FilterSelect";
 
 export const NO_BANK_FILTER = "__none__";

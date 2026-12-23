@@ -36,6 +36,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { useI18n } from "@/i18n";
 import { type AccountView, type CardView, type SubscriptionView, api } from "@/lib/api";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import type { ColumnDef } from "@tanstack/react-table";
 import { EllipsisVertical, Plus, Repeat } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -74,6 +75,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
   useEffect(() => {
     void load();
   }, [load]);
+  useCatalogRefresh(load);
 
   async function refresh() {
     await Promise.all([load(), onMutated()]);

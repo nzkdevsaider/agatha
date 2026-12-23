@@ -43,6 +43,15 @@ export const Approving: Story = { args: { busyKind: "approve", disabled: true } 
 
 export const Rejecting: Story = { args: { busyKind: "reject", disabled: true } };
 
+export const ApproveUnavailable: Story = {
+  args: {
+    rows: [],
+    balanceLines: [],
+    approveDisabled: true,
+    children: <p>The movement details could not be loaded.</p>,
+  },
+};
+
 export const WithoutBalances: Story = { args: { balanceLines: [] } };
 
 export const LargeAmountAndLongText: Story = {

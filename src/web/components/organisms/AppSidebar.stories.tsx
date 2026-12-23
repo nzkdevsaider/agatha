@@ -71,10 +71,6 @@ export const Default: Story = {
     await expect(args.onOpenSettings).toHaveBeenCalledOnce();
     await userEvent.click(canvas.getByRole("button", { name: /Riba Smith groceries/ }));
     await expect(args.onOpenMovement).toHaveBeenCalledWith("tx-1");
-    await userEvent.click(
-      canvas.getByRole("button", { name: new RegExp(text("sidebar.askAgatha")) }),
-    );
-    await expect(args.onOpenChat).toHaveBeenCalledOnce();
   },
 };
 

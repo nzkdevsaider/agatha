@@ -1,10 +1,12 @@
-import type { SubscriptionView } from "@/lib/api";
+import type { CardView, SubscriptionView } from "@/lib/api";
 import { accounts, cards, catalogMocks, subscriptions } from "@/stories/fixtures";
+import { text } from "@/stories/i18n";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import { SubscriptionDialog } from "./SubscriptionDialog";
 
 const [netflix] = subscriptions as [SubscriptionView];
+const [firstCard] = cards as [CardView];
 
 const meta = {
   title: "Organisms/Subscriptions/SubscriptionDialog",
@@ -44,4 +46,26 @@ export const AnnualPaidFromAccount: Story = {
 
 export const NoCards: Story = {
   args: { cards: [] },
+};
+
+export const CreatesCardFromPaysWith: Story = {
+  parameters: {
+    api: {
+      ...catalogMocks,
+      "POST /api/cards": { item: { ...firstCard, id: "card-new", label: "New card" } },
+    },
+  },
+  play: async ({ userEvent }) => {
+    const paysWith = await screen.findByRole("combobox", {
+      name: text("subscriptions.field.paysWith"),
+    });
+    await userEvent.click(paysWith);
+    await expect(
+      await screen.findByRole("option", { name: text("accounts.createOption") }),
+    ).toBeVisible();
+    await userEvent.click(await screen.findByRole("option", { name: text("cards.createOption") }));
+    await waitFor(async () =>
+      expect(await screen.findByRole("dialog", { name: text("cards.createTitle") })).toBeVisible(),
+    );
+  },
 };

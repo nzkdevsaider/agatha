@@ -14,6 +14,7 @@ import { useChatSession } from "./useChatSession";
 import { useDraggableCorner } from "./useDraggableCorner";
 
 const DESKTOP_QUERY = "(min-width: 640px)";
+const EXPANDED_KEY = "agatha.chatExpanded";
 
 function useIsDesktop() {
   const [matches, setMatches] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
@@ -31,6 +32,7 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
   const { state: sidebarState } = useSidebar();
   const isDesktop = useIsDesktop();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(() => localStorage.getItem(EXPANDED_KEY) === "true");
   const session = useChatSession(onMutated);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const focusComposer = () => composerRef.current ?? true;
@@ -40,6 +42,10 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
   const { side, align } = popoverPlacement(corner);
   const label = t("ai.fabLabel");
   const closePanel = () => setOpen(false);
+  const toggleExpanded = () => {
+    localStorage.setItem(EXPANDED_KEY, String(!expanded));
+    setExpanded(!expanded);
+  };
   const { setInput } = session;
 
   useEffect(
@@ -83,7 +89,7 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
                   <Button
                     size="lg"
                     className={cn(
-                      "fixed z-40 size-11 cursor-grab touch-none rounded-full p-0 shadow-lg active:cursor-grabbing sm:w-auto sm:px-4",
+                      "fixed z-40 size-11 md:h-11 cursor-grab touch-none rounded-full p-0 shadow-lg active:cursor-grabbing sm:w-auto sm:px-4",
                       cornerClasses(corner, sidebarState),
                     )}
                   />
@@ -107,13 +113,20 @@ export function AgathaChat({ onMutated }: { onMutated: () => Promise<void> }) {
           sideOffset={12}
           initialFocus={focusComposer}
           finalFocus={elementRef}
-          className="h-[min(37.5rem,80vh)] max-h-(--available-height) w-[min(25rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0 shadow-2xl"
+          className={cn(
+            "max-h-(--available-height) gap-0 overflow-hidden p-0 shadow-2xl",
+            expanded
+              ? "h-[85vh] w-[min(40rem,calc(100vw-2rem))]"
+              : "h-[min(37.5rem,80vh)] w-[min(25rem,calc(100vw-2rem))]",
+          )}
         >
           <ChatPanel
             title={<PopoverTitle className="text-base">{t("ai.panelTitle")}</PopoverTitle>}
             session={session}
             composerRef={composerRef}
             onClose={closePanel}
+            expanded={expanded}
+            onToggleExpanded={toggleExpanded}
           />
         </PopoverContent>
       </Popover>

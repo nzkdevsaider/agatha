@@ -220,7 +220,7 @@ export function DashboardPage({
   );
 }
 
-function Widget({
+export function Widget({
   widget,
   dashboard,
   className,
@@ -577,7 +577,7 @@ function LeaksSection({ dashboard }: { dashboard: DashboardView }) {
                           <Button
                             variant="link"
                             size="sm"
-                            className="h-auto p-0"
+                            className="h-auto md:h-auto p-0"
                             nativeButton={false}
                             render={(props) => <a {...props} href="#/obligations" />}
                           >

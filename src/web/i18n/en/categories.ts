@@ -18,6 +18,7 @@ export const categories = {
   "categories.loadFailed": "Could not load the categories.",
   "categories.saved": "Category saved",
   "categories.saveFailed": "Could not save the category.",
+  "categories.createOption": "Create category",
   "categories.createTitle": "New category",
   "categories.editTitle": "Rename {name}",
   "categories.field.name": "Name",

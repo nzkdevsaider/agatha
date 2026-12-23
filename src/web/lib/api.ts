@@ -8,7 +8,7 @@ export interface AccountView {
   openingBalanceCents?: number;
   provider: string | null;
   bank: string | null;
-  last4: string | null;
+  accountNumber: string | null;
   dueDay: number | null;
   closingDay: number | null;
   monthlyInterestBps: number | null;
@@ -200,6 +200,7 @@ export interface ObligationHistoryView {
 
 export interface ObligationHistoryParams {
   payCycleId?: string;
+  beforePayCycleId?: string;
   status?: ObligationView["status"];
   from?: string;
   to?: string;
@@ -559,7 +560,7 @@ export type SettingItemView =
   | (SettingItemBase & { type: "number"; default: number; min: number; max: number })
   | (SettingItemBase & { type: "select"; default: string; options: string[] });
 
-export type AiProvider = "ollama" | "gemini" | "opencode" | "custom";
+export type AiProvider = "ollama" | "gemini" | "custom";
 
 export interface AiProfileView {
   baseUrl: string;
@@ -574,6 +575,43 @@ export interface AiPublicConfigView {
   model: string;
   hasApiKey: boolean;
   redactPii: boolean;
+}
+
+export interface AiModelView {
+  id: string;
+  vision: boolean | null;
+  tools: boolean | null;
+}
+
+export interface AiCapabilitiesView {
+  provider: AiProvider;
+  vision: boolean | null;
+}
+
+export interface SkippedDuplicateView {
+  accountId: string;
+  amountCents: number;
+  occurredOn: string;
+  description: string;
+  match: { description: string; occurredOn: string; pending: boolean };
+}
+
+export interface LedgerCommitsView {
+  head: string | null;
+  verification: { ok: boolean; brokenOperationId: string | null; orphans: number };
+  commits: Array<{
+    operationId: string;
+    hash: string;
+    createdAt: string;
+    movements: Array<{
+      id: string;
+      accountId: string;
+      amountCents: number;
+      description: string;
+      occurredOn: string;
+      transferGroupId: string | null;
+    }>;
+  }>;
 }
 
 export class ApiError extends Error {
@@ -625,6 +663,16 @@ export const api = {
     const query = qs.toString();
     return requestJson<DashboardView>(`/api/dashboard${query ? `?${query}` : ""}`);
   },
+  getLedgerCommits: () => requestJson<LedgerCommitsView>("/api/ledger/commits"),
+  deleteLedgerCommits: (
+    mode: "drop" | "reset",
+    body: { operationId: string; expectedHead: string },
+  ) =>
+    requestJson<{ removed: number; head: string | null }>(`/api/ledger/commits/${mode}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
   getAccounts: () => requestJson<{ items: AccountView[] }>("/api/accounts"),
   createAccount: (body: {
     name: string;
@@ -632,7 +680,7 @@ export const api = {
     openingBalanceCents: number;
     provider?: string | null;
     bank?: string | null;
-    last4?: string | null;
+    accountNumber?: string | null;
     dueDay?: number | null;
     closingDay?: number | null;
     monthlyInterestBps?: number | null;
@@ -648,7 +696,7 @@ export const api = {
       name?: string;
       provider?: string | null;
       bank?: string | null;
-      last4?: string | null;
+      accountNumber?: string | null;
       dueDay?: number | null;
       closingDay?: number | null;
       monthlyInterestBps?: number | null;
@@ -767,7 +815,7 @@ export const api = {
         type?: "CreditCard" | "Checking";
         provider?: string | null;
         bank?: string | null;
-        last4?: string | null;
+        accountNumber?: string | null;
         dueDay?: number | null;
         closingDay?: number | null;
         monthlyInterestBps?: number | null;
@@ -1002,6 +1050,12 @@ export const api = {
     return requestJson<{ total: number; items: AuditEventView[] }>(`/api/audit?${qs.toString()}`);
   },
   getSettings: () => requestJson<{ items: SettingItemView[] }>("/api/settings"),
+  wipeDatabase: () =>
+    requestJson<{ wiped: true }>("/api/database/wipe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: "DELETE" }),
+    }),
   updateSetting: (key: string, value: SettingValue) =>
     requestJson<{ item: SettingItemView }>("/api/settings", {
       method: "PATCH",
@@ -1038,9 +1092,21 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(draft),
     }),
+  listAiModels: (draft: { provider: AiProvider; baseUrl: string; apiKey?: string }) =>
+    requestJson<{ items: AiModelView[]; error?: string }>("/api/ai/models", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(draft),
+    }),
+  getAiCapabilities: () => requestJson<AiCapabilitiesView>("/api/ai/capabilities"),
   sendAiChat: (
     body: {
-      messages: Array<{ role: "user" | "assistant"; content: string }>;
+      messages: Array<{
+        role: "user" | "assistant";
+        content: string;
+        images?: string[];
+        hadImages?: boolean;
+      }>;
       locale: Locale;
     },
     signal?: AbortSignal,
@@ -1050,6 +1116,7 @@ export const api = {
       toolsUsed: string[];
       stagedProposalIds: string[];
       stagedProposals: StagedProposalView[];
+      skippedDuplicates?: SkippedDuplicateView[];
     }>("/api/ai/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
