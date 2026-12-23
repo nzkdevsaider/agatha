@@ -13,7 +13,7 @@ export const accounts = sqliteTable("accounts", {
   openingBalanceCents: integer("opening_balance_cents").notNull().default(0),
   provider: text("provider"),
   bank: text("bank"),
-  last4: text("last4"),
+  accountNumber: text("account_number"),
   dueDay: integer("due_day"),
   closingDay: integer("closing_day"),
   monthlyInterestBps: integer("monthly_interest_bps"),
@@ -43,6 +43,9 @@ export const transactions = sqliteTable("transactions", {
   postedOn: text("posted_on").notNull(),
   payCycleId: text("pay_cycle_id").notNull(), // YYYY-MM-Q15 | YYYY-MM-Q30
   transferGroupId: text("transfer_group_id"),
+  operationId: text("operation_id"),
+  reversesId: text("reverses_id"),
+  replacesId: text("replaces_id"),
   receiptId: text("receipt_id").references(() => receiptAssets.id, { onDelete: "set null" }),
   externalFitId: text("external_fit_id"),
   obligationTypeId: text("obligation_type_id").references(() => obligationTypes.id, {
@@ -128,6 +131,17 @@ export const carryoverRules = sqliteTable("carryover_rules", {
   expectedNextCycleReserveCents: integer("expected_next_cycle_reserve_cents").notNull(),
   releaseDay: integer("release_day").notNull(), // e.g. 30
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+});
+
+export const ledgerCommits = sqliteTable("ledger_commits", {
+  seq: integer("seq").primaryKey({ autoIncrement: true }),
+  operationId: text("operation_id").notNull().unique(),
+  parentHash: text("parent_hash").notNull(),
+  hash: text("hash").notNull(),
+  snapshotId: text("snapshot_id"),
+  obligationId: text("obligation_id"),
+  obligationBefore: text("obligation_before"),
+  createdAt: text("created_at").notNull(),
 });
 
 export const statementSnapshots = sqliteTable("statement_snapshots", {

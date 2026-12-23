@@ -65,7 +65,7 @@ export function openAgathaDb(options?: {
   dbPath?: string;
   migrationsDir?: string;
 }): AgathaDbHandle {
-  const dataDir = process.env.AGATHA_DATA_DIR ?? "./data";
+  const dataDir = process.env.AGATHA_DATA_DIR || "./data";
   const dbPath = options?.dbPath ?? process.env.AGATHA_DB_PATH ?? path.join(dataDir, "agatha.db");
   const migrationsDir = options?.migrationsDir ?? path.resolve(process.cwd(), "drizzle");
 

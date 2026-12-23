@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { lastFourDigits } from "../core/credit-card";
 import { ensureBank } from "../services/bank-service";
 import { ensureCategory } from "../services/category-service";
 import { type AgathaDbHandle, openAgathaDb } from "./client";
+import { isEmptied, markEmptied } from "./emptied";
 import {
   accounts,
   cards,
@@ -23,7 +25,7 @@ export interface SeedConfig {
     openingBalanceCents: number;
     provider?: string;
     bank?: string;
-    last4?: string;
+    accountNumber?: string;
     dueDay?: number;
     closingDay?: number;
     monthlyInterestBps?: number;
@@ -42,7 +44,7 @@ export const DEFAULT_SEED_CONFIG: SeedConfig = {
       openingBalanceCents: 0,
       provider: "VISA",
       bank: "Panama Bank",
-      last4: "0000",
+      accountNumber: "0000",
     },
     {
       id: "acc-savings",
@@ -57,7 +59,7 @@ export const DEFAULT_SEED_CONFIG: SeedConfig = {
       openingBalanceCents: -91232,
       provider: "VISA",
       bank: "Panama Bank",
-      last4: "0000",
+      accountNumber: "0000",
       dueDay: 15,
       closingDay: 17,
       monthlyInterestBps: 200,
@@ -81,7 +83,7 @@ function baselineTypeId(tpl: { id: string; type: string; category: string }): st
 }
 
 export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void {
-  const dataDir = process.env.AGATHA_DATA_DIR ?? "./data";
+  const dataDir = process.env.AGATHA_DATA_DIR || "./data";
   const cfg = config ?? loadSeedConfig(dataDir);
   const now = new Date().toISOString();
 
@@ -123,6 +125,12 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
   for (const st of systemTypes) {
     handle.db.insert(obligationTypes).values(st).onConflictDoNothing().run();
   }
+  const isNewInstallation =
+    !config &&
+    !fs.existsSync(path.join(dataDir, "seed.config.json")) &&
+    !handle.db.select().from(accounts).get();
+  if (isNewInstallation) markEmptied(handle);
+  if (isEmptied(handle)) return;
 
   for (const acc of cfg.accounts) {
     const insertedAccount = handle.db
@@ -134,7 +142,9 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
         openingBalanceCents: acc.openingBalanceCents,
         provider: acc.provider ?? null,
         bank: acc.bank ?? null,
-        last4: acc.last4 ?? null,
+        accountNumber:
+          (acc.type === "CreditCard" ? lastFourDigits(acc.accountNumber) : acc.accountNumber) ??
+          null,
         dueDay: acc.dueDay ?? null,
         closingDay: acc.closingDay ?? null,
         monthlyInterestBps: acc.monthlyInterestBps ?? null,
@@ -158,7 +168,7 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
         description: acc.name,
         bank: acc.bank ?? null,
         network: acc.provider ?? null,
-        last4: acc.last4 && /^\d{4}$/.test(acc.last4) ? acc.last4 : null,
+        last4: lastFourDigits(acc.accountNumber),
         accountId: acc.id,
         createdAt: now,
       })
