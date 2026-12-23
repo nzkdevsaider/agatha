@@ -3,9 +3,12 @@ import { I18nProvider } from "@/i18n";
 import { STORY_LOCALE } from "@/stories/i18n";
 import { withThemeByClassName } from "@storybook/addon-themes";
 import type { Preview } from "@storybook/react-vite";
+import { MotionGlobalConfig } from "motion/react";
 import { LOCALES, isLocale } from "../src/core/locales";
 import { type ApiMocks, installApiMock } from "../src/web/stories/api-mock";
 import "../src/web/index.css";
+
+MotionGlobalConfig.skipAnimations = navigator.webdriver;
 
 const preview: Preview = {
   tags: ["autodocs"],
@@ -20,13 +23,15 @@ const preview: Preview = {
     layout: "centered",
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     options: {
-      storySort: { order: [
-        "Brand",
-        ["Overview", "Logo", "Typography", "Tokens", "*"],
-        "Molecules",
-        "Organisms",
-        "Templates",
-      ] },
+      storySort: {
+        order: [
+          "Brand",
+          ["Overview", "Logo", "Typography", "Tokens", "*"],
+          "Molecules",
+          "Organisms",
+          "Templates",
+        ],
+      },
     },
   },
   decorators: [

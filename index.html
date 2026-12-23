@@ -12,7 +12,14 @@
     <script>
       (() => {
         const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-        const applyScheme = () => document.documentElement.classList.toggle("dark", darkQuery.matches);
+        const applyScheme = () => {
+          const theme = localStorage.getItem("agatha.theme");
+          const dark = theme === "dark" || (theme !== "light" && darkQuery.matches);
+          document.documentElement.classList.toggle("dark", dark);
+          for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+            meta.content = dark ? "#0f1214" : "#ffffff";
+          }
+        };
         applyScheme();
         darkQuery.addEventListener("change", applyScheme);
       })();
