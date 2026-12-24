@@ -32,6 +32,7 @@ import {
   DeleteBankInputSchema,
   LedgerCommitActionSchema,
   MobileCaptureInputSchema,
+  NotificationActionInputSchema,
   NotificationIdSchema,
   ObligationHistoryQuerySchema,
   OfxCommitRequestSchema,
@@ -110,6 +111,7 @@ export interface AgathaAppDeps {
   aiChatService?: AiChatService;
   settingsService?: SettingsService;
   notificationService?: NotificationService;
+  now?: () => Date;
   autoBackup?: AutoBackupScheduler;
   dataDir: string;
   backupDir: string;
@@ -120,6 +122,7 @@ export interface AgathaAppDeps {
 
 export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const app = new Hono();
+  const now = deps.now ?? (() => new Date());
   const auditService = deps.auditService ?? new AuditService(deps.handle, deps.ledgerService);
   const forAi = <T>(data: T) =>
     toAiPayload(data, { redactPii: aiChat.getPublicConfig().redactPii });
@@ -134,6 +137,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     deps.notificationService ??
     createNotificationService(deps.handle, {
       queryService: deps.queryService,
+      ledgerService: deps.ledgerService,
       proposalService: deps.proposalService,
       catalogService: catalog,
       auditService,
@@ -146,6 +150,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     new AiChatService(
       {
         queryService: deps.queryService,
+        ledgerService: deps.ledgerService,
         proposalService: deps.proposalService,
         catalogService: catalog,
         auditService,
@@ -217,7 +222,7 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
       ...facts,
       layout,
       metrics: dashboardService.metrics(facts),
-      notificationCount: notificationService.list(today).length,
+      notificationCount: notificationService.unreadCount(),
       autoBackup: deps.autoBackup?.getStatus() ?? null,
     });
   });
@@ -343,24 +348,30 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.get("/api/notifications", (c) => {
-    const todayParam = c.req.query("today");
-    const today = (
-      todayParam ? CivilDateSchema.parse(todayParam) : formatCivilDate(new Date())
-    ) as CivilDate;
-    return c.json({ today, items: notificationService.list(today) });
+    notificationService.tick(now());
+    return c.json({ items: notificationService.list() });
   });
 
-  app.post("/api/notifications/:id/dismiss", (c) => {
+  app.post("/api/notifications/:id/read", (c) => {
     const id = NotificationIdSchema.parse(c.req.param("id"));
-    notificationService.dismiss(id);
+    notificationService.markRead(id, now());
+    return c.json({ id });
+  });
+
+  app.post("/api/notifications/:id/actions/:actionId", async (c) => {
+    const id = NotificationIdSchema.parse(c.req.param("id"));
+    const actionId = NotificationIdSchema.parse(c.req.param("actionId"));
+    const input = NotificationActionInputSchema.parse(parseJsonBody(await c.req.text()));
+    const { item, result } = notificationService.runAction(id, actionId, input, now());
     auditService.record({
       actor: "user:ui",
-      action: "notification:dismiss",
+      action: `notification:${actionId}`,
       outcome: "ok",
-      entityType: "notification",
-      entityId: id,
+      entityType: item.entityType,
+      entityId: item.entityId,
+      details: { result },
     });
-    return c.json({ id });
+    return c.json({ item });
   });
 
   app.get("/api/obligation-types", (c) => c.json({ items: catalog.listObligationTypes() }));

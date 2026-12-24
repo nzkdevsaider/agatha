@@ -1,4 +1,11 @@
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  unique,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 export const ledgerMeta = sqliteTable("ledger_meta", {
   id: integer("id").primaryKey(),
@@ -228,10 +235,44 @@ export const settings = sqliteTable("settings", {
   updatedAt: text("updated_at").notNull(),
 });
 
-export const notificationDismissals = sqliteTable("notification_dismissals", {
-  id: text("id").primaryKey(),
-  dismissedAt: text("dismissed_at").notNull(),
-});
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text("id").primaryKey(),
+    module: text("module").notNull(),
+    key: text("key").notNull(),
+    kind: text("kind").notNull(),
+    severity: text("severity").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    paramsJson: text("params_json").notNull(),
+    fieldsJson: text("fields_json").notNull(),
+    actionsJson: text("actions_json").notNull(),
+    thumbnailUrl: text("thumbnail_url"),
+    origin: text("origin").notNull(),
+    scheduledFor: text("scheduled_for").notNull(),
+    deliveredAt: text("delivered_at"),
+    readAt: text("read_at"),
+    resolvedAt: text("resolved_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [unique().on(table.module, table.key)],
+);
+
+export const notificationDeliveries = sqliteTable(
+  "notification_deliveries",
+  {
+    notificationId: text("notification_id")
+      .notNull()
+      .references(() => notifications.id, { onDelete: "cascade" }),
+    channel: text("channel").notNull(),
+    status: text("status").notNull(),
+    attempts: integer("attempts").notNull(),
+    nextAttemptAt: text("next_attempt_at").notNull(),
+    lastError: text("last_error"),
+  },
+  (table) => [primaryKey({ columns: [table.notificationId, table.channel] })],
+);
 
 export const categories = sqliteTable("categories", {
   id: text("id").primaryKey(),

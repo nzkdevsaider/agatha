@@ -22,6 +22,7 @@ async function connect() {
     catalogService: env.catalogService,
     settingsService: env.settingsService,
     notificationService: env.notificationService,
+    ledgerService: env.ledgerService,
     categoryService: env.categoryService,
     bankService: env.bankService,
     auditService: audit,

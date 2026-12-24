@@ -4,10 +4,20 @@ import { type AgathaModule, moduleTool } from "./types";
 
 export const proposalsModule: AgathaModule = {
   id: "proposals",
-  notifications:
-    ({ proposalService }) =>
-    () =>
-      buildProposalNotifications(proposalService.listProposals("pending", 50)),
+  notifications: ({ proposalService, catalogService }) => ({
+    plan: () => {
+      const names = new Map(catalogService.listAccounts().map((item) => [item.id, item.name]));
+      return buildProposalNotifications(
+        proposalService.listProposals("pending"),
+        (id) => names.get(id) ?? id,
+      );
+    },
+    actions: {
+      approve: ({ entityId }, { expectedRevision }) =>
+        proposalService.approveProposal(entityId, { expectedRevision }),
+      reject: ({ entityId }) => proposalService.rejectProposal(entityId),
+    },
+  }),
   tools: ({ proposalService }) => [
     moduleTool(
       "list_proposals",

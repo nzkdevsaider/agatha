@@ -54,6 +54,7 @@ export function startAgathaServer() {
   );
   const notificationService = createNotificationService(handle, {
     queryService,
+    ledgerService,
     proposalService,
     catalogService,
     auditService,
@@ -63,6 +64,7 @@ export function startAgathaServer() {
   });
   const aiChatService = new AiChatService({
     queryService,
+    ledgerService,
     proposalService,
     catalogService,
     auditService,
@@ -86,6 +88,19 @@ export function startAgathaServer() {
   // Initial baseline snapshot + 5-minute dirty-check auto-backup
   autoBackup.runIfDirty();
   autoBackup.start();
+
+  const dispatchNotifications = async () => {
+    try {
+      const now = new Date();
+      notificationService.tick(now);
+      await notificationService.deliver(now);
+    } catch (err) {
+      console.error("Notification dispatch failed", err);
+    }
+  };
+  const notificationCron = Bun.cron("* * * * *", dispatchNotifications);
+  notificationCron.unref();
+  void dispatchNotifications();
 
   const app = createAgathaApp({
     handle,
@@ -112,7 +127,7 @@ export function startAgathaServer() {
   });
 
   console.log(`Agatha server listening on http://${host}:${server.port}`);
-  return { server, handle, autoBackup };
+  return { server, handle, autoBackup, notificationCron };
 }
 
 if (import.meta.main) {

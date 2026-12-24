@@ -14,7 +14,9 @@ export const settingsModule: AgathaModule = {
       "list_settings",
       "Returns every module preference and general setting with its type and current value.",
       {},
-      () => ({ settings: settingsService.list() }),
+      () => ({
+        settings: settingsService.list().filter((item) => item.key !== "notifications.webhookUrl"),
+      }),
     ),
   ],
 };

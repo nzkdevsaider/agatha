@@ -64,6 +64,7 @@ export function createTestEnv(): TestEnv {
   );
   const notificationService = createNotificationService(handle, {
     queryService,
+    ledgerService,
     proposalService,
     catalogService,
     auditService,

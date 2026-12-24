@@ -159,9 +159,35 @@ CREATE TABLE settings (
   updated_at TEXT NOT NULL
 );
 
-CREATE TABLE notification_dismissals (
+CREATE TABLE notifications (
   id TEXT PRIMARY KEY,
-  dismissed_at TEXT NOT NULL
+  module TEXT NOT NULL,
+  key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  params_json TEXT NOT NULL,
+  fields_json TEXT NOT NULL,
+  actions_json TEXT NOT NULL,
+  thumbnail_url TEXT,
+  origin TEXT NOT NULL,
+  scheduled_for TEXT NOT NULL,
+  delivered_at TEXT,
+  read_at TEXT,
+  resolved_at TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (module, key)
+);
+
+CREATE TABLE notification_deliveries (
+  notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL,
+  next_attempt_at TEXT NOT NULL,
+  last_error TEXT,
+  PRIMARY KEY (notification_id, channel)
 );
 
 CREATE TABLE categories (

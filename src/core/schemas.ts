@@ -520,6 +520,10 @@ export type AiChatRequest = z.infer<typeof AiChatRequestSchema>;
 
 export const NotificationIdSchema = z.string().min(1).max(200);
 
+export const NotificationActionInputSchema = z.object({
+  expectedRevision: z.number().int().min(0).optional(),
+});
+
 export const SettingUpdateSchema = z.object({
   key: z.string().min(1).max(80),
   value: z.unknown().optional(),

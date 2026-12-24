@@ -35,10 +35,12 @@ describe("proposals staged against a state that has since changed", () => {
   }
 
   async function notificationProposalIds() {
-    const res = await createTestApp(env).request(`/api/notifications?today=${TODAY}`);
-    const body = (await res.json()) as { items: Array<{ kind: string; entityId: string }> };
+    const res = await createTestApp(env).request("/api/notifications");
+    const body = (await res.json()) as {
+      items: Array<{ kind: string; entityId: string; resolvedAt: string | null }>;
+    };
     return body.items
-      .filter((item) => item.kind === "proposal.pending")
+      .filter((item) => item.kind === "proposal.pending" && item.resolvedAt === null)
       .map((item) => item.entityId);
   }
 

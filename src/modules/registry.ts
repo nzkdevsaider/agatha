@@ -1,4 +1,6 @@
 import type { AgathaDbHandle } from "../db/client";
+import { createWebhookChannel } from "../services/notification-channels/webhook";
+import { renderForChannel } from "../services/notification-render";
 import { NotificationService, type NotificationSource } from "../services/notification-service";
 import type { ModuleSettingDefinition } from "../services/settings-service";
 import { accountsModule } from "./accounts";
@@ -38,7 +40,7 @@ export function moduleSettingDefinitions(): ModuleSettingDefinition[] {
 
 export function createNotificationSources(deps: NotificationDeps): NotificationSource[] {
   return agathaModules.flatMap((module) =>
-    module.notifications ? [module.notifications(deps)] : [],
+    module.notifications ? [{ module: module.id, ...module.notifications(deps) }] : [],
   );
 }
 
@@ -46,5 +48,12 @@ export function createNotificationService(
   handle: AgathaDbHandle,
   deps: NotificationDeps,
 ): NotificationService {
-  return new NotificationService(handle, createNotificationSources(deps));
+  const { settingsService } = deps;
+  const webhook = createWebhookChannel({
+    url: () => settingsService.get<string>("notifications.webhookUrl").trim(),
+    secret: () => process.env.AGATHA_WEBHOOK_SECRET ?? "",
+  });
+  return new NotificationService(handle, createNotificationSources(deps), [webhook], (item) =>
+    renderForChannel(item, settingsService.get<string>("general.locale")),
+  );
 }

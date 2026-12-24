@@ -5,6 +5,7 @@ import type { AuditService } from "../services/audit-service";
 import type { BankService } from "../services/bank-service";
 import type { CatalogService } from "../services/catalog-service";
 import type { CategoryService } from "../services/category-service";
+import type { LedgerService } from "../services/ledger-service";
 import type { NotificationService, NotificationSource } from "../services/notification-service";
 import type { ProposalService } from "../services/proposal-service";
 import type { QueryProjectionService } from "../services/query-projection-service";
@@ -12,6 +13,7 @@ import type { SettingDefinition, SettingsService } from "../services/settings-se
 
 export interface ModuleDeps {
   queryService: QueryProjectionService;
+  ledgerService: LedgerService;
   proposalService: ProposalService;
   catalogService: CatalogService;
   auditService: AuditService;
@@ -34,7 +36,7 @@ export interface AgathaModule {
   id: string;
   tools: (deps: ModuleDeps) => ModuleTool[];
   settings?: SettingDefinition[];
-  notifications?: (deps: NotificationDeps) => NotificationSource;
+  notifications?: (deps: NotificationDeps) => Omit<NotificationSource, "module">;
 }
 
 export function moduleTool<S extends z.ZodRawShape>(

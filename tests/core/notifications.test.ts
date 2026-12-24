@@ -6,6 +6,7 @@ import {
   buildCardNotifications,
   buildObligationNotifications,
   buildProposalNotifications,
+  renderNotification,
 } from "../../src/core/notifications";
 
 const obligation = (overrides: Partial<NotificationObligation> = {}): NotificationObligation => ({
@@ -16,129 +17,80 @@ const obligation = (overrides: Partial<NotificationObligation> = {}): Notificati
   ...overrides,
 });
 
-const kindsOn = (
-  today: CivilDate,
-  obligations: NotificationObligation[],
-  tentativeObligationIds: string[] = [],
-) =>
+const planOn = (today: CivilDate, value = obligation(), prepareLeadDays = 3) =>
   buildObligationNotifications({
     today,
-    prepareLeadDays: 3,
+    prepareLeadDays,
     expiringLeadDays: 1,
-    obligations,
-    tentativeMovements: tentativeObligationIds.map((obligationId) => ({
-      obligationId,
-      name: "Smart Fit",
-      dueDate: "2026-12-20" as CivilDate,
-    })),
-  }).map((n) => n.kind);
+    obligations: [value],
+    tentativeMovements: [],
+  }).map((draft) => [draft.kind, draft.scheduledFor.slice(0, 10)]);
 
 describe("obligation notifications", () => {
-  test("prepare starts exactly lead days before the due date", () => {
-    expect(kindsOn("2026-12-16", [obligation()])).toEqual([]);
-    expect(kindsOn("2026-12-17", [obligation()])).toEqual(["obligation.prepare"]);
-    expect(kindsOn("2026-12-19", [obligation()])).toEqual(["obligation.prepare"]);
+  test("schedules the reminder ahead of the due date and the overdue one after it", () => {
+    expect(planOn("2026-12-10")).toEqual([
+      ["obligation.prepare", "2026-12-17"],
+      ["obligation.overdue", "2026-12-21"],
+    ]);
+    expect(planOn("2026-12-10", obligation(), 1)[0]).toEqual(["obligation.prepare", "2026-12-19"]);
   });
 
-  test("prepare carries a stable id, params and the due date", () => {
-    const [notification] = buildObligationNotifications({
-      today: "2026-12-18",
+  test("stops planning the reminder on the due date", () => {
+    expect(planOn("2026-12-20")).toEqual([["obligation.overdue", "2026-12-21"]]);
+  });
+
+  test("plans the grace period warning and moves overdue after it", () => {
+    expect(planOn("2026-12-20", obligation({ maxGraceDays: 3 }))).toEqual([
+      ["obligation.expiring", "2026-12-22"],
+      ["obligation.overdue", "2026-12-24"],
+    ]);
+    expect(planOn("2026-12-24", obligation({ maxGraceDays: 3 }))).toEqual([
+      ["obligation.overdue", "2026-12-24"],
+    ]);
+  });
+
+  test("delivers at 08:00 Panama time", () => {
+    const [draft] = buildObligationNotifications({
+      today: "2026-12-10",
       prepareLeadDays: 3,
       expiringLeadDays: 1,
       obligations: [obligation()],
       tentativeMovements: [],
     });
-    expect(notification).toEqual({
-      id: "obligation.prepare:ob-1",
+    expect(draft).toMatchObject({
+      key: "obligation.prepare:ob-1",
       module: "obligations",
-      kind: "obligation.prepare",
-      severity: "info",
-      on: "2026-12-20",
       entityType: "obligation",
       entityId: "ob-1",
-      params: { name: "Smart Fit", date: "2026-12-20", days: 2 },
+      scheduledFor: "2026-12-17T13:00:00.000Z",
+      params: { name: "Smart Fit", date: "2026-12-20" },
+      actions: [],
     });
   });
 
-  test("prepare respects a custom lead and stops on the due date", () => {
-    const base = { prepareLeadDays: 1, expiringLeadDays: 1, tentativeMovements: [] };
-    const run = (today: CivilDate) =>
-      buildObligationNotifications({ ...base, today, obligations: [obligation()] }).map(
-        (n) => n.kind,
-      );
-    expect(run("2026-12-18")).toEqual([]);
-    expect(run("2026-12-19")).toEqual(["obligation.prepare"]);
-    expect(run("2026-12-20")).toEqual([]);
-  });
-
-  test("a tentative movement appears on the due date with a pay action", () => {
-    const notifications = buildObligationNotifications({
+  test("a tentative movement can be paid or dismissed", () => {
+    const [, draft] = buildObligationNotifications({
       today: "2026-12-20",
       prepareLeadDays: 3,
       expiringLeadDays: 1,
       obligations: [obligation()],
-      tentativeMovements: [{ obligationId: "ob-1", name: "Smart Fit", dueDate: "2026-12-20" }],
+      tentativeMovements: [
+        {
+          obligationId: "ob-1",
+          name: "Smart Fit",
+          dueDate: "2026-12-20",
+          category: "Health",
+          expectedCents: 2500,
+          accountName: "Checking",
+          preview: { beforeBalanceCents: 10_000, afterBalanceCents: 7500 },
+        },
+      ],
     });
-    expect(notifications).toEqual([
-      {
-        id: "obligation.tentative:ob-1",
-        module: "obligations",
-        kind: "obligation.tentative",
-        severity: "info",
-        on: "2026-12-20",
-        entityType: "obligation",
-        entityId: "ob-1",
-        params: { name: "Smart Fit", date: "2026-12-20" },
-        action: { type: "pay_obligation", obligationId: "ob-1" },
-      },
+    expect(draft?.kind).toBe("obligation.tentative");
+    expect(draft?.actions.map((action) => [action.id, action.confirm ?? false])).toEqual([
+      ["pay", false],
+      ["dismiss", true],
     ]);
-  });
-
-  test("expiring only applies with grace days, inside the last lead days of the grace", () => {
-    const withGrace = obligation({ maxGraceDays: 3 });
-    expect(kindsOn("2026-12-21", [withGrace])).toEqual([]);
-    expect(kindsOn("2026-12-22", [withGrace])).toEqual(["obligation.expiring"]);
-    expect(kindsOn("2026-12-23", [withGrace])).toEqual(["obligation.expiring"]);
-    expect(kindsOn("2026-12-22", [obligation()])).toEqual(["obligation.overdue"]);
-  });
-
-  test("expiring reports the last day of the grace period", () => {
-    const [notification] = buildObligationNotifications({
-      today: "2026-12-22",
-      prepareLeadDays: 3,
-      expiringLeadDays: 1,
-      obligations: [obligation({ maxGraceDays: 3 })],
-      tentativeMovements: [],
-    });
-    expect(notification).toMatchObject({
-      id: "obligation.expiring:ob-1",
-      severity: "warning",
-      on: "2026-12-23",
-      params: { name: "Smart Fit", date: "2026-12-23" },
-    });
-  });
-
-  test("overdue starts the day after the due date without grace and after the grace with it", () => {
-    expect(kindsOn("2026-12-20", [obligation()])).toEqual([]);
-    expect(kindsOn("2026-12-21", [obligation()])).toEqual(["obligation.overdue"]);
-    const withGrace = obligation({ maxGraceDays: 3 });
-    expect(kindsOn("2026-12-23", [withGrace])).toEqual(["obligation.expiring"]);
-    expect(kindsOn("2026-12-24", [withGrace])).toEqual(["obligation.overdue"]);
-  });
-
-  test("overdue is critical and keeps the original due date in its params", () => {
-    const [notification] = buildObligationNotifications({
-      today: "2026-12-30",
-      prepareLeadDays: 3,
-      expiringLeadDays: 1,
-      obligations: [obligation({ maxGraceDays: 3 })],
-      tentativeMovements: [],
-    });
-    expect(notification).toMatchObject({
-      id: "obligation.overdue:ob-1",
-      severity: "critical",
-      params: { name: "Smart Fit", date: "2026-12-20" },
-    });
   });
 });
 
@@ -152,41 +104,25 @@ const card = (overrides: Partial<NotificationCard> = {}): NotificationCard => ({
 });
 
 describe("card notifications", () => {
-  test("an active expired card is critical", () => {
-    const [notification] = buildCardNotifications("2026-12-15", [card({ isExpired: true })]);
-    expect(notification).toMatchObject({
-      id: "card.expired:card-1",
-      module: "obligations",
-      severity: "critical",
-      on: "2026-12-15",
-      entityType: "card",
-      params: { label: "Banco 0000" },
-      action: { type: "open_card", cardId: "card-1" },
-    });
-  });
-
-  test("an inactive expired card is silent", () => {
-    expect(
-      buildCardNotifications("2026-12-15", [card({ isExpired: true, isActive: false })]),
-    ).toEqual([]);
-  });
-
-  test("debt above the limit warns with debt and limit", () => {
-    const [notification] = buildCardNotifications("2026-12-15", [
-      card({ credit: { debtCents: 120_000, limitCents: 100_000, overLimit: true } }),
+  test("warns about expired and over-limit cards with a link to the cards", () => {
+    const drafts = buildCardNotifications("2026-12-15", [
+      card({
+        isExpired: true,
+        credit: { debtCents: 120_000, limitCents: 100_000, overLimit: true },
+      }),
     ]);
-    expect(notification).toMatchObject({
-      id: "card.overLimit:card-1",
-      severity: "warning",
-      params: { label: "Banco 0000", debtCents: 120_000, limitCents: 100_000 },
-    });
+    expect(drafts.map((draft) => [draft.key, draft.severity])).toEqual([
+      ["card.expired:card-1", "critical"],
+      ["card.overLimit:card-1", "warning"],
+    ]);
+    expect(drafts[0]?.actions).toEqual([{ id: "open", variant: "outline", href: "#/cards" }]);
   });
 
-  test("debt equal to the limit, a missing limit and debit cards are silent", () => {
-    expect(buildCardNotifications("2026-12-15", [card()])).toEqual([]);
+  test("inactive, healthy and debit cards are silent", () => {
     expect(
       buildCardNotifications("2026-12-15", [
-        card({ credit: { debtCents: 5, limitCents: null, overLimit: false } }),
+        card({ isExpired: true, isActive: false }),
+        card(),
         card({ id: "debit", credit: null }),
       ]),
     ).toEqual([]);
@@ -194,23 +130,77 @@ describe("card notifications", () => {
 });
 
 describe("proposal notifications", () => {
-  test("each pending proposal gets an info notification with a review action", () => {
-    expect(
-      buildProposalNotifications([
-        { id: "prop-1", summary: "Coffee", createdAt: "2026-12-14T17:00:00.000Z" },
-      ]),
-    ).toEqual([
+  test("shows the movement, its balance change and approve or reject", () => {
+    const [draft] = buildProposalNotifications(
+      [
+        {
+          id: "prop-1",
+          summary: "Coffee",
+          source: "ai",
+          createdAt: "2026-12-14T17:00:00.000Z",
+          payload: {
+            action: "create_transaction",
+            data: {
+              accountId: "acc",
+              type: "RealExpense",
+              amountCents: 500,
+              category: "Food",
+              description: "Coffee",
+              occurredOn: "2026-12-14",
+              receiptId: "rec-1",
+            },
+          },
+          preview: {
+            isStale: false,
+            beforeBalances: { acc: 1000 },
+            afterBalances: { acc: 500 },
+            deltaBalances: { acc: -500 },
+          },
+        },
+      ],
+      () => "Checking",
+    );
+    expect(draft).toMatchObject({
+      key: "proposal.pending:prop-1",
+      scheduledFor: "2026-12-14T17:00:00.000Z",
+      thumbnailUrl: "/api/receipts/rec-1",
+      actions: [{ id: "approve" }, { id: "reject", confirm: true }],
+    });
+    expect(draft?.fields.at(-1)).toEqual({
+      label: "Checking",
+      values: [
+        { format: "money", value: 1000 },
+        { format: "money", value: 500 },
+      ],
+      separator: " → ",
+    });
+  });
+});
+
+describe("rendering", () => {
+  test("formats money and dates and escapes user text in the markdown", () => {
+    const rendered = renderNotification(
       {
-        id: "proposal.pending:prop-1",
-        module: "proposals",
-        kind: "proposal.pending",
-        severity: "info",
-        on: "2026-12-14",
-        entityType: "proposal",
-        entityId: "prop-1",
-        params: { summary: "Coffee" },
-        action: { type: "review_proposal", proposalId: "prop-1" },
+        kind: "card.overLimit",
+        params: { label: "Visa [x](http://evil)", debtCents: 100 },
+        fields: [
+          { labelKey: "notifications.field.date", values: [{ format: "date", value: "d" }] },
+        ],
+        actions: [{ id: "open", href: "#/cards" }],
       },
+      {
+        t: (key, vars) =>
+          key.endsWith(".body") ? `${vars?.label} owes ${vars?.debt}` : `${key}|${vars?.label}`,
+        money: (amount) => `$${amount}`,
+        date: () => "DATE",
+      },
+    );
+    expect(rendered.title).toBe("notifications.kind.card.overLimit.title|Visa [x](http://evil)");
+    expect(rendered.description).toBe(
+      "Visa \\[x\\](http://evil) owes $100\n\n- **notifications.field.date|undefined:** DATE",
+    );
+    expect(rendered.actions).toEqual([
+      { id: "open", href: "#/cards", label: "notifications.action.open|undefined" },
     ]);
   });
 });

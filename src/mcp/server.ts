@@ -134,6 +134,7 @@ if (import.meta.main) {
   );
   const server = createAgathaMcpServer({
     queryService,
+    ledgerService,
     proposalService,
     catalogService,
     auditService,
@@ -142,6 +143,7 @@ if (import.meta.main) {
     bankService,
     notificationService: createNotificationService(handle, {
       queryService,
+      ledgerService,
       proposalService,
       catalogService,
       auditService,

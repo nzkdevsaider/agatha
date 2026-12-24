@@ -2,10 +2,14 @@ import { z } from "zod";
 import {
   type CivilDate,
   type PayCycleId,
+  addDays,
   formatCivilDate,
+  getCycleDateWindow,
   getPayCycleForDate,
+  nextPayCycle,
 } from "../core/calendar";
 import { isUnpaidObligationStatus } from "../core/cycles";
+import { conflict } from "../core/errors";
 import { buildCardNotifications, buildObligationNotifications } from "../core/notifications";
 import { ObligationHistoryQuerySchema } from "../core/schemas";
 import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
@@ -16,25 +20,64 @@ export const obligationsModule: AgathaModule = {
     { key: "obligations.prepareLeadDays", type: "number", default: 3, min: 0, max: 15 },
     { key: "obligations.expiringLeadDays", type: "number", default: 1, min: 0, max: 10 },
   ],
-  notifications:
-    ({ queryService, catalogService, settingsService }) =>
-    (today) => {
+  notifications: ({ queryService, catalogService, ledgerService, settingsService }) => ({
+    plan: (today) => {
+      const prepareLeadDays = settingsService.get<number>("obligations.prepareLeadDays");
       const payCycleId = getPayCycleForDate(today);
+      const upcomingCycleId = nextPayCycle(payCycleId);
+      const reachesNextCycle =
+        addDays(today, prepareLeadDays) >= getCycleDateWindow(upcomingCycleId).startDate;
       const unpaid = [
         ...queryService.ensureCycleObligations(payCycleId, today),
+        ...(reachesNextCycle ? queryService.ensureCycleObligations(upcomingCycleId, today) : []),
         ...queryService.getPendingPreviousObligations(payCycleId, today, 200).items,
       ].filter((obligation) => isUnpaidObligationStatus(obligation.status));
+      const names = new Map(catalogService.listAccounts().map((item) => [item.id, item.name]));
+      const accountName = (id: string) => names.get(id) ?? id;
       return [
         ...buildObligationNotifications({
           today,
-          prepareLeadDays: settingsService.get<number>("obligations.prepareLeadDays"),
+          prepareLeadDays,
           expiringLeadDays: settingsService.get<number>("obligations.expiringLeadDays"),
           obligations: unpaid,
-          tentativeMovements: queryService.getPendingTentativeMovements(today, 200),
+          tentativeMovements: queryService
+            .getPendingTentativeMovements(today, 200)
+            .map((movement) => ({
+              ...movement,
+              accountName: accountName(movement.accountId),
+              counterpartyName: movement.counterpartyAccountId
+                ? accountName(movement.counterpartyAccountId)
+                : undefined,
+            })),
         }),
         ...buildCardNotifications(today, catalogService.listCards()),
       ];
     },
+    actions: {
+      pay: ({ entityId }, { today }) => {
+        const movement = queryService
+          .getPendingTentativeMovements(today, 200)
+          .find((item) => item.obligationId === entityId);
+        if (!movement) {
+          throw conflict(
+            "NOTIFICATION_RESOLVED",
+            "This obligation is no longer waiting for payment",
+          );
+        }
+        return ledgerService.payObligation(
+          entityId,
+          {
+            actualCents: movement.expectedCents,
+            paidOn: today,
+            accountId: movement.accountId,
+            counterpartyAccountId: movement.counterpartyAccountId ?? undefined,
+          },
+          "user:ui",
+        );
+      },
+      dismiss: ({ entityId }) => catalogService.dismissTentative(entityId),
+    },
+  }),
   tools: ({ queryService, catalogService }) => [
     moduleTool(
       "list_obligations",
