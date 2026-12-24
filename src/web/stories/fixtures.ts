@@ -9,6 +9,7 @@ import type {
   SubscriptionView,
   TemplateView,
 } from "@/lib/api";
+import type { AppNotification } from "../../core/notifications";
 
 export const TODAY = "2026-12-18";
 const CREATED_AT = "2026-11-01T14:00:00.000Z";
@@ -297,3 +298,22 @@ export const catalogMocks = {
   "/api/templates": { items: templates },
   "/api/obligation-types": { items: obligationTypes },
 };
+
+export const notification = (overrides: Partial<AppNotification> = {}): AppNotification => ({
+  id: "ntf-1",
+  module: "obligations",
+  key: "obligation.tentative:obl-power",
+  kind: "obligation.tentative",
+  severity: "info",
+  entityType: "obligation",
+  entityId: "obl-power",
+  params: { name: "Electricity", date: "2026-12-18" },
+  fields: [],
+  actions: [{ id: "pay" }, { id: "dismiss", variant: "outline", confirm: true }],
+  thumbnailUrl: null,
+  scheduledFor: "2026-12-18T13:00:00.000Z",
+  deliveredAt: "2026-12-18T13:00:00.000Z",
+  readAt: null,
+  resolvedAt: null,
+  ...overrides,
+});

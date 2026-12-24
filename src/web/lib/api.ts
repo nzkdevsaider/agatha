@@ -1,5 +1,6 @@
 import type { DashboardLayout, MetricEvaluation, MetricId } from "../../core/dashboard";
 import type { Locale } from "../../core/locales";
+import type { AppNotification } from "../../core/notifications";
 export interface AccountView {
   id: string;
   name: string;
@@ -213,29 +214,6 @@ export interface UnpayObligationResult {
   ledgerRevision: number;
 }
 
-export interface VirtualTentativeMovementView {
-  kind: "virtual_obligation";
-  id: string;
-  obligationId: string;
-  payCycleId: string;
-  source: "system_obligation";
-  name: string;
-  summary: string;
-  type: "RealExpense" | "Transfer";
-  category: string;
-  expectedCents: number;
-  dueDate: string;
-  status: ObligationView["status"];
-  graceDaysRemaining: number | null;
-  accountId: string;
-  counterpartyAccountId: string | null;
-  preview: {
-    accountId: string;
-    beforeBalanceCents: number;
-    afterBalanceCents: number;
-  };
-}
-
 export interface LeakView {
   code: string;
   severity: "warning" | "critical";
@@ -265,23 +243,6 @@ export interface CreditCardStatusView {
     settlementWarningActive: boolean;
     daysUntilDue: number;
   };
-}
-
-export type NotificationSeverity = "info" | "warning" | "critical";
-
-export interface AppNotificationView {
-  id: string;
-  module: string;
-  kind: string;
-  severity: NotificationSeverity;
-  on: string;
-  entityType: string;
-  entityId: string;
-  params: Record<string, string | number>;
-  action?:
-    | { type: "pay_obligation"; obligationId: string }
-    | { type: "review_proposal"; proposalId: string }
-    | { type: "open_card"; cardId: string };
 }
 
 export interface LayoutVersionView {
@@ -619,6 +580,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code: string | undefined,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -628,11 +590,16 @@ export class ApiError extends Error {
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
-    const errBody = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+    const errBody = (await res.json().catch(() => ({}))) as {
+      message?: string;
+      error?: string;
+      details?: unknown;
+    };
     throw new ApiError(
       errBody.message ?? errBody.error ?? `Request failed (${res.status})`,
       res.status,
       errBody.error,
+      errBody.details,
     );
   }
   return (await res.json()) as T;
@@ -836,26 +803,20 @@ export const api = {
     }),
   deleteTemplate: (id: string) =>
     requestJson<{ id: string; isActive: boolean }>(`/api/templates/${id}`, { method: "DELETE" }),
-  dismissTentativeObligation: (obligationId: string) =>
-    requestJson<{ id: string; tentativeDismissed: boolean }>(
-      `/api/obligations/${obligationId}/dismiss-tentative`,
-      { method: "POST" },
-    ),
-  getNotifications: (today?: string) =>
-    requestJson<{ today: string; items: AppNotificationView[] }>(
-      `/api/notifications${today ? `?today=${encodeURIComponent(today)}` : ""}`,
-    ),
-  dismissNotification: (id: string) =>
-    requestJson<{ id: string }>(`/api/notifications/${encodeURIComponent(id)}/dismiss`, {
+  getNotifications: () => requestJson<{ items: AppNotification[] }>("/api/notifications"),
+  markNotificationRead: (id: string) =>
+    requestJson<{ id: string }>(`/api/notifications/${encodeURIComponent(id)}/read`, {
       method: "POST",
     }),
-  getTentativeMovements: (today?: string) =>
-    requestJson<{
-      today: string;
-      virtualObligations: VirtualTentativeMovementView[];
-      proposals: ProposalView[];
-      totalCount: number;
-    }>(`/api/tentative-movements${today ? `?today=${encodeURIComponent(today)}` : ""}`),
+  runNotificationAction: (id: string, actionId: string, expectedRevision?: number) =>
+    requestJson<{ item: AppNotification }>(
+      `/api/notifications/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedRevision }),
+      },
+    ),
   getRules: () => requestJson<{ carryoverRules: CarryoverRuleView[] }>("/api/rules"),
   createCarryoverRule: (body: {
     name: string;

@@ -12,7 +12,7 @@ import { isTheme } from "../core/themes";
 import { CycleStatus } from "./components/molecules/CycleStatus";
 import { AppSidebar } from "./components/organisms/AppSidebar";
 import { CommandSearch } from "./components/organisms/CommandSearch";
-import { NotificationBell } from "./components/organisms/NotificationBell";
+import { NotificationCenter } from "./components/organisms/NotificationCenter";
 import { SettingsDialog } from "./components/organisms/SettingsDialog";
 import { AgathaChat } from "./components/organisms/agatha-chat/AgathaChat";
 import { askAgatha } from "./components/organisms/agatha-chat/chat-bridge";
@@ -242,8 +242,8 @@ export function App() {
           </Button>
           <LedgerHistoryDialog onChanged={() => window.location.reload()} />
           {dashboard && (
-            <NotificationBell
-              badgeCount={dashboard.notificationCount}
+            <NotificationCenter
+              refreshKey={dashboard}
               today={dashboard.today}
               onMutated={loadDashboard}
             />

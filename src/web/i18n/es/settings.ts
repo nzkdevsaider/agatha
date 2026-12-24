@@ -23,6 +23,8 @@ export const settings: Record<keyof typeof source, string> = {
   "settings.data.failed":
     "El borrado no terminó. Cierre otros programas que usen Agatha e intente de nuevo.",
   "settings.module.settings": "General",
+  "settings.module.notifications": "Notificaciones",
+  "settings.item.notifications.webhookUrl": "URL del webhook de notificaciones",
   "settings.module.obligations": "Obligaciones",
   "settings.item.general.locale": "Idioma",
   "settings.item.general.privateMode": "Modo privado (oculta montos y nombres)",

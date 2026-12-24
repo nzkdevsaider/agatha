@@ -21,6 +21,8 @@ export const settings = {
   "settings.data.failed":
     "The deletion did not finish. Close other programs using Agatha and try again.",
   "settings.module.settings": "General",
+  "settings.module.notifications": "Notifications",
+  "settings.item.notifications.webhookUrl": "Webhook URL for notifications",
   "settings.module.obligations": "Obligations",
   "settings.item.general.locale": "Language",
   "settings.item.general.privateMode": "Private mode (hides amounts and names)",
