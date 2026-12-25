@@ -24,6 +24,8 @@ export const categories = {
   "categories.field.name": "Name",
   "categories.field.namePlaceholder": "e.g. Groceries…",
   "categories.renameHint": "Renaming updates every movement and obligation that uses it.",
+  "categories.activeLabel.one": "active category",
+  "categories.activeLabel.other": "active categories",
   "categories.cancel": "Cancel",
   "categories.create": "Create category",
   "categories.save": "Save changes",

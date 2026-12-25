@@ -14,7 +14,7 @@ export const accounts: Record<keyof typeof source, string> = {
   "accounts.col.actions": "Acciones",
   "accounts.type.Checking": "Corriente",
   "accounts.type.Savings": "Ahorros",
-  "accounts.total": "Total: {amount}",
+  "accounts.totalLabel": "Saldo total",
   "accounts.actionsFor": "Acciones de {name}",
   "accounts.edit": "Editar",
   "accounts.movements": "Ver movimientos",

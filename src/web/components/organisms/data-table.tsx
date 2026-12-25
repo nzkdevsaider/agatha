@@ -31,7 +31,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 export const dataTableFeatures = tableFeatures({
-  columnMeta: metaHelper<{ className?: string }>(),
+  columnMeta: metaHelper<{ className?: string; align?: "end" }>(),
   columnVisibilityFeature,
   rowPaginationFeature,
   rowSortingFeature,
@@ -69,6 +69,10 @@ export function SortableHeader<TData extends RowData>({
       <Icon data-icon="inline-end" aria-hidden="true" />
     </Button>
   );
+}
+
+function metaClassName(meta: { className?: string; align?: "end" } | undefined) {
+  return cn(meta?.align === "end" && "text-right tabular-nums", meta?.className);
 }
 
 function ariaSort(sorted: false | "asc" | "desc") {
@@ -124,7 +128,7 @@ export function DataTable<TData extends RowData>({
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
-                    className={header.column.columnDef.meta?.className}
+                    className={metaClassName(header.column.columnDef.meta)}
                     aria-sort={ariaSort(header.column.getIsSorted())}
                   >
                     {header.isPlaceholder ? null : <table.FlexRender header={header} />}
@@ -138,7 +142,7 @@ export function DataTable<TData extends RowData>({
               rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className={cell.column.columnDef.meta?.className}>
+                    <TableCell key={cell.id} className={metaClassName(cell.column.columnDef.meta)}>
                       <table.FlexRender cell={cell} />
                     </TableCell>
                   ))}

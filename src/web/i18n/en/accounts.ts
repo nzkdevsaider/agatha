@@ -12,7 +12,7 @@ export const accounts = {
   "accounts.col.actions": "Actions",
   "accounts.type.Checking": "Checking",
   "accounts.type.Savings": "Savings",
-  "accounts.total": "Total: {amount}",
+  "accounts.totalLabel": "Total balance",
   "accounts.actionsFor": "Actions for {name}",
   "accounts.edit": "Edit",
   "accounts.movements": "View movements",

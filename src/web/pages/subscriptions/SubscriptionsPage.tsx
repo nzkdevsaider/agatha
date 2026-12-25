@@ -1,45 +1,21 @@
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
+import { CellDetail, PrimaryCell } from "@/components/molecules/PrimaryCell";
+import { RowActions } from "@/components/molecules/RowActions";
 import {
   DataTable,
   type DataTableFeatures,
   SortableHeader,
 } from "@/components/organisms/data-table";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { useResource } from "@/hooks/use-resource";
 import { useI18n } from "@/i18n";
 import { type AccountView, type CardView, type SubscriptionView, api } from "@/lib/api";
-import { useCatalogRefresh } from "@/lib/catalog-events";
 import type { ColumnDef } from "@tanstack/react-table";
-import { EllipsisVertical, Plus, Repeat } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, Repeat } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import {
   SubscriptionDialog,
   type SubscriptionDialogTarget,
@@ -47,38 +23,26 @@ import {
 
 const MONTHLY_FACTOR = { monthly: 1, semi_monthly: 2, annual: 1 / 12 } as const;
 
+async function fetchSubscriptions() {
+  const [subscriptions, cards, accounts] = await Promise.all([
+    api.getSubscriptions(),
+    api.getCards(),
+    api.getAccounts(),
+  ]);
+  return { subscriptions: subscriptions.items, cards: cards.items, accounts: accounts.items };
+}
+
 export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void> }) {
   const { t, money, locale, secret } = useI18n();
-  const [subscriptions, setSubscriptions] = useState<SubscriptionView[] | null>(null);
-  const [cards, setCards] = useState<CardView[]>([]);
-  const [accounts, setAccounts] = useState<AccountView[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { data, error, reload } = useResource(fetchSubscriptions, t("subscriptions.loadFailed"));
+  const subscriptions = data?.subscriptions ?? null;
+  const cards = useMemo(() => data?.cards ?? [], [data]);
+  const accounts = useMemo(() => data?.accounts ?? [], [data]);
   const [dialogTarget, setDialogTarget] = useState<SubscriptionDialogTarget | null>(null);
   const [deactivating, setDeactivating] = useState<SubscriptionView | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [subscriptionList, cardList, accountList] = await Promise.all([
-        api.getSubscriptions(),
-        api.getCards(),
-        api.getAccounts(),
-      ]);
-      setSubscriptions(subscriptionList.items);
-      setCards(cardList.items);
-      setAccounts(accountList.items);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : t("subscriptions.loadFailed"));
-    }
-  }, [t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useCatalogRefresh(load);
-
   async function refresh() {
-    await Promise.all([load(), onMutated()]);
+    await Promise.all([reload(), onMutated()]);
     toast.add({ title: t("subscriptions.saved"), type: "success" });
   }
 
@@ -86,7 +50,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
     async (subscription: SubscriptionView, isActive: boolean) => {
       try {
         await api.updateSubscription(subscription.id, { isActive });
-        await Promise.all([load(), onMutated()]);
+        await Promise.all([reload(), onMutated()]);
         toast.add({ title: t("subscriptions.saved"), type: "success" });
       } catch (err) {
         toast.add({
@@ -95,7 +59,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
         });
       }
     },
-    [load, onMutated, t],
+    [reload, onMutated, t],
   );
 
   const columns = useMemo<ColumnDef<DataTableFeatures, SubscriptionView>[]>(() => {
@@ -105,13 +69,15 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
       if (card) return card.label;
       return accounts.find((item) => item.id === subscription.accountId)?.name ?? "";
     };
-    const schedule = ({ cadence, dueDay, dueMonth, assignedCycle }: SubscriptionView) =>
+    const schedule = ({ cadence, dueDay, dueMonth }: SubscriptionView) =>
       cadence === "annual" && dueMonth
         ? t("subscriptions.schedule.annual", {
             day: dueDay,
             month: monthName.format(Date.UTC(2000, dueMonth - 1, 1)),
           })
-        : `${t(`subscriptions.schedule.${cadence === "annual" ? "monthly" : cadence}`, { day: dueDay })} · ${assignedCycle}`;
+        : t(`subscriptions.schedule.${cadence === "annual" ? "monthly" : cadence}`, {
+            day: dueDay,
+          });
     return [
       {
         id: "name",
@@ -119,24 +85,45 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
         header: ({ column }) => (
           <SortableHeader column={column} label={t("subscriptions.col.name")} />
         ),
-        cell: ({ row }) => {
-          const via = paysWith(row.original);
-          return (
-            <div className="flex min-w-0 max-w-96 flex-col gap-0.5 whitespace-normal">
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span className="font-medium [overflow-wrap:anywhere]">
-                  {secret(row.original.name)}
-                </span>
-                {!row.original.isActive && (
-                  <Badge variant="outline">{t("subscriptions.inactive")}</Badge>
-                )}
-              </div>
-              <span className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
-                {schedule(row.original)} · {via}
-              </span>
-            </div>
-          );
-        },
+        cell: ({ row }) => (
+          <PrimaryCell
+            title={secret(row.original.name)}
+            badges={
+              !row.original.isActive && (
+                <Badge variant="outline">{t("subscriptions.inactive")}</Badge>
+              )
+            }
+          >
+            <CellDetail className="sm:hidden">
+              <span>{schedule(row.original)}</span>
+              <span>{paysWith(row.original)}</span>
+            </CellDetail>
+          </PrimaryCell>
+        ),
+      },
+      {
+        id: "schedule",
+        header: t("subscriptions.col.schedule"),
+        meta: { className: "hidden sm:table-cell" },
+        cell: ({ row }) => (
+          <div className="flex flex-col whitespace-normal tabular-nums">
+            <span>{schedule(row.original)}</span>
+            <span className="text-muted-foreground text-xs">{row.original.assignedCycle}</span>
+          </div>
+        ),
+      },
+      {
+        id: "paysWith",
+        accessorFn: (row) => paysWith(row),
+        header: ({ column }) => (
+          <SortableHeader column={column} label={t("subscriptions.col.paysWith")} />
+        ),
+        meta: { className: "hidden sm:table-cell" },
+        cell: ({ row }) => (
+          <span className="whitespace-normal [overflow-wrap:anywhere]">
+            {paysWith(row.original)}
+          </span>
+        ),
       },
       {
         id: "amount",
@@ -144,11 +131,8 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
         header: ({ column }) => (
           <SortableHeader column={column} label={t("subscriptions.col.amount")} align="end" />
         ),
-        cell: ({ row }) => (
-          <div className="text-right font-medium tabular-nums">
-            {money(row.original.expectedCents)}
-          </div>
-        ),
+        meta: { align: "end" },
+        cell: ({ row }) => <span className="font-medium">{money(row.original.expectedCents)}</span>,
       },
       {
         id: "actions",
@@ -156,53 +140,30 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
         cell: ({ row }) => {
           const subscription = row.original;
           return (
-            <div className="flex justify-end">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("subscriptions.actionsFor", { name: subscription.name })}
-                    />
-                  }
-                >
-                  <EllipsisVertical aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem onClick={() => setDialogTarget(subscription)}>
-                      {t("subscriptions.edit")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      render={(props) => (
-                        <a
-                          {...props}
-                          href={`#/movements?subscriptionId=${encodeURIComponent(subscription.id)}`}
-                        />
-                      )}
-                    >
-                      {t("subscriptions.movements")}
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem
-                      variant={subscription.isActive ? "destructive" : "default"}
-                      onClick={() =>
-                        subscription.isActive
-                          ? setDeactivating(subscription)
-                          : void setActive(subscription, true)
+            <RowActions
+              label={t("subscriptions.actionsFor", { name: subscription.name })}
+              groups={[
+                [
+                  { label: t("subscriptions.edit"), onSelect: () => setDialogTarget(subscription) },
+                  {
+                    label: t("subscriptions.movements"),
+                    href: `#/movements?subscriptionId=${encodeURIComponent(subscription.id)}`,
+                  },
+                ],
+                [
+                  subscription.isActive
+                    ? {
+                        label: t("subscriptions.deactivate"),
+                        destructive: true,
+                        onSelect: () => setDeactivating(subscription),
                       }
-                    >
-                      {subscription.isActive
-                        ? t("subscriptions.deactivate")
-                        : t("subscriptions.reactivate")}
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                    : {
+                        label: t("subscriptions.reactivate"),
+                        onSelect: () => void setActive(subscription, true),
+                      },
+                ],
+              ]}
+            />
           );
         },
       },
@@ -220,59 +181,41 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
     .filter((item) => item.isActive)
     .reduce((sum, item) => sum + item.expectedCents * MONTHLY_FACTOR[item.cadence], 0);
 
+  const newButton = (
+    <Button onClick={() => setDialogTarget("create")}>
+      <Plus data-icon="inline-start" aria-hidden="true" />
+      {t("subscriptions.new")}
+    </Button>
+  );
+
   return (
-    <section aria-labelledby="subscriptions-title" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="subscriptions-title" className="font-semibold text-base">
-          {t("nav.subscriptions")}
-        </h2>
-        {sorted.length > 0 && (
-          <Button onClick={() => setDialogTarget("create")}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            {t("subscriptions.new")}
-          </Button>
-        )}
-      </div>
-
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription>{loadError}</AlertDescription>
-        </Alert>
-      )}
-
-      {subscriptions === null && !loadError && <Skeleton className="h-48 rounded-lg" />}
-
-      {subscriptions !== null &&
-        (sorted.length === 0 ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Repeat aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>{t("subscriptions.emptyTitle")}</EmptyTitle>
-              <EmptyDescription>{t("subscriptions.emptyBody")}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button onClick={() => setDialogTarget("create")}>
-                <Plus data-icon="inline-start" aria-hidden="true" />
-                {t("subscriptions.new")}
-              </Button>
-            </EmptyContent>
-          </Empty>
-        ) : (
-          <DataTable
-            columns={columns}
-            data={sorted}
-            getRowId={(row) => row.id}
-            empty={null}
-            pageSize={20}
-            footer={
-              <span className="tabular-nums">
-                {t("subscriptions.monthlyTotal", { amount: money(Math.round(monthlyTotal)) })}
-              </span>
-            }
-          />
-        ))}
+    <>
+      <ScreenTemplate
+        title={t("nav.subscriptions")}
+        figure={money(Math.round(monthlyTotal))}
+        figureLabel={t("subscriptions.monthlyCost")}
+        actions={newButton}
+        error={error}
+        loading={subscriptions === null}
+        empty={
+          subscriptions?.length === 0
+            ? {
+                icon: Repeat,
+                title: t("subscriptions.emptyTitle"),
+                description: t("subscriptions.emptyBody"),
+                action: newButton,
+              }
+            : null
+        }
+      >
+        <DataTable
+          columns={columns}
+          data={sorted}
+          getRowId={(row) => row.id}
+          empty={null}
+          pageSize={20}
+        />
+      </ScreenTemplate>
 
       <SubscriptionDialog
         target={dialogTarget}
@@ -285,32 +228,18 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
         }}
       />
 
-      <AlertDialog
+      <ConfirmDialog
         open={deactivating !== null}
-        onOpenChange={(open) => !open && setDeactivating(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("subscriptions.deactivateTitle", { name: deactivating?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("subscriptions.deactivateBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("subscriptions.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const subscription = deactivating;
-                setDeactivating(null);
-                if (subscription) void setActive(subscription, false);
-              }}
-            >
-              {t("subscriptions.deactivate")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
+        title={t("subscriptions.deactivateTitle", { name: deactivating?.name ?? "" })}
+        description={t("subscriptions.deactivateBody")}
+        confirmLabel={t("subscriptions.deactivate")}
+        onConfirm={() => {
+          const subscription = deactivating;
+          setDeactivating(null);
+          if (subscription) void setActive(subscription, false);
+        }}
+        onClose={() => setDeactivating(null)}
+      />
+    </>
   );
 }

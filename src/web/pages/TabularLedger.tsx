@@ -1,21 +1,9 @@
+import { FilterBar } from "@/components/molecules/FilterBar";
+import { CellDetail, PrimaryCell } from "@/components/molecules/PrimaryCell";
+import { RowActions } from "@/components/molecules/RowActions";
 import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -31,7 +19,7 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
-import { EllipsisVertical, FileUp, Plus } from "lucide-react";
+import { FileUp, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { BankFilter } from "../components/molecules/BankFilter";
 import { FilterSelect } from "../components/molecules/FilterSelect";
@@ -199,78 +187,97 @@ export function TabularLedger({
   const columns = useMemo<ColumnDef<DataTableFeatures, TransactionRowView>[]>(() => {
     const cardNames = new Map(cards.map((card) => [card.id, card.label]));
     const subscriptionNames = new Map(subscriptions.map((item) => [item.id, item.name]));
+    const accountName = (tx: TransactionRowView) =>
+      secret(accountNames.get(tx.accountId)) ?? t("ledger.unknownAccount");
     return [
       {
         id: "description",
         header: t("ledger.col.description"),
         cell: ({ row }) => {
           const tx = row.original;
-          const accountName = secret(accountNames.get(tx.accountId)) ?? t("ledger.unknownAccount");
           const cardLabel = tx.cardId ? secret(cardNames.get(tx.cardId)) : undefined;
           const link =
             (tx.subscriptionId && secret(subscriptionNames.get(tx.subscriptionId))) ||
-            (cardLabel !== accountName && cardLabel) ||
+            (cardLabel !== accountName(tx) && cardLabel) ||
             null;
           return (
-            <div className="flex min-w-0 max-w-xl flex-col gap-0.5 whitespace-normal">
-              <span className="font-medium [overflow-wrap:anywhere]">{secret(tx.description)}</span>
-              <span className="text-muted-foreground text-xs tabular-nums [overflow-wrap:anywhere]">
-                {[date(tx.occurredOn), accountName, tx.category, link].filter(Boolean).join(" · ")}
-              </span>
-            </div>
+            <PrimaryCell title={secret(tx.description)}>
+              {link && (
+                <CellDetail>
+                  <span>{link}</span>
+                </CellDetail>
+              )}
+              <CellDetail className="md:hidden">
+                <span>{date(tx.occurredOn)}</span>
+                <span>{accountName(tx)}</span>
+              </CellDetail>
+              <CellDetail className="lg:hidden">
+                <span>{tx.category}</span>
+              </CellDetail>
+            </PrimaryCell>
           );
         },
       },
       {
+        id: "date",
+        header: t("ledger.col.date"),
+        meta: { className: "hidden md:table-cell" },
+        cell: ({ row }) => <span className="tabular-nums">{date(row.original.occurredOn)}</span>,
+      },
+      {
+        id: "account",
+        header: t("ledger.col.account"),
+        meta: { className: "hidden md:table-cell" },
+        cell: ({ row }) => (
+          <span className="whitespace-normal [overflow-wrap:anywhere]">
+            {accountName(row.original)}
+          </span>
+        ),
+      },
+      {
+        id: "category",
+        header: t("ledger.col.category"),
+        meta: { className: "hidden lg:table-cell" },
+        cell: ({ row }) => row.original.category,
+      },
+      {
         id: "type",
         header: t("ledger.col.type"),
-        meta: { className: "hidden md:table-cell" },
+        meta: { className: "hidden xl:table-cell" },
         cell: ({ row }) => (
           <span className="text-muted-foreground">{t(`txType.${row.original.type}`)}</span>
         ),
       },
       {
         id: "amount",
-        header: () => <div className="text-right">{t("ledger.col.amount")}</div>,
+        header: t("ledger.col.amount"),
+        meta: { align: "end" },
         cell: ({ row }) => (
-          <div
+          <span
             className={cn(
-              "text-right font-medium tabular-nums",
+              "font-medium",
               row.original.amountCents >= 0 ? "text-positive" : "text-danger",
             )}
           >
             {money(row.original.amountCents)}
-          </div>
+          </span>
         ),
       },
       {
         id: "actions",
         header: () => <span className="sr-only">{t("categories.col.actions")}</span>,
         cell: ({ row }) => (
-          <div className="flex justify-end">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("categories.actionsForMovement", {
-                      description: row.original.description,
-                    })}
-                  />
-                }
-              >
-                <EllipsisVertical aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onClick={() => setChangingCategory(row.original)}>
-                    {t("categories.change")}
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          <RowActions
+            label={t("categories.actionsForMovement", { description: row.original.description })}
+            groups={[
+              [
+                {
+                  label: t("categories.change"),
+                  onSelect: () => setChangingCategory(row.original),
+                },
+              ],
+            ]}
+          />
         ),
       },
     ];
@@ -307,40 +314,61 @@ export function TabularLedger({
     ...subscriptions.map((item) => ({ value: item.id, label: item.name })),
   ];
 
+  const activeFilters = [
+    filterFrom,
+    filterTo,
+    filterAccount,
+    filterBank,
+    filterCategory,
+    filterType,
+    filterObligationType,
+    cardFilter,
+    subscriptionFilter,
+  ].filter(Boolean).length;
+
+  function clearFilters() {
+    setFilterFrom("");
+    setFilterTo("");
+    setFilterAccount(null);
+    setFilterBank(null);
+    setFilterCategory(null);
+    setFilterType(null);
+    setFilterObligationType(null);
+    setFilterCard(null);
+    setFilterSubscription(null);
+  }
+
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>{t("ledger.tableTitle")}</h2>
-          </CardTitle>
-          <CardDescription className="tabular-nums" aria-live="polite">
-            {loadingRows && rows.length === 0 ? t("ledger.loading") : tc("ledger.matches", total)}
-          </CardDescription>
-          <CardAction className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowOfxModal(true)}>
+    <>
+      <ScreenTemplate
+        title={t("nav.movements")}
+        figure={loadingRows && rows.length === 0 ? undefined : String(total)}
+        figureLabel={tc("ledger.matchesLabel", total)}
+        error={rowsError}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setShowOfxModal(true)}>
               <FileUp data-icon="inline-start" aria-hidden="true" />
               {t("ofx.openBtn")}
             </Button>
-            <Button size="sm" onClick={() => setRecording(true)}>
+            <Button onClick={() => setRecording(true)}>
               <Plus data-icon="inline-start" aria-hidden="true" />
               {t("ledger.recordBtn")}
             </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field>
-              <FieldLabel htmlFor={`${id}-search`}>{t("ledger.filterSearch")}</FieldLabel>
-              <Input
-                id={`${id}-search`}
-                type="search"
-                autoComplete="off"
-                placeholder={t("ledger.filterSearchPlaceholder")}
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-              />
-            </Field>
+          </>
+        }
+      >
+        <FilterBar
+          search={{
+            label: t("ledger.filterSearch"),
+            placeholder: t("ledger.filterSearchPlaceholder"),
+            value: searchInput,
+            onChange: setSearchInput,
+          }}
+          activeCount={activeFilters}
+          onClear={clearFilters}
+        >
+          <div className="grid grid-cols-2 gap-2">
             <Field>
               <FieldLabel htmlFor={`${id}-from`}>{t("ledger.filterFrom")}</FieldLabel>
               <Input
@@ -363,85 +391,79 @@ export function TabularLedger({
                 onChange={(event) => setFilterTo(event.target.value)}
               />
             </Field>
-            <FilterSelect
-              id={`${id}-account`}
-              label={t("ledger.filterAccount")}
-              value={filterAccount}
-              onChange={setFilterAccount}
-              items={accountItems}
-            />
-            <BankFilter id={`${id}-bank`} value={filterBank} onChange={setFilterBank} />
-            <FilterSelect
-              id={`${id}-category`}
-              label={t("categories.filter")}
-              value={filterCategory}
-              onChange={setFilterCategory}
-              items={categoryItems}
-            />
-            <FilterSelect
-              id={`${id}-type`}
-              label={t("ledger.filterType")}
-              value={filterType}
-              onChange={setFilterType}
-              items={typeItems}
-            />
-            <FilterSelect
-              id={`${id}-obligation`}
-              label={t("ledger.filterObligation")}
-              value={filterObligationType}
-              onChange={setFilterObligationType}
-              items={obligationTypeItems}
-            />
-            {showCardFilter && (
-              <FilterSelect
-                id={`${id}-card`}
-                label={t("ledger.filterCard")}
-                value={filterCard}
-                onChange={setFilterCard}
-                items={cardItems}
-              />
-            )}
-            {showSubscriptionFilter && (
-              <FilterSelect
-                id={`${id}-subscription`}
-                label={t("ledger.filterSubscription")}
-                value={filterSubscription}
-                onChange={setFilterSubscription}
-                items={subscriptionItems}
-              />
-            )}
           </div>
-
-          {rowsError && (
-            <Alert variant="destructive">
-              <AlertDescription>{rowsError}</AlertDescription>
-            </Alert>
-          )}
-
-          <DataTable
-            columns={columns}
-            data={rows}
-            getRowId={(row) => row.id}
-            empty={
-              <p className="px-3 py-6 text-center text-muted-foreground text-sm">
-                {loadingRows ? t("ledger.loading") : t("ledger.empty")}
-              </p>
-            }
+          <FilterSelect
+            id={`${id}-account`}
+            label={t("ledger.filterAccount")}
+            value={filterAccount}
+            onChange={setFilterAccount}
+            items={accountItems}
           />
-
-          {rows.length > 0 && rows.length < total && (
-            <div className="flex justify-center">
-              <Button
-                variant="outline"
-                disabled={loadingRows}
-                onClick={() => void fetchRows(rows.length)}
-              >
-                {loadingRows ? t("ledger.loading") : t("ledger.loadMore")}
-              </Button>
-            </div>
+          <BankFilter id={`${id}-bank`} value={filterBank} onChange={setFilterBank} />
+          <FilterSelect
+            id={`${id}-category`}
+            label={t("categories.filter")}
+            value={filterCategory}
+            onChange={setFilterCategory}
+            items={categoryItems}
+          />
+          <FilterSelect
+            id={`${id}-type`}
+            label={t("ledger.filterType")}
+            value={filterType}
+            onChange={setFilterType}
+            items={typeItems}
+          />
+          <FilterSelect
+            id={`${id}-obligation`}
+            label={t("ledger.filterObligation")}
+            value={filterObligationType}
+            onChange={setFilterObligationType}
+            items={obligationTypeItems}
+          />
+          {showCardFilter && (
+            <FilterSelect
+              id={`${id}-card`}
+              label={t("ledger.filterCard")}
+              value={filterCard}
+              onChange={setFilterCard}
+              items={cardItems}
+            />
           )}
-        </CardContent>
-      </Card>
+          {showSubscriptionFilter && (
+            <FilterSelect
+              id={`${id}-subscription`}
+              label={t("ledger.filterSubscription")}
+              value={filterSubscription}
+              onChange={setFilterSubscription}
+              items={subscriptionItems}
+            />
+          )}
+        </FilterBar>
+
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(row) => row.id}
+          empty={
+            <p className="px-3 py-6 text-center text-muted-foreground text-sm">
+              {loadingRows ? t("ledger.loading") : t("ledger.empty")}
+            </p>
+          }
+        />
+
+        {rows.length > 0 && rows.length < total && (
+          <div className="flex justify-center">
+            <Button
+              variant="outline"
+              disabled={loadingRows}
+              onClick={() => void fetchRows(rows.length)}
+            >
+              {loadingRows ? t("ledger.loading") : t("ledger.loadMore")}
+            </Button>
+          </div>
+        )}
+      </ScreenTemplate>
 
       <RecordDialog
         open={recording}
@@ -473,6 +495,6 @@ export function TabularLedger({
           }}
         />
       )}
-    </div>
+    </>
   );
 }

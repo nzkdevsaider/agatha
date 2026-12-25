@@ -8,6 +8,7 @@ export const cards: Record<keyof typeof source, string> = {
   "cards.kind.credit": "Crédito",
   "cards.kind.debit": "Débito",
   "cards.inactive": "Inactiva",
+  "cards.totalDebt": "Deuda en tarjetas de crédito",
   "cards.debt": "Deuda",
   "cards.debtOfLimit": "{debt} de {limit}",
   "cards.expired": "Vencida",

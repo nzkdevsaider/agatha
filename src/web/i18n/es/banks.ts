@@ -25,6 +25,8 @@ export const banks: Record<keyof typeof source, string> = {
   "banks.field.name": "Nombre",
   "banks.field.namePlaceholder": "Ej.: Nombre del banco…",
   "banks.renameHint": "Al renombrarlo se actualizan todas las cuentas y tarjetas que lo usan.",
+  "banks.activeLabel.one": "banco activo",
+  "banks.activeLabel.other": "bancos activos",
   "banks.cancel": "Cancelar",
   "banks.create": "Crear banco",
   "banks.save": "Guardar cambios",

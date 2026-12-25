@@ -1,3 +1,5 @@
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
+import { RowActions } from "@/components/molecules/RowActions";
 import {
   CreditCard,
   CreditCardChip,
@@ -6,46 +8,13 @@ import {
   CreditCardNumber,
   CreditCardServiceProvider,
 } from "@/components/molecules/credit-card";
+import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { useResource } from "@/hooks/use-resource";
 import { useI18n } from "@/i18n";
 import {
   type AccountView,
@@ -54,10 +23,9 @@ import {
   type DashboardView,
   api,
 } from "@/lib/api";
-import { useCatalogRefresh } from "@/lib/catalog-events";
 import { cn } from "@/lib/utils";
-import { CreditCard as CreditCardIcon, EllipsisVertical, Plus, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { CreditCard as CreditCardIcon, Plus, TriangleAlert } from "lucide-react";
+import { useState } from "react";
 import { BankFilter, matchesBankFilter } from "../../components/molecules/BankFilter";
 import { CardDialog, type CardDialogTarget } from "../../components/organisms/cards/CardDialog";
 import { ReconcileDialog } from "../../components/organisms/cards/ReconcileDialog";
@@ -115,19 +83,20 @@ interface CardTileProps {
 function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTileProps) {
   const { t, money, date, secret } = useI18n();
   return (
-    <Card
-      className={cn(
-        !card.isActive && "opacity-60",
-        card.isExpired && "bg-destructive/5 ring-2 ring-destructive",
-      )}
-    >
-      <CardHeader>
-        <CardTitle className="truncate" title={secret(card.label)}>
-          {secret(card.label)}
-        </CardTitle>
-        <CardDescription className="flex flex-col gap-1.5">
+    <article className={cn("flex min-w-0 flex-col gap-3", !card.isActive && "opacity-60")}>
+      <div className={cn("rounded-xl", card.isExpired && "ring-2 ring-destructive")}>
+        <CardVisual card={card} />
+      </div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h3 className="truncate font-medium" title={secret(card.label)}>
+            {secret(card.label)}
+          </h3>
           {card.description !== "" && (
-            <p className="line-clamp-2 break-words" title={secret(card.description)}>
+            <p
+              className="line-clamp-2 break-words text-muted-foreground text-sm"
+              title={secret(card.description)}
+            >
               {secret(card.description)}
             </p>
           )}
@@ -136,51 +105,31 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
             {!card.isActive && <Badge variant="outline">{t("cards.inactive")}</Badge>}
             {card.isExpired && <Badge variant="destructive">{t("cards.expired")}</Badge>}
           </span>
-        </CardDescription>
-        <CardAction>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("cards.actionsFor", { name: card.label })}
-                />
-              }
-            >
-              <EllipsisVertical aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuGroup>
-                <DropdownMenuItem onClick={onEdit}>{t("cards.edit")}</DropdownMenuItem>
-                {card.kind === "credit" && card.isActive && (
-                  <DropdownMenuItem onClick={onReconcile}>{t("cards.reconcile")}</DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  render={(props) => (
-                    <a {...props} href={`#/movements?cardId=${encodeURIComponent(card.id)}`} />
-                  )}
-                >
-                  {t("cards.movements")}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem
-                  variant={card.isActive ? "destructive" : "default"}
-                  onClick={onToggleActive}
-                >
-                  {card.isActive ? t("cards.deactivate") : t("cards.reactivate")}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <CardVisual card={card} />
-      </CardContent>
-      <CardFooter className="flex flex-col items-start gap-1">
+        </div>
+        <RowActions
+          label={t("cards.actionsFor", { name: card.label })}
+          groups={[
+            [
+              { label: t("cards.edit"), onSelect: onEdit },
+              ...(card.kind === "credit" && card.isActive
+                ? [{ label: t("cards.reconcile"), onSelect: onReconcile }]
+                : []),
+              {
+                label: t("cards.movements"),
+                href: `#/movements?cardId=${encodeURIComponent(card.id)}`,
+              },
+            ],
+            [
+              {
+                label: card.isActive ? t("cards.deactivate") : t("cards.reactivate"),
+                destructive: card.isActive,
+                onSelect: onToggleActive,
+              },
+            ],
+          ]}
+        />
+      </div>
+      <div className="flex flex-col gap-1 border-t pt-3 text-sm">
         {card.credit ? (
           <>
             <p className="flex w-full items-baseline justify-between gap-2">
@@ -195,9 +144,11 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
               </span>
             </p>
             {status && (
-              <p className="text-muted-foreground text-xs tabular-nums">
-                {t("cards.dueOn", { date: date(status.cycle.nextPaymentDueDate) })} ·{" "}
-                {t("cards.closesOn", { date: date(status.cycle.currentStatementClose) })}
+              <p className="flex flex-wrap justify-between gap-x-3 text-muted-foreground text-xs tabular-nums">
+                <span>{t("cards.dueOn", { date: date(status.cycle.nextPaymentDueDate) })}</span>
+                <span>
+                  {t("cards.closesOn", { date: date(status.cycle.currentStatementClose) })}
+                </span>
               </p>
             )}
           </>
@@ -227,8 +178,8 @@ function CardTile({ card, status, onEdit, onReconcile, onToggleActive }: CardTil
             <AlertDescription>{t("cards.expiredWarning")}</AlertDescription>
           </Alert>
         )}
-      </CardFooter>
-    </Card>
+      </div>
+    </article>
   );
 }
 
@@ -237,34 +188,23 @@ interface CardsPageProps {
   onMutated: () => Promise<void>;
 }
 
+async function fetchCards() {
+  const [cards, accounts] = await Promise.all([api.getCards(), api.getAccounts()]);
+  return { cards: cards.items, accounts: accounts.items };
+}
+
 export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
-  const { t } = useI18n();
-  const [cards, setCards] = useState<CardView[] | null>(null);
-  const [accounts, setAccounts] = useState<AccountView[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { t, money } = useI18n();
+  const { data, error, reload } = useResource(fetchCards, t("cards.loadFailed"));
+  const cards = data?.cards ?? null;
+  const accounts = data?.accounts ?? [];
   const [dialogTarget, setDialogTarget] = useState<CardDialogTarget | null>(null);
   const [reconciling, setReconciling] = useState<CardView | null>(null);
   const [deactivating, setDeactivating] = useState<CardView | null>(null);
   const [bankFilter, setBankFilter] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [cardList, accountList] = await Promise.all([api.getCards(), api.getAccounts()]);
-      setCards(cardList.items);
-      setAccounts(accountList.items);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : t("cards.loadFailed"));
-    }
-  }, [t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useCatalogRefresh(load);
-
   async function refresh(message: string) {
-    await Promise.all([load(), onMutated()]);
+    await Promise.all([reload(), onMutated()]);
     toast.add({ title: message, type: "success" });
   }
 
@@ -282,83 +222,75 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
 
   const visibleCards = (cards ?? []).filter((card) => matchesBankFilter(card.bank, bankFilter));
 
+  const creditDebtCents = visibleCards.reduce(
+    (sum, card) => sum + (card.isActive ? (card.credit?.debtCents ?? 0) : 0),
+    0,
+  );
+
   const statusFor = (card: CardView) =>
     dashboard.creditCards.find((status) => status.accountId === card.accountId);
 
+  const newButton = (
+    <Button onClick={() => setDialogTarget("create")}>
+      <Plus data-icon="inline-start" aria-hidden="true" />
+      {t("cards.new")}
+    </Button>
+  );
+
   return (
-    <section aria-labelledby="cards-title" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="cards-title" className="font-semibold text-base">
-          {t("common.cardsList")}
-        </h2>
-        {cards && cards.length > 0 && (
-          <Button onClick={() => setDialogTarget("create")}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            {t("cards.new")}
-          </Button>
-        )}
-      </div>
-
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription>{loadError}</AlertDescription>
-        </Alert>
-      )}
-
-      {cards === null && !loadError && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1].map((index) => (
-            <Skeleton key={index} className="h-80 rounded-xl" />
-          ))}
-        </div>
-      )}
-
-      {cards?.length === 0 && (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <CreditCardIcon aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle>{t("cards.emptyTitle")}</EmptyTitle>
-            <EmptyDescription>{t("cards.emptyBody")}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button onClick={() => setDialogTarget("create")}>
-              <Plus data-icon="inline-start" aria-hidden="true" />
-              {t("cards.new")}
-            </Button>
-          </EmptyContent>
-        </Empty>
-      )}
-
-      {cards && cards.length > 0 && (
+    <>
+      <ScreenTemplate
+        title={t("common.cardsList")}
+        figure={money(creditDebtCents)}
+        figureLabel={t("cards.totalDebt")}
+        actions={newButton}
+        error={error}
+        loading={cards === null}
+        skeleton={
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1].map((index) => (
+              <Skeleton key={index} className="h-80 rounded-xl" />
+            ))}
+          </div>
+        }
+        empty={
+          cards?.length === 0
+            ? {
+                icon: CreditCardIcon,
+                title: t("cards.emptyTitle"),
+                description: t("cards.emptyBody"),
+                action: newButton,
+              }
+            : null
+        }
+      >
         <div className="max-w-xs">
           <BankFilter id="cards-bank-filter" value={bankFilter} onChange={setBankFilter} />
         </div>
-      )}
 
-      {cards && cards.length > 0 && visibleCards.length === 0 && (
-        <p className="text-muted-foreground text-sm">{t("banks.filter.empty")}</p>
-      )}
+        {visibleCards.length === 0 && (
+          <p className="text-muted-foreground text-sm">{t("banks.filter.empty")}</p>
+        )}
 
-      {cards && visibleCards.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[...visibleCards]
-            .sort((a, b) => Number(b.isActive) - Number(a.isActive))
-            .map((card) => (
-              <CardTile
-                key={card.id}
-                card={card}
-                status={statusFor(card)}
-                onEdit={() => setDialogTarget(card)}
-                onReconcile={() => setReconciling(card)}
-                onToggleActive={() =>
-                  card.isActive ? setDeactivating(card) : void setActive(card, true)
-                }
-              />
-            ))}
-        </div>
-      )}
+        {visibleCards.length > 0 && (
+          <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
+            {[...visibleCards]
+              .sort((a, b) => Number(b.isActive) - Number(a.isActive))
+              .map((card) => (
+                <CardTile
+                  key={card.id}
+                  card={card}
+                  status={statusFor(card)}
+                  onEdit={() => setDialogTarget(card)}
+                  onReconcile={() => setReconciling(card)}
+                  onToggleActive={() =>
+                    card.isActive ? setDeactivating(card) : void setActive(card, true)
+                  }
+                />
+              ))}
+          </div>
+        )}
+      </ScreenTemplate>
 
       <CardDialog
         target={dialogTarget}
@@ -380,32 +312,18 @@ export function CardsPage({ dashboard, onMutated }: CardsPageProps) {
         }}
       />
 
-      <AlertDialog
+      <ConfirmDialog
         open={deactivating !== null}
-        onOpenChange={(open) => !open && setDeactivating(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("cards.deactivateTitle", { name: deactivating?.label ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("cards.deactivateBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cards.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const card = deactivating;
-                setDeactivating(null);
-                if (card) void setActive(card, false);
-              }}
-            >
-              {t("cards.deactivate")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </section>
+        title={t("cards.deactivateTitle", { name: deactivating?.label ?? "" })}
+        description={t("cards.deactivateBody")}
+        confirmLabel={t("cards.deactivate")}
+        onConfirm={() => {
+          const card = deactivating;
+          setDeactivating(null);
+          if (card) void setActive(card, false);
+        }}
+        onClose={() => setDeactivating(null)}
+      />
+    </>
   );
 }

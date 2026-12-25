@@ -1,38 +1,30 @@
+import { BankFilter, matchesBankFilter } from "@/components/molecules/BankFilter";
+import { CellDetail, PrimaryCell } from "@/components/molecules/PrimaryCell";
+import { RowActions } from "@/components/molecules/RowActions";
 import {
   DataTable,
   type DataTableFeatures,
   SortableHeader,
 } from "@/components/organisms/data-table";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { useResource } from "@/hooks/use-resource";
 import { useI18n } from "@/i18n";
 import { type AccountView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
-import { EllipsisVertical, Landmark, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { BankFilter, matchesBankFilter } from "../../components/molecules/BankFilter";
+import { Landmark, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   AccountDialog,
   type AccountDialogTarget,
 } from "../../components/organisms/accounts/AccountDialog";
+
+async function fetchAccounts() {
+  const { items } = await api.getAccounts();
+  return items.filter((account) => account.type !== "CreditCard");
+}
 
 interface AccountsPageProps {
   onMutated: () => Promise<void>;
@@ -40,24 +32,9 @@ interface AccountsPageProps {
 
 export function AccountsPage({ onMutated }: AccountsPageProps) {
   const { t, money, secret } = useI18n();
-  const [accounts, setAccounts] = useState<AccountView[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { data: accounts, error, reload } = useResource(fetchAccounts, t("accounts.loadFailed"));
   const [dialogTarget, setDialogTarget] = useState<AccountDialogTarget | null>(null);
   const [bankFilter, setBankFilter] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const { items } = await api.getAccounts();
-      setAccounts(items.filter((account) => account.type !== "CreditCard"));
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : t("accounts.loadFailed"));
-    }
-  }, [t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const visibleAccounts = useMemo(
     () => (accounts ?? []).filter((account) => matchesBankFilter(account.bank, bankFilter)),
@@ -69,36 +46,43 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
     [visibleAccounts],
   );
 
-  const columns = useMemo<ColumnDef<DataTableFeatures, AccountView>[]>(
-    () => [
+  const columns = useMemo<ColumnDef<DataTableFeatures, AccountView>[]>(() => {
+    const typeLabel = (account: AccountView) =>
+      t(`accounts.type.${account.type === "Savings" ? "Savings" : "Checking"}`);
+    return [
       {
         id: "name",
         accessorFn: (row) => row.name,
         header: ({ column }) => <SortableHeader column={column} label={t("accounts.col.name")} />,
         cell: ({ row }) => (
-          <span className="font-medium [overflow-wrap:anywhere]">{secret(row.original.name)}</span>
+          <PrimaryCell title={secret(row.original.name)}>
+            <CellDetail className="sm:hidden">
+              <span>{typeLabel(row.original)}</span>
+              <span>{secret(row.original.bank)}</span>
+              <span>{secret(row.original.accountNumber)}</span>
+            </CellDetail>
+          </PrimaryCell>
         ),
       },
       {
         id: "type",
         accessorFn: (row) => row.type,
         header: ({ column }) => <SortableHeader column={column} label={t("accounts.col.type")} />,
-        cell: ({ row }) => (
-          <Badge variant="secondary">
-            {t(`accounts.type.${row.original.type === "Savings" ? "Savings" : "Checking"}`)}
-          </Badge>
-        ),
+        meta: { className: "hidden sm:table-cell" },
+        cell: ({ row }) => <Badge variant="secondary">{typeLabel(row.original)}</Badge>,
       },
       {
         id: "bank",
         accessorFn: (row) => row.bank ?? "",
         header: ({ column }) => <SortableHeader column={column} label={t("accounts.col.bank")} />,
+        meta: { className: "hidden sm:table-cell" },
         cell: ({ row }) => secret(row.original.bank) ?? "",
       },
       {
         id: "accountNumber",
         accessorFn: (row) => row.accountNumber ?? "",
         header: t("accounts.col.number"),
+        meta: { className: "hidden md:table-cell" },
         cell: ({ row }) => (
           <span className="tabular-nums">{secret(row.original.accountNumber) ?? ""}</span>
         ),
@@ -109,11 +93,8 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
         header: ({ column }) => (
           <SortableHeader column={column} label={t("accounts.col.balance")} align="end" />
         ),
-        cell: ({ row }) => (
-          <div className="text-right font-medium tabular-nums">
-            {money(row.original.balanceCents)}
-          </div>
-        ),
+        meta: { align: "end" },
+        cell: ({ row }) => <span className="font-medium">{money(row.original.balanceCents)}</span>,
       },
       {
         id: "actions",
@@ -121,113 +102,72 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
         cell: ({ row }) => {
           const account = row.original;
           return (
-            <div className="flex justify-end">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("accounts.actionsFor", { name: account.name })}
-                    />
-                  }
-                >
-                  <EllipsisVertical aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem onClick={() => setDialogTarget(account)}>
-                      {t("accounts.edit")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      render={(props) => (
-                        <a
-                          {...props}
-                          href={`#/movements?accountId=${encodeURIComponent(account.id)}`}
-                        />
-                      )}
-                    >
-                      {t("accounts.movements")}
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            <RowActions
+              label={t("accounts.actionsFor", { name: account.name })}
+              groups={[
+                [
+                  { label: t("accounts.edit"), onSelect: () => setDialogTarget(account) },
+                  {
+                    label: t("accounts.movements"),
+                    href: `#/movements?accountId=${encodeURIComponent(account.id)}`,
+                  },
+                ],
+              ]}
+            />
           );
         },
       },
-    ],
-    [money, t, secret],
+    ];
+  }, [money, t, secret]);
+
+  const newButton = (
+    <Button onClick={() => setDialogTarget("create")}>
+      <Plus data-icon="inline-start" aria-hidden="true" />
+      {t("accounts.new")}
+    </Button>
   );
 
   return (
-    <section aria-labelledby="accounts-title" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="accounts-title" className="font-semibold text-base">
-          {t("nav.accounts")}
-        </h2>
-        {accounts && accounts.length > 0 && (
-          <Button onClick={() => setDialogTarget("create")}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            {t("accounts.new")}
-          </Button>
-        )}
-      </div>
-
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription>{loadError}</AlertDescription>
-        </Alert>
-      )}
-
-      {accounts === null && !loadError && <Skeleton className="h-48 rounded-lg" />}
-
-      {accounts !== null &&
-        (accounts.length === 0 ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Landmark aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>{t("accounts.emptyTitle")}</EmptyTitle>
-              <EmptyDescription>{t("accounts.emptyBody")}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button onClick={() => setDialogTarget("create")}>
-                <Plus data-icon="inline-start" aria-hidden="true" />
-                {t("accounts.new")}
-              </Button>
-            </EmptyContent>
-          </Empty>
-        ) : (
-          <>
-            <div className="max-w-xs">
-              <BankFilter id="accounts-bank-filter" value={bankFilter} onChange={setBankFilter} />
-            </div>
-            <DataTable
-              columns={columns}
-              data={visibleAccounts}
-              getRowId={(row) => row.id}
-              empty={<p className="p-4 text-muted-foreground text-sm">{t("banks.filter.empty")}</p>}
-              pageSize={20}
-              footer={
-                <span className="font-medium tabular-nums">
-                  {t("accounts.total", { amount: money(total) })}
-                </span>
+    <>
+      <ScreenTemplate
+        title={t("nav.accounts")}
+        figure={money(total)}
+        figureLabel={t("accounts.totalLabel")}
+        actions={newButton}
+        error={error}
+        loading={accounts === null}
+        empty={
+          accounts?.length === 0
+            ? {
+                icon: Landmark,
+                title: t("accounts.emptyTitle"),
+                description: t("accounts.emptyBody"),
+                action: newButton,
               }
-            />
-          </>
-        ))}
+            : null
+        }
+      >
+        <div className="max-w-xs">
+          <BankFilter id="accounts-bank-filter" value={bankFilter} onChange={setBankFilter} />
+        </div>
+        <DataTable
+          columns={columns}
+          data={visibleAccounts}
+          getRowId={(row) => row.id}
+          empty={<p className="p-4 text-muted-foreground text-sm">{t("banks.filter.empty")}</p>}
+          pageSize={20}
+        />
+      </ScreenTemplate>
 
       <AccountDialog
         target={dialogTarget}
         onClose={() => setDialogTarget(null)}
         onSaved={async () => {
           setDialogTarget(null);
-          await Promise.all([load(), onMutated()]);
+          await Promise.all([reload(), onMutated()]);
           toast.add({ title: t("accounts.saved"), type: "success" });
         }}
       />
-    </section>
+    </>
   );
 }

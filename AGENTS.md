@@ -15,6 +15,7 @@ Agatha is a local-first personal finance app for Panama's semi-monthly pay cycle
 - A new installation starts empty (`system.emptied`) unless `data/seed.config.json` exists or the database already has accounts. While there are no accounts the UI shows `Onboarding` (`src/web/components/organisms/onboarding/`); it keeps its step in `localStorage` (`agatha.onboarding`) and stays up until it finishes. Forms create missing accounts, cards, banks and categories from their selects; screens that list them subscribe with `useCatalogRefresh`.
 
 ## UI
+- Screen anatomy, shared primitives and design rules are in `DESIGN.md`; follow it for any screen.
 - Plain shadcn/ui on Base UI (`components.json`), no third-party registries. Check the `@shadcn` registry (shadcn MCP or `bunx --bun shadcn@latest search @shadcn -q "<term>"`) before building a component, and add it with `bunx --bun shadcn@latest add <name>`. Base UI triggers use `render`, not `asChild`.
 - Mobile first: controls in `components/ui/` are 44px on mobile and 40px from `md` (small 40/32px, menu items 44/36px). Keep that scale; a class override of a control height needs its `md:` counterpart too.
 - Tables use the Data Table pattern (TanStack Table), navigation the shadcn Sidebar, create and edit flows a `Dialog`, destructive confirmations an `AlertDialog`.

@@ -1,4 +1,7 @@
 export const obligations = {
+  "obligations.committedIn": "Committed, {range}",
+  "obligations.recurringTab": "Recurring",
+  "obligations.col.due": "Due",
   "obligations.cycleTitle": "This cycle",
   "obligations.committed": "Committed {amount}",
   "obligations.empty": "No obligations in this cycle.",
@@ -34,7 +37,6 @@ export const obligations = {
   "obligations.paying": "Paying…",
   "obligations.payFailed": "Could not record the payment.",
   "obligations.cancel": "Cancel",
-  "obligations.templatesTitle": "Recurring obligations",
   "obligations.templatesEmpty": "No recurring obligations yet.",
   "obligations.newObligation": "Add obligation",
   "obligations.createTitle": "New obligation",

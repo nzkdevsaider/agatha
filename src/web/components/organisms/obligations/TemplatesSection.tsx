@@ -1,37 +1,16 @@
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog";
+import { CellDetail, PrimaryCell } from "@/components/molecules/PrimaryCell";
+import { RowActions } from "@/components/molecules/RowActions";
 import {
   DataTable,
   type DataTableFeatures,
   SortableHeader,
 } from "@/components/organisms/data-table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
+import { useResource } from "@/hooks/use-resource";
 import { useI18n } from "@/i18n";
 import {
   type AccountView,
@@ -40,10 +19,9 @@ import {
   type TemplateView,
   api,
 } from "@/lib/api";
-import { useCatalogRefresh } from "@/lib/catalog-events";
 import type { ColumnDef } from "@tanstack/react-table";
-import { EllipsisVertical, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import { SubscriptionDialog } from "../subscriptions/SubscriptionDialog";
 import { ChangeTypeDialog } from "./ChangeTypeDialog";
 import { type ObligationKind, ObligationKindDialog } from "./ObligationKindDialog";
@@ -55,44 +33,36 @@ interface TemplatesSectionProps {
   onMutated: () => Promise<void>;
 }
 
+async function fetchTemplates() {
+  const [types, templates, cards] = await Promise.all([
+    api.getObligationTypes(),
+    api.getTemplates(),
+    api.getCards(),
+  ]);
+  return { types: types.items, templates: templates.items, cards: cards.items };
+}
+
 export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps) {
   const { t, tc, money, secret } = useI18n();
-  const [templates, setTemplates] = useState<TemplateView[]>([]);
-  const [obligationTypes, setObligationTypes] = useState<ObligationTypeView[]>([]);
-  const [cards, setCards] = useState<CardView[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const {
+    data,
+    error: loadError,
+    reload,
+  } = useResource(fetchTemplates, t("obligations.loadFailed"));
+  const templates = data?.templates ?? [];
+  const obligationTypes = useMemo(() => data?.types ?? [], [data]);
+  const cards = data?.cards ?? [];
   const [target, setTarget] = useState<TemplateTarget | null>(null);
   const [deactivating, setDeactivating] = useState<TemplateView | null>(null);
   const [choosingKind, setChoosingKind] = useState(false);
   const [creatingSubscription, setCreatingSubscription] = useState(false);
   const [changingType, setChangingType] = useState<TemplateView | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [types, list, cardList] = await Promise.all([
-        api.getObligationTypes(),
-        api.getTemplates(),
-        api.getCards(),
-      ]);
-      setObligationTypes(types.items);
-      setTemplates(list.items);
-      setCards(cardList.items);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : t("obligations.loadFailed"));
-    }
-  }, [t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useCatalogRefresh(load);
-
   const setActive = useCallback(
     async (template: TemplateView, isActive: boolean) => {
       try {
         await api.updateTemplate(template.id, { isActive });
-        await Promise.all([load(), onMutated()]);
+        await Promise.all([reload(), onMutated()]);
         toast.add({ title: t("obligations.saved"), type: "success" });
       } catch (err) {
         toast.add({
@@ -101,7 +71,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         });
       }
     },
-    [load, onMutated, t],
+    [reload, onMutated, t],
   );
 
   const visible = [...templates].sort((a, b) => Number(b.isActive) - Number(a.isActive));
@@ -116,8 +86,16 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
     if (type) setTarget({ createWithType: type.id });
   }
 
-  const columns = useMemo<ColumnDef<DataTableFeatures, TemplateView>[]>(
-    () => [
+  const columns = useMemo<ColumnDef<DataTableFeatures, TemplateView>[]>(() => {
+    const typeName = (template: TemplateView) => {
+      const type = obligationTypes.find((item) => item.id === template.obligationTypeId);
+      return type ? localizeTypeName(t, type.slug, type.name) : null;
+    };
+    const schedule = ({ dueDay, maxGraceDays }: TemplateView) => {
+      const day = t("obligations.dueDay", { day: dueDay });
+      return maxGraceDays > 0 ? `${day}, ${tc("obligations.graceDays", maxGraceDays)}` : day;
+    };
+    return [
       {
         id: "name",
         accessorFn: (row) => row.name,
@@ -126,30 +104,39 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         ),
         cell: ({ row }) => {
           const template = row.original;
-          const type = obligationTypes.find((item) => item.id === template.obligationTypeId);
           return (
-            <div className="flex min-w-0 max-w-96 flex-col gap-0.5 whitespace-normal">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium [overflow-wrap:anywhere]">
-                  {secret(template.name)}
-                </span>
-                {!template.isActive && <Badge variant="outline">{t("obligations.inactive")}</Badge>}
-              </div>
-              <span className="text-muted-foreground text-xs tabular-nums">
-                {[
-                  type ? localizeTypeName(t, type.slug, type.name) : null,
-                  template.assignedCycle,
-                  t("obligations.dueDay", { day: template.dueDay }),
-                  template.maxGraceDays > 0
-                    ? tc("obligations.graceDays", template.maxGraceDays)
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </div>
+            <PrimaryCell
+              title={secret(template.name)}
+              badges={
+                !template.isActive && <Badge variant="outline">{t("obligations.inactive")}</Badge>
+              }
+            >
+              <CellDetail>
+                <span>{typeName(template)}</span>
+              </CellDetail>
+              <CellDetail className="sm:hidden">
+                <span>{template.assignedCycle}</span>
+                <span>{schedule(template)}</span>
+              </CellDetail>
+            </PrimaryCell>
           );
         },
+      },
+      {
+        id: "cycle",
+        accessorFn: (row) => row.assignedCycle,
+        header: ({ column }) => (
+          <SortableHeader column={column} label={t("obligations.field.cycle")} />
+        ),
+        meta: { className: "hidden sm:table-cell" },
+        cell: ({ row }) => <span className="tabular-nums">{row.original.assignedCycle}</span>,
+      },
+      {
+        id: "schedule",
+        accessorFn: (row) => row.dueDay,
+        header: ({ column }) => <SortableHeader column={column} label={t("obligations.col.due")} />,
+        meta: { className: "hidden sm:table-cell" },
+        cell: ({ row }) => <span className="tabular-nums">{schedule(row.original)}</span>,
       },
       {
         id: "expected",
@@ -157,11 +144,8 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         header: ({ column }) => (
           <SortableHeader column={column} label={t("obligations.col.expected")} align="end" />
         ),
-        cell: ({ row }) => (
-          <div className="text-right font-medium tabular-nums">
-            {money(row.original.expectedCents)}
-          </div>
-        ),
+        meta: { align: "end" },
+        cell: ({ row }) => <span className="font-medium">{money(row.original.expectedCents)}</span>,
       },
       {
         id: "actions",
@@ -169,79 +153,55 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         cell: ({ row }) => {
           const template = row.original;
           return (
-            <div className="flex justify-end">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("obligations.actionsFor", { name: template.name })}
-                    />
-                  }
-                >
-                  <EllipsisVertical aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem onClick={() => setTarget(template)}>
-                      {t("obligations.edit")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setChangingType(template)}>
-                      {t("obligations.changeType")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      variant={template.isActive ? "destructive" : "default"}
-                      onClick={() =>
-                        template.isActive
-                          ? setDeactivating(template)
-                          : void setActive(template, true)
+            <RowActions
+              label={t("obligations.actionsFor", { name: template.name })}
+              groups={[
+                [
+                  { label: t("obligations.edit"), onSelect: () => setTarget(template) },
+                  { label: t("obligations.changeType"), onSelect: () => setChangingType(template) },
+                  template.isActive
+                    ? {
+                        label: t("obligations.deactivate"),
+                        destructive: true,
+                        onSelect: () => setDeactivating(template),
                       }
-                    >
-                      {template.isActive ? t("obligations.deactivate") : t("obligations.activate")}
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                    : {
+                        label: t("obligations.activate"),
+                        onSelect: () => void setActive(template, true),
+                      },
+                ],
+              ]}
+            />
           );
         },
       },
-    ],
-    [money, obligationTypes, setActive, t, tc, secret],
-  );
+    ];
+  }, [money, obligationTypes, setActive, t, tc, secret]);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("obligations.templatesTitle")}</h2>
-        </CardTitle>
-        <CardDescription>{t("obligations.templatesNote")}</CardDescription>
-        <CardAction>
-          <Button size="sm" onClick={() => setChoosingKind(true)}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            {t("obligations.newObligation")}
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {loadError && (
-          <Alert variant="destructive">
-            <AlertDescription>{loadError}</AlertDescription>
-          </Alert>
-        )}
-        <DataTable
-          columns={columns}
-          data={visible}
-          getRowId={(row) => row.id}
-          empty={
-            <p className="px-3 py-6 text-center text-muted-foreground text-sm">
-              {t("obligations.templatesEmpty")}
-            </p>
-          }
-        />
-      </CardContent>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground">{t("obligations.templatesNote")}</p>
+        <Button size="sm" onClick={() => setChoosingKind(true)}>
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          {t("obligations.newObligation")}
+        </Button>
+      </div>
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+      <DataTable
+        columns={columns}
+        data={visible}
+        getRowId={(row) => row.id}
+        empty={
+          <p className="px-3 py-6 text-center text-muted-foreground text-sm">
+            {t("obligations.templatesEmpty")}
+          </p>
+        }
+      />
 
       <TemplateDialog
         target={target}
@@ -251,7 +211,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         onClose={() => setTarget(null)}
         onSaved={async () => {
           setTarget(null);
-          await Promise.all([load(), onMutated()]);
+          await Promise.all([reload(), onMutated()]);
           toast.add({ title: t("obligations.saved"), type: "success" });
         }}
       />
@@ -269,7 +229,7 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         onClose={() => setCreatingSubscription(false)}
         onSaved={async () => {
           setCreatingSubscription(false);
-          await Promise.all([load(), onMutated()]);
+          await Promise.all([reload(), onMutated()]);
           toast.add({ title: t("obligations.saved"), type: "success" });
         }}
       />
@@ -282,37 +242,23 @@ export function TemplatesSection({ accounts, onMutated }: TemplatesSectionProps)
         onClose={() => setChangingType(null)}
         onChanged={async (count) => {
           setChangingType(null);
-          await Promise.all([load(), onMutated()]);
+          await Promise.all([reload(), onMutated()]);
           toast.add({ title: t("obligations.changeTypeDone", { count }), type: "success" });
         }}
       />
 
-      <AlertDialog
+      <ConfirmDialog
         open={deactivating !== null}
-        onOpenChange={(open) => !open && setDeactivating(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("obligations.deactivateTitle", { name: deactivating?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>{t("obligations.deactivateBody")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("obligations.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const template = deactivating;
-                setDeactivating(null);
-                if (template) void setActive(template, false);
-              }}
-            >
-              {t("obligations.deactivate")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Card>
+        title={t("obligations.deactivateTitle", { name: deactivating?.name ?? "" })}
+        description={t("obligations.deactivateBody")}
+        confirmLabel={t("obligations.deactivate")}
+        onConfirm={() => {
+          const template = deactivating;
+          setDeactivating(null);
+          if (template) void setActive(template, false);
+        }}
+        onClose={() => setDeactivating(null)}
+      />
+    </div>
   );
 }
