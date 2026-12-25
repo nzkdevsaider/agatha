@@ -49,7 +49,7 @@ describe("obligation notifications", () => {
     ]);
   });
 
-  test("delivers at 08:00 Panama time", () => {
+  test("delivers at 08:00 local time", () => {
     const [draft] = buildObligationNotifications({
       today: "2026-12-10",
       prepareLeadDays: 3,
@@ -62,7 +62,7 @@ describe("obligation notifications", () => {
       module: "obligations",
       entityType: "obligation",
       entityId: "ob-1",
-      scheduledFor: "2026-12-17T13:00:00.000Z",
+      scheduledFor: "2026-12-17T08:00:00.000Z",
       params: { name: "Smart Fit", date: "2026-12-20" },
       actions: [],
     });

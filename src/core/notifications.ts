@@ -98,7 +98,10 @@ export const SEVERITY_RANK: Record<NotificationSeverity, number> = {
   info: 2,
 };
 
-export const deliveryInstant = (date: CivilDate) => `${date}T13:00:00.000Z`;
+export const deliveryInstant = (date: CivilDate) => {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  return new Date(year, month - 1, day, 8).toISOString();
+};
 
 const laterOf = (a: CivilDate, b: CivilDate) => (a > b ? a : b);
 

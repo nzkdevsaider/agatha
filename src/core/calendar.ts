@@ -17,7 +17,6 @@ export interface CycleDateWindow {
   totalDays: number;
 }
 
-const PANAMA_OFFSET_MS = -5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function pad2(n: number): string {
@@ -52,12 +51,8 @@ export function toUtcMs(date: CivilDate): number {
   return Date.UTC(year, month - 1, day);
 }
 
-/**
- * Converts a JS Date instant to a Panama (UTC-5, no DST) civil date YYYY-MM-DD.
- */
 export function formatCivilDate(instant: Date): CivilDate {
-  const panama = new Date(instant.getTime() + PANAMA_OFFSET_MS);
-  return makeCivilDate(panama.getUTCFullYear(), panama.getUTCMonth() + 1, panama.getUTCDate());
+  return makeCivilDate(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
 }
 
 export function lastDayOfMonth(year: number, month: number): number {
@@ -123,11 +118,6 @@ export function getPayDayForCycle(id: PayCycleId): CivilDate {
   return makeCivilDate(year, month, day);
 }
 
-/**
- * Semi-monthly cycle window:
- * - Q15 runs from the 15th through the day before Q30 payday (clamped in February).
- * - Q30 runs from Q30 payday through the 14th of the following month.
- */
 export function getCycleDateWindow(id: PayCycleId): CycleDateWindow {
   const payDay = getPayDayForCycle(id);
   const nextPayDay = getPayDayForCycle(nextPayCycle(id));
