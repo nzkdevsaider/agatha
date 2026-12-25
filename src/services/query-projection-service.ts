@@ -27,7 +27,7 @@ import {
 import { notFound } from "../core/errors";
 import { buildRollingForecast, detectLeaks } from "../core/leaks";
 import { computeNetWorthByCycle } from "../core/ledger";
-import { type Cents, cents, formatUsd, sumCents } from "../core/money";
+import { type Cents, cents, formatMoney, sumCents } from "../core/money";
 import {
   NO_BANK_FILTER,
   type ObligationHistoryQuery,
@@ -48,6 +48,7 @@ import {
 } from "../db/schema";
 import { DEFAULT_SEED_CONFIG } from "../db/seed";
 import type { LedgerService } from "./ledger-service";
+import { storedCurrency } from "./settings-service";
 
 export interface EnrichedObligation extends MaterializedObligation {
   id: string;
@@ -96,6 +97,10 @@ export class QueryProjectionService {
     private readonly ledgerService: LedgerService,
     private readonly options: { expectedNetIncomePerCycleCents?: Cents } = {},
   ) {}
+
+  private money(amount: Cents): string {
+    return formatMoney(amount, storedCurrency(this.handle));
+  }
 
   private savingsAccountIds(): Set<string> {
     return new Set(
@@ -360,7 +365,7 @@ export class QueryProjectionService {
         payCycleId: enriched.payCycleId,
         source: "system_obligation",
         name: enriched.name,
-        summary: `${enriched.name} (${formatUsd(cents(enriched.expectedCents))})`,
+        summary: `${enriched.name} (${this.money(cents(enriched.expectedCents))})`,
         type: enriched.type,
         category: enriched.category,
         expectedCents: enriched.expectedCents,

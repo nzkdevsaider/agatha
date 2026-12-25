@@ -43,11 +43,13 @@ import { toast } from "@/components/ui/toast";
 import { type Locale, translate, useI18n } from "@/i18n";
 import type { TranslationKey } from "@/i18n/en";
 import { type SettingItemView, type SettingValue, api } from "@/lib/api";
+import { currencyLabel } from "@/lib/currency-label";
 import { matchesSearch } from "@/lib/search";
 import { applyTheme } from "@/lib/theme";
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { z } from "zod";
+import { CURRENCY_KEY } from "../../../core/currency";
 import { isTheme } from "../../../core/themes";
 import { WipeDatabaseDrawer } from "./WipeDatabaseDrawer";
 
@@ -89,8 +91,17 @@ interface SettingFieldProps {
   onChange: (value: string | boolean) => void;
 }
 
+function useOptionLabel() {
+  const { t, locale } = useI18n();
+  return (key: string, option: string) =>
+    key === CURRENCY_KEY
+      ? currencyLabel(option, locale)
+      : t(`settings.option.${key}.${option}` as TranslationKey);
+}
+
 function SettingField({ item, value, form, onChange }: SettingFieldProps) {
   const { t } = useI18n();
+  const optionLabel = useOptionLabel();
   const id = useId();
   const label = t(`settings.item.${item.key}` as TranslationKey);
 
@@ -135,7 +146,7 @@ function SettingField({ item, value, form, onChange }: SettingFieldProps) {
     case "select": {
       const options = item.options.map((option) => ({
         value: option,
-        label: t(`settings.option.${item.key}.${option}` as TranslationKey),
+        label: optionLabel(item.key, option),
       }));
       return (
         <Field>
@@ -179,7 +190,8 @@ export function SettingsDialog({
   onClose: () => void;
   onWiped?: () => void;
 }) {
-  const { t, locale: activeLocale, setLocale, setPrivateMode } = useI18n();
+  const { t, locale: activeLocale, setLocale, setPrivateMode, setCurrency } = useI18n();
+  const optionLabel = useOptionLabel();
   const formId = useId();
   const [items, setItems] = useState<SettingItemView[] | null>(null);
   const [edits, setEdits] = useState<Record<string, string | boolean>>({});
@@ -235,6 +247,9 @@ export function SettingsDialog({
       const localeChange = changed.find((item) => item.key === LOCALE_KEY);
       const nextLocale = localeChange ? (values[LOCALE_KEY] as Locale) : activeLocale;
       setLocale(nextLocale);
+      if (changed.some((item) => item.key === CURRENCY_KEY)) {
+        setCurrency(String(values[CURRENCY_KEY]));
+      }
       if (changed.some((item) => item.key === PRIVATE_MODE_KEY)) {
         setPrivateMode(values[PRIVATE_MODE_KEY] === true);
       }
@@ -269,9 +284,7 @@ export function SettingsDialog({
         t(`settings.item.${item.key}` as TranslationKey),
         sectionName(item.module),
         ...(item.type === "select"
-          ? item.options.map((option) =>
-              t(`settings.option.${item.key}.${option}` as TranslationKey),
-            )
+          ? item.options.map((option) => optionLabel(item.key, option))
           : []),
       ],
       query,

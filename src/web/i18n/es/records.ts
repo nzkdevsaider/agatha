@@ -41,7 +41,7 @@ export const records: Record<keyof typeof source, string> = {
   "ledger.typeLabel": "Tipo",
   "ledger.accountLabel": "Cuenta",
   "ledger.counterpartyLabel": "Cuenta destino",
-  "ledger.amountLabel": "Monto ($)",
+  "ledger.amountLabel": "Monto",
   "ledger.categoryLabel": "Categoría",
   "ledger.descriptionLabel": "Descripción",
   "ledger.commitBtn": "Guardar movimiento",

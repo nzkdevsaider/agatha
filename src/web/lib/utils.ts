@@ -5,17 +5,16 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+import { DEFAULT_CURRENCY } from "../../core/currency";
 import type { Locale } from "../../core/locales";
 
 export type { Locale };
 
-export const LOCALE_TAGS: Record<Locale, string> = { en: "en-US", es: "es-PA" };
+export const LOCALE_TAGS: Record<Locale, string> = { en: "en-US", es: "es-419" };
 
-const PANAMA_TIME_ZONE = "America/Panama";
+const CIVIL_DATE_TIME_ZONE = "UTC";
 
 export const MASKED_TEXT = "••••••";
-
-const MASKED_MONEY = "$••••";
 
 export function maskSecret(text: string, privateMode: boolean): string;
 export function maskSecret(
@@ -30,13 +29,16 @@ export function formatMoney(
   amountCents: number,
   locale: Locale = "en",
   privateMode = false,
+  currency = DEFAULT_CURRENCY,
 ): string {
-  if (privateMode) return MASKED_MONEY;
-  return new Intl.NumberFormat(LOCALE_TAGS[locale], {
+  const formatter = new Intl.NumberFormat(LOCALE_TAGS[locale], {
     style: "currency",
-    currency: "USD",
+    currency,
     currencyDisplay: "narrowSymbol",
-  }).format(amountCents / 100);
+  });
+  if (!privateMode) return formatter.format(amountCents / 100);
+  const symbol = formatter.formatToParts(0).find((part) => part.type === "currency")?.value;
+  return `${symbol}••••`;
 }
 
 function civilDateToInstant(civilDate: string): Date {
@@ -49,14 +51,14 @@ export function formatCivilDate(
   options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
 ): string {
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone: PANAMA_TIME_ZONE,
+    timeZone: CIVIL_DATE_TIME_ZONE,
     ...options,
   }).format(civilDateToInstant(civilDate));
 }
 
 export function formatCivilRange(startDate: string, endDate: string, locale: Locale = "en") {
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone: PANAMA_TIME_ZONE,
+    timeZone: CIVIL_DATE_TIME_ZONE,
     day: "numeric",
     month: "short",
   }).formatRange(civilDateToInstant(startDate), civilDateToInstant(endDate));
@@ -78,7 +80,6 @@ export function formatRelativeTime(isoInstant: string, locale: Locale = "en", no
     if (count < limit) return relative.format(-count, unit);
   }
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone: PANAMA_TIME_ZONE,
     day: "numeric",
     month: "numeric",
     year: "numeric",
@@ -87,7 +88,6 @@ export function formatRelativeTime(isoInstant: string, locale: Locale = "en", no
 
 export function formatTimestamp(isoInstant: string, locale: Locale = "en"): string {
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone: PANAMA_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(isoInstant));

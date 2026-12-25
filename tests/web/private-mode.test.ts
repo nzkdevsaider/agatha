@@ -13,8 +13,8 @@ describe("private mode masking", () => {
   });
 
   test("masks names and keeps empty values empty", () => {
-    expect(maskSecret("Banco General •••• 0000", true)).toBe(MASKED_TEXT);
-    expect(maskSecret("Banco General", false)).toBe("Banco General");
+    expect(maskSecret("Example Bank •••• 0000", true)).toBe(MASKED_TEXT);
+    expect(maskSecret("Example Bank", false)).toBe("Example Bank");
     expect(maskSecret(null, true)).toBeNull();
     expect(maskSecret("", true)).toBe("");
   });

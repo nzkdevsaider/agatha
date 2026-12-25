@@ -180,7 +180,7 @@ export function ObligationsStep({ onDone, onBack }: { onDone: () => void; onBack
 
   return (
     <StepLayout
-      segment={4}
+      segment={5}
       title={t("onboarding.obligations.title")}
       description={t("onboarding.obligations.description")}
       onBack={onBack}

@@ -1,3 +1,4 @@
+import { CURRENCY_KEY } from "../core/currency";
 import type { AgathaDbHandle } from "../db/client";
 import { createWebhookChannel } from "../services/notification-channels/webhook";
 import { renderForChannel } from "../services/notification-render";
@@ -52,6 +53,10 @@ export function createNotificationService(
     secret: () => process.env.AGATHA_WEBHOOK_SECRET ?? "",
   });
   return new NotificationService(handle, createNotificationSources(deps), [webhook], (item) =>
-    renderForChannel(item, settingsService.get<string>("general.locale")),
+    renderForChannel(
+      item,
+      settingsService.get<string>("general.locale"),
+      settingsService.get<string>(CURRENCY_KEY),
+    ),
   );
 }

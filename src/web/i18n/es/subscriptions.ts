@@ -27,7 +27,7 @@ export const subscriptions: Record<keyof typeof source, string> = {
   "subscriptions.createTitle": "Nueva suscripción",
   "subscriptions.editTitle": "Editar {name}",
   "subscriptions.field.name": "Nombre",
-  "subscriptions.field.amount": "Monto ($)",
+  "subscriptions.field.amount": "Monto",
   "subscriptions.field.cadence": "Se repite",
   "subscriptions.field.cycle": "Quincena",
   "subscriptions.field.dueDay": "Día de cobro",

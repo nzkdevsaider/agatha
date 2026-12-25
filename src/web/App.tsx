@@ -6,6 +6,7 @@ import { useCatalogRefresh } from "@/lib/catalog-events";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { CURRENCY_KEY, resolveCurrency } from "../core/currency";
 import { isObligationPaid } from "../core/cycles";
 import { isLocale } from "../core/locales";
 import { isTheme } from "../core/themes";
@@ -41,7 +42,7 @@ function useHashRoute(onNavigated: () => void): { module: WebModule; hash: strin
 }
 
 function useServerPreferences() {
-  const { setLocale, setPrivateMode } = useI18n();
+  const { setLocale, setPrivateMode, setCurrency } = useI18n();
   useEffect(() => {
     api
       .getSettings()
@@ -50,11 +51,12 @@ function useServerPreferences() {
         const locale = settingValue("general.locale");
         if (isLocale(locale)) setLocale(locale);
         setPrivateMode(settingValue("general.privateMode") === true);
+        setCurrency(resolveCurrency(settingValue(CURRENCY_KEY)));
         const theme = settingValue("general.theme");
         if (isTheme(theme)) applyTheme(theme);
       })
       .catch(() => undefined);
-  }, [setLocale, setPrivateMode]);
+  }, [setLocale, setPrivateMode, setCurrency]);
 }
 
 const RECENT_MOVEMENTS_SHOWN = 5;

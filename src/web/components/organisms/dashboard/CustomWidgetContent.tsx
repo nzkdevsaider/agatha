@@ -15,12 +15,14 @@ import {
 import { cardState, widgetCatalog } from "../../../../core/widget-catalog";
 import { useI18n } from "../../../i18n";
 
+const isMoney = (format: string | null) => format === "money" || format === "usd";
+
 interface MetricPresenter {
   metricOf: (id: MetricId) => MetricEvaluation;
   labelOf: (id: MetricId) => string;
   format: (metric: MetricEvaluation) => string;
   rowsOf: (dataset: DatasetId) => DatasetRow[];
-  formatUsd: (dollars: number) => string;
+  formatAmount: (dollars: number) => string;
 }
 
 const MetricPresenterContext = createContext<MetricPresenter | null>(null);
@@ -86,7 +88,7 @@ const { registry } = defineRegistry(widgetCatalog, {
       </Badge>
     ),
     Table: ({ props }) => {
-      const { rowsOf, formatUsd } = useMetricPresenter();
+      const { rowsOf, formatAmount } = useMetricPresenter();
       const { date } = useI18n();
       const cycleLabel = (payCycleId: string) =>
         `${date(`${payCycleId.slice(0, 7)}-01`, { month: "short", year: "numeric" })} · ${payCycleId.slice(8)}`;
@@ -98,14 +100,14 @@ const { registry } = defineRegistry(widgetCatalog, {
             ({ field, label, format }): ColumnDef<DataTableFeatures, DatasetRow> => ({
               id: field,
               header: label,
-              meta: format === "usd" ? { className: "text-right" } : undefined,
+              meta: isMoney(format) ? { className: "text-right" } : undefined,
               cell: ({ row }) => {
                 const value = row.original[field];
                 if (format === "cycle" && typeof value === "string") return cycleLabel(value);
-                if (format !== "usd" || typeof value !== "number") return value ?? "—";
+                if (!isMoney(format) || typeof value !== "number") return value ?? "—";
                 return (
                   <span className={cn("tabular-nums", value < 0 && "text-danger")}>
-                    {formatUsd(value)}
+                    {formatAmount(value)}
                   </span>
                 );
               },

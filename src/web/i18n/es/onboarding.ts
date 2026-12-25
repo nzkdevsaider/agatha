@@ -3,6 +3,10 @@ export const onboarding = {
   "onboarding.back": "Atrás",
   "onboarding.continue": "Continuar",
   "onboarding.skip": "Omitir",
+  "onboarding.currency.title": "¿Qué moneda usa?",
+  "onboarding.currency.description":
+    "Todos los montos se muestran en ella. Puede cambiarla en Configuración; los montos no se convierten.",
+  "onboarding.currency.field": "Moneda",
   "onboarding.skipBank": "Omitir",
   "onboarding.bank.title": "¿En qué banco está su cuenta principal?",
   "onboarding.bank.description": "Puede omitirlo y agregar bancos después.",

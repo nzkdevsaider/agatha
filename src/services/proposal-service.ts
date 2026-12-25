@@ -5,7 +5,7 @@ import { assertStorableAccountNumber, lastFourDigits } from "../core/credit-card
 import { computeReconciliationDelta, projectedCardDebtCents } from "../core/credit-card";
 import { DomainError, conflict, notFound } from "../core/errors";
 import { computeTransactionLegs } from "../core/ledger";
-import { type Cents, cents, formatUsd } from "../core/money";
+import { type Cents, cents, formatMoney } from "../core/money";
 import {
   type CreateProposalInput,
   type MobileCaptureInput,
@@ -27,6 +27,7 @@ import type { BankService } from "./bank-service";
 import type { CatalogService } from "./catalog-service";
 import type { CategoryService } from "./category-service";
 import { type LedgerService, newOperationId } from "./ledger-service";
+import { storedCurrency } from "./settings-service";
 
 export type ProposalErrorCode =
   | "NOT_FOUND"
@@ -99,6 +100,10 @@ export class ProposalService {
     private readonly bankService: BankService,
   ) {}
 
+  private money(amount: Cents): string {
+    return formatMoney(amount, storedCurrency(this.handle));
+  }
+
   listProposals(status?: ProposalStatus, limit?: number) {
     this.supersedeStaleProposals();
     const query = this.handle.db
@@ -119,7 +124,7 @@ export class ProposalService {
       idempotencyKey: input.idempotencyKey ?? `cap-${crypto.randomUUID()}`,
       source: "mobile_capture",
       modelId: "ios-shortcut",
-      summary: `${input.description} (${formatUsd(cents(input.amountCents))})`,
+      summary: `${input.description} (${this.money(cents(input.amountCents))})`,
       payload: {
         action: "create_transaction",
         data: {
@@ -394,7 +399,7 @@ export class ProposalService {
           return {
             kind: "assign" as const,
             subject: tx
-              ? `${tx.occurredOn} · ${tx.description} (${formatUsd(cents(Math.abs(tx.amountCents)))})`
+              ? `${tx.occurredOn} · ${tx.description} (${this.money(cents(Math.abs(tx.amountCents)))})`
               : transactionId,
             before: tx?.category ?? "",
             after: category,
@@ -414,8 +419,8 @@ export class ProposalService {
     return Object.keys(preview.deltaBalances).map((accountId) => ({
       kind: "balance" as const,
       subject: names.get(accountId) ?? accountId,
-      before: formatUsd(preview.beforeBalances[accountId] ?? cents(0)),
-      after: formatUsd(preview.afterBalances[accountId] ?? cents(0)),
+      before: this.money(preview.beforeBalances[accountId] ?? cents(0)),
+      after: this.money(preview.afterBalances[accountId] ?? cents(0)),
     }));
   }
 
@@ -481,7 +486,7 @@ export class ProposalService {
           account.type,
           account.bank,
           account.accountNumber && `•••• ${lastFourDigits(account.accountNumber) ?? ""}`,
-          formatUsd(cents(account.openingBalanceCents)),
+          this.money(cents(account.openingBalanceCents)),
         ]
           .filter(Boolean)
           .join(" · "),

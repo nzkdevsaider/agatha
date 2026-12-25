@@ -3,6 +3,7 @@ import { z } from "zod";
 import { toAiPayload } from "../core/ai-payload";
 import { type CivilDate, type PayCycleId, formatCivilDate } from "../core/calendar";
 import { lastFourDigits } from "../core/credit-card";
+import { CURRENCY_KEY, resolveCurrency } from "../core/currency";
 import {
   DUPLICATES_NOTE,
   type Movement,
@@ -12,7 +13,7 @@ import {
 } from "../core/duplicates";
 import { invalid } from "../core/errors";
 import type { Locale } from "../core/locales";
-import { cents, formatUsd } from "../core/money";
+import { cents } from "../core/money";
 import {
   type AiChatRequest,
   type AiConfigUpdate,
@@ -187,7 +188,7 @@ const PROPOSE_MUTATION_TOOL = {
   function: {
     name: "propose_mutation",
     description:
-      "Stages a tentative movement (transaction, obligation payment, or credit card reconciliation) for explicit user approval in the Notification Bell. Never mutates balances directly. Several transactions reported together go in ONE call with action 'create_transactions' so the user approves them once. Always provide integer amountCents (e.g., $181.13 = 18113) or amountDollars (e.g., 181.13).",
+      "Stages a tentative movement (transaction, obligation payment, or credit card reconciliation) for explicit user approval in the Notification Bell. Never mutates balances directly. Several transactions reported together go in ONE call with action 'create_transactions' so the user approves them once. Always provide integer amountCents (e.g., 181.13 = 18113) or amountDollars (e.g., 181.13).",
     parameters: {
       type: "object",
       required: ["summary"],
@@ -200,7 +201,7 @@ const PROPOSE_MUTATION_TOOL = {
         },
         summary: {
           type: "string",
-          description: "Short human-readable summary (e.g. 'Vacation + Decimo income ($1,377.17)')",
+          description: "Short human-readable summary (e.g. 'Vacation + bonus income (1,377.17)')",
         },
         payload: {
           type: "object",
@@ -898,6 +899,7 @@ export class AiChatService {
     const langInstruction = REPLY_LANGUAGE[request.locale];
 
     const today = formatCivilDate(new Date());
+    const currency = resolveCurrency(this.settingsService.read(CURRENCY_KEY));
     const liveCycle = this.queryService.getCycleSummary({
       today,
       redactPii: this.config.redactPii,
@@ -911,15 +913,15 @@ export class AiChatService {
       .join("\n");
 
     const systemPrompt = [
-      "You are Agatha's financial assistant for Panama semi-monthly (Q15/Q30, USD/PAB 1:1) personal finance management.",
-      `Current Panama civil date (today): ${today}. Active cycle: ${liveCycle.payCycleId}.`,
+      `You are Agatha's financial assistant. Every amount is in ${currency}.`,
+      `Current civil date (today): ${today}. Active cycle: ${liveCycle.payCycleId}.`,
       `Available accounts in Agatha:\n${accountsSummary}`,
       "ACCOUNT SELECTION RULES (MANDATORY):",
       "1. NEVER ask the user for an internal account ID (such as 'acc-credit' or 'acc-checking'). Users do not know internal IDs.",
       "2. If only ONE account of the requested type exists (for example, only one CreditCard account), use its ID automatically without asking, and mention its human name in your reply.",
       "3. If MULTIPLE accounts of the requested type exist and it is ambiguous which one the user meant, list the available accounts by their human name and account ending (never ask for raw IDs) and ask the user to pick by name.",
       "4. Always call the provided tools (list_accounts, get_cycle_summary, query_transactions, propose_mutation) — never invent numbers.",
-      "5. CRITICAL MONEY UNIT RULE: Every field ending in 'Cents' is integer cents (1/100 USD). Divide by 100 before presenting (e.g., -54496 cents = -$544.96, NEVER -$54,496.00). Prefer reading formattedUsd.",
+      `5. CRITICAL MONEY UNIT RULE: Every field ending in 'Cents' is an integer count of hundredths of one ${currency} unit. Divide by 100 before presenting (e.g., -54496 cents = -544.96 ${currency}, NEVER -54,496.00). Prefer reading the formatted fields.`,
       "6. DUPLICATE PROTECTION (MANDATORY): BEFORE calling propose_mutation, ALWAYS call query_transactions first to check if a transaction with the same amount/date/purpose already exists. If a matching or very similar movement already exists, DO NOT call propose_mutation yet — ask the user first whether it is a duplicate or a separate distinct movement.",
       "7. When the user confirms or reports a new (non-duplicate) payment, expense, income, transfer, or credit card reconciliation, call propose_mutation using the resolved account IDs and today's date (YYYY-MM-DD) when no date is given. When the user reports two or more transactions at once, stage them all with ONE propose_mutation call (action 'create_transactions'), never one call per transaction.",
       "8. Never claim a balance was updated directly: tell the user the tentative movements were staged for approval in the top-bar Notification Bell.",

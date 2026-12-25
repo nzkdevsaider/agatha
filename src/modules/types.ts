@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { cents, formatUsd } from "../core/money";
+import { CURRENCY_KEY, resolveCurrency } from "../core/currency";
+import { cents, formatMoney } from "../core/money";
 import { CivilDateSchema, PayCycleIdSchema } from "../core/schemas";
 import type { AuditService } from "../services/audit-service";
 import type { BankService } from "../services/bank-service";
@@ -49,7 +50,8 @@ export function moduleTool<S extends z.ZodRawShape>(
   return { name, description, input, execute: (args) => run(schema.parse(args ?? {})) };
 }
 
-export const usd = (amount: number) => formatUsd(cents(amount));
+export const money = (settingsService: SettingsService, amount: number) =>
+  formatMoney(cents(amount), resolveCurrency(settingsService.get(CURRENCY_KEY)));
 
 export const cycleInput = {
   payCycleId: PayCycleIdSchema.optional(),

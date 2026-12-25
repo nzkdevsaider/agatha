@@ -51,11 +51,11 @@ const render = (cardSpec: unknown = spec) =>
       <CustomWidgetContent
         spec={cardSpec}
         rowsOf={(id: DatasetId) => evaluateDataset(id, facts).rows}
-        formatUsd={(dollars: number) => `$${dollars.toFixed(2)}`}
+        formatAmount={(dollars: number) => `$${dollars.toFixed(2)}`}
         metricOf={(id: MetricId) => evaluateMetric(id, facts)}
         labelOf={(id: MetricId) => (id === "remainingDays" ? "Días restantes" : id)}
         format={(metric) =>
-          metric.unit === "usd" ? `$${(metric.value / 100).toFixed(2)}` : `${metric.value} días`
+          metric.unit === "money" ? `$${(metric.value / 100).toFixed(2)}` : `${metric.value} días`
         }
       />
     </I18nProvider>,
@@ -159,7 +159,7 @@ describe("custom widget content", () => {
             <CustomWidgetContent
               spec={leaksCard}
               rowsOf={(id: DatasetId) => evaluateDataset(id, cardFacts).rows}
-              formatUsd={(dollars: number) => `$${dollars}`}
+              formatAmount={(dollars: number) => `$${dollars}`}
               metricOf={(id: MetricId) => evaluateMetric(id, cardFacts)}
               labelOf={(id: MetricId) => id}
               format={(metric) => String(metric.value)}
@@ -244,7 +244,7 @@ describe("custom widget content", () => {
             },
           }}
           rowsOf={(id: DatasetId) => evaluateDataset(id, cardFacts).rows}
-          formatUsd={(dollars: number) => `$${dollars}`}
+          formatAmount={(dollars: number) => `$${dollars}`}
           metricOf={(id: MetricId) => evaluateMetric(id, cardFacts)}
           labelOf={(id: MetricId) => id}
           format={(metric) => String(metric.value)}
@@ -305,7 +305,7 @@ describe("custom widget content", () => {
             },
           }}
           rowsOf={(id: DatasetId) => evaluateDataset(id, cycleFacts).rows}
-          formatUsd={(dollars: number) => `$${dollars}`}
+          formatAmount={(dollars: number) => `$${dollars}`}
           metricOf={(id: MetricId) => evaluateMetric(id, cycleFacts)}
           labelOf={(id: MetricId) => id}
           format={(metric) => String(metric.value)}

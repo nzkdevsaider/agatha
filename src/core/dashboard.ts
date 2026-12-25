@@ -49,7 +49,7 @@ export interface DashboardFacts {
   spendingByCategory?: Array<{ category: string; amountCents: number }>;
 }
 
-export type FormulaUnit = "usd" | "days";
+export type FormulaUnit = "money" | "days";
 
 export type FormulaExpr =
   | { kind: "term"; id: string }
@@ -111,7 +111,7 @@ const TERMS = {
   checking: {
     id: "checking",
     symbol: "C",
-    unit: "usd",
+    unit: "money",
     description: "Ledger balance of the main checking account (acc-checking)",
     sources: ["accounts.opening_balance_cents", "transactions.amount_cents (acc-checking)"],
     compute: (facts) =>
@@ -120,7 +120,7 @@ const TERMS = {
   unpaid: {
     id: "unpaid",
     symbol: "U",
-    unit: "usd",
+    unit: "money",
     description:
       "Expected amount of this cycle's unpaid obligations paid from the main account (obligations paid from a savings account are left out)",
     sources: ["cycle_obligations.status", "recurring_templates.expected_cents"],
@@ -136,7 +136,7 @@ const TERMS = {
   priorUnpaid: {
     id: "priorUnpaid",
     symbol: "P",
-    unit: "usd",
+    unit: "money",
     description: "Obligations from earlier cycles that are still unpaid",
     sources: ["cycle_obligations (earlier cycles)", "recurring_templates.expected_cents"],
     compute: (facts) => facts.summary.priorCycleUnpaidCents,
@@ -144,7 +144,7 @@ const TERMS = {
   freeCash: {
     id: "freeCash",
     symbol: "L",
-    unit: "usd",
+    unit: "money",
     description: "Free cash of this cycle",
     sources: ["dashboard metric freeCash"],
     compute: (facts) => facts.summary.freeCashCents,
@@ -154,13 +154,13 @@ const TERMS = {
     symbol: "N",
     unit: "days",
     description: "Days left in the current Q15/Q30 pay cycle, today included",
-    sources: ["calendar (America/Panama pay cycle window)"],
+    sources: ["calendar (pay cycle window)"],
     compute: (facts) => facts.summary.remainingDays,
   },
   obligationAmounts: {
     id: "obligationAmounts",
     symbol: "o",
-    unit: "usd",
+    unit: "money",
     description: "Each obligation of this cycle: the paid amount when paid, otherwise the expected",
     sources: ["cycle_obligations.actual_cents", "recurring_templates.expected_cents"],
     compute: (facts) =>
@@ -172,7 +172,7 @@ const TERMS = {
   cashBalances: {
     id: "cashBalances",
     symbol: "b",
-    unit: "usd",
+    unit: "money",
     description: "Balance of each checking and savings account",
     sources: ["accounts.opening_balance_cents", "transactions.amount_cents"],
     compute: (facts) =>
@@ -183,7 +183,7 @@ const TERMS = {
   cardDebts: {
     id: "cardDebts",
     symbol: "k",
-    unit: "usd",
+    unit: "money",
     description: "Projected debt of each credit card",
     sources: ["accounts (CreditCard)", "transactions.amount_cents"],
     compute: (facts) =>
@@ -192,7 +192,7 @@ const TERMS = {
   leakAmounts: {
     id: "leakAmounts",
     symbol: "f",
-    unit: "usd",
+    unit: "money",
     description: "Amount of each detected money leak",
     sources: ["cycle_obligations", "statement_snapshots.delta_cents"],
     compute: (facts) => facts.leaks.map((leak) => ({ label: leak.code, value: leak.amountCents })),
@@ -200,7 +200,7 @@ const TERMS = {
   netWorthNow: {
     id: "netWorthNow",
     symbol: "N",
-    unit: "usd",
+    unit: "money",
     description:
       "Net worth at the close of this pay cycle: checking and savings minus credit card debt",
     sources: ["accounts.opening_balance_cents", "transactions.amount_cents (up to this cycle)"],
@@ -209,7 +209,7 @@ const TERMS = {
   netWorthPrevious: {
     id: "netWorthPrevious",
     symbol: "M",
-    unit: "usd",
+    unit: "money",
     description: "Net worth at the close of the first pay cycle of the period shown",
     sources: [
       "accounts.opening_balance_cents",
@@ -224,7 +224,7 @@ const sumOf = (items: FormulaItem[]) => items.reduce((total, item) => total + it
 const METRICS: Record<MetricId, MetricDefinition> = {
   freeCash: {
     symbol: "L",
-    unit: "usd",
+    unit: "money",
     description:
       "Money you can still spend this cycle: main checking balance minus this cycle's unpaid obligations and earlier unpaid obligations",
     reported: (facts) => facts.summary.freeCashCents,
@@ -237,7 +237,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   dailyAllowance: {
     symbol: "D",
-    unit: "usd",
+    unit: "money",
     description: "Free cash spread evenly over the days left in the cycle",
     reported: (facts) => facts.summary.dailyAllowanceCents,
     terms: [TERMS.freeCash, TERMS.remainingDays],
@@ -256,7 +256,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   committed: {
     symbol: "T",
-    unit: "usd",
+    unit: "money",
     description: "Total committed to this cycle's obligations",
     reported: (facts) => facts.summary.totalCommittedCents,
     terms: [TERMS.obligationAmounts],
@@ -264,7 +264,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   unpaidCommitted: {
     symbol: "U",
-    unit: "usd",
+    unit: "money",
     description: "Still to pay in this cycle's obligations",
     reported: (facts) => facts.summary.unpaidCommittedCents,
     terms: [TERMS.unpaid],
@@ -272,7 +272,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   cash: {
     symbol: "B",
-    unit: "usd",
+    unit: "money",
     description: "Money in checking and savings accounts",
     reported: (facts) => sumOf(TERMS.cashBalances.compute(facts)),
     terms: [TERMS.cashBalances],
@@ -280,7 +280,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   cardDebt: {
     symbol: "K",
-    unit: "usd",
+    unit: "money",
     description: "Projected debt across credit cards",
     reported: (facts) => sumOf(TERMS.cardDebts.compute(facts)),
     terms: [TERMS.cardDebts],
@@ -288,7 +288,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   netPosition: {
     symbol: "W",
-    unit: "usd",
+    unit: "money",
     description: "Cash in checking and savings minus credit card debt",
     reported: (facts) =>
       sumOf(TERMS.cashBalances.compute(facts)) - sumOf(TERMS.cardDebts.compute(facts)),
@@ -308,7 +308,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   leaks: {
     symbol: "F",
-    unit: "usd",
+    unit: "money",
     description: "Total of detected money leaks this cycle",
     reported: (facts) => sumOf(TERMS.leakAmounts.compute(facts)),
     terms: [TERMS.leakAmounts],
@@ -316,7 +316,7 @@ const METRICS: Record<MetricId, MetricDefinition> = {
   },
   netWorthChange: {
     symbol: "V",
-    unit: "usd",
+    unit: "money",
     description:
       "Change in net worth over the period shown: last cycle close minus the first one (the whole history unless the card filters a range)",
     reported: (facts) => TERMS.netWorthNow.compute(facts) - TERMS.netWorthPrevious.compute(facts),
@@ -358,7 +358,7 @@ export function evaluateFormula(expr: FormulaExpr, terms: FormulaTerm[]): number
 }
 
 export function formatFormulaValue(value: number, unit: FormulaUnit): string {
-  const text = unit === "usd" ? (Math.abs(value) / 100).toFixed(2) : String(Math.abs(value));
+  const text = unit === "money" ? (Math.abs(value) / 100).toFixed(2) : String(Math.abs(value));
   return value < 0 ? `−${text}` : text;
 }
 
@@ -481,7 +481,7 @@ const isUnpaid = (obligation: ObligationFact) =>
 const UNPAID_OBLIGATION_FIELDS: DatasetField[] = [
   { name: "name", description: "Obligation name" },
   { name: "dueDate", description: "Due date (YYYY-MM-DD)" },
-  { name: "amount", description: "Expected amount (USD)" },
+  { name: "amount", description: "Expected amount (money)" },
   { name: "status", description: "Upcoming, Due, GracePeriod or Overdue" },
   {
     name: "daysUntilOverdue",
@@ -505,15 +505,15 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
     ],
     fields: [
       { name: "cycle", description: "Pay cycle id (YYYY-MM-Q15 or YYYY-MM-Q30)" },
-      { name: "income", description: "Expected net income of the cycle (USD)" },
+      { name: "income", description: "Expected net income of the cycle (money)" },
       {
         name: "committed",
         description:
-          "Sum of the expected amounts of the cycle's obligations paid from the main account (USD); obligations paid from a savings account are left out",
+          "Sum of the expected amounts of the cycle's obligations paid from the main account (money); obligations paid from a savings account are left out",
       },
       {
         name: "projectedFree",
-        description: "Projected free cash of the cycle (USD)",
+        description: "Projected free cash of the cycle (money)",
         formula: "projectedFree = income − committed",
       },
     ],
@@ -541,11 +541,11 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
         description: "Upcoming, Due, GracePeriod, Overdue, PaidUnverified or PaidWithProof",
       },
       { name: "dueDate", description: "Due date (YYYY-MM-DD)" },
-      { name: "expected", description: "Expected amount (USD)" },
-      { name: "actual", description: "Paid amount (USD), null while unpaid" },
+      { name: "expected", description: "Expected amount (money)" },
+      { name: "actual", description: "Paid amount (money), null while unpaid" },
       {
         name: "amount",
-        description: "Amount that counts for the cycle (USD)",
+        description: "Amount that counts for the cycle (money)",
         formula: "amount = actual ?? expected",
       },
     ],
@@ -568,14 +568,14 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
       { name: "type", description: "Checking, Savings or CreditCard" },
       {
         name: "balance",
-        description: "Ledger balance (USD)",
+        description: "Ledger balance (money)",
         formula: "balance = opening balance + Σ movements of the account",
       },
-      { name: "limit", description: "Credit limit of a credit card (USD), null otherwise" },
+      { name: "limit", description: "Credit limit of a credit card (money), null otherwise" },
       {
         name: "available",
         description:
-          "What the user can spend (USD): for a credit card the limit minus its debt (null when it has no limit), the balance otherwise",
+          "What the user can spend (money): for a credit card the limit minus its debt (null when it has no limit), the balance otherwise",
         formula: "available = limit − debt (credit card); available = balance (other accounts)",
       },
     ],
@@ -595,7 +595,7 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
       { name: "name", description: "Card name" },
       {
         name: "debt",
-        description: "Projected debt (USD)",
+        description: "Projected debt (money)",
         formula: "debt = max(0, −card balance)",
       },
     ],
@@ -608,7 +608,7 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
     sources: ["transactions.category", "transactions.amount_cents"],
     fields: [
       { name: "category", description: "Category name" },
-      { name: "amount", description: "Spent in the cycle (USD)" },
+      { name: "amount", description: "Spent in the cycle (money)" },
     ],
     rows: (facts) =>
       (facts.spendingByCategory ?? []).map((row) => ({
@@ -647,7 +647,7 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
         name: "kind",
         description: "FREE_CASH_OVERSPENT, STATEMENT_VARIANCE, BILL_CREEP or MISSING_RECEIPT",
       },
-      { name: "amount", description: "Leak amount (USD)" },
+      { name: "amount", description: "Leak amount (money)" },
     ],
     rows: (facts) =>
       facts.leaks.map((leak) => ({ kind: leak.code, amount: dollars(leak.amountCents) })),
@@ -662,10 +662,10 @@ const DATASETS: Record<DatasetId, DatasetDefinition> = {
     ],
     fields: [
       { name: "cycle", description: "Pay cycle id (YYYY-MM-Q15 or YYYY-MM-Q30)" },
-      { name: "netWorth", description: "Net worth at the close of the cycle (USD)" },
+      { name: "netWorth", description: "Net worth at the close of the cycle (money)" },
       {
         name: "change",
-        description: "Change against the previous cycle (USD, null for the first row)",
+        description: "Change against the previous cycle (money, null for the first row)",
         formula: "change = netWorth − previous netWorth",
       },
     ],
@@ -1377,7 +1377,7 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayout = {
         mark: { type: "bar", tooltip: true },
         encoding: {
           x: { field: "cycle", type: "ordinal", title: null, axis: { labelAngle: 0 } },
-          y: { field: "projectedFree", type: "quantitative", title: "USD" },
+          y: { field: "projectedFree", type: "quantitative", title: null },
         },
       },
     },

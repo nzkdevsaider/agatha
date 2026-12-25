@@ -6,6 +6,7 @@ import type { AgathaDbHandle } from "../db/client";
 import { accounts, transactions } from "../db/schema";
 import type { AuditService } from "./audit-service";
 import { type LedgerService, newOperationId } from "./ledger-service";
+import { storedCurrency } from "./settings-service";
 
 type TransactionRow = typeof transactions.$inferSelect;
 
@@ -21,7 +22,7 @@ export class ImportService {
   previewOfx(rawContent: string, accountId: string) {
     let parsed: ReturnType<typeof parseOfx>;
     try {
-      parsed = parseOfx(rawContent);
+      parsed = parseOfx(rawContent, storedCurrency(this.handle));
     } catch (err) {
       const message = err instanceof Error ? err.message : "Invalid OFX file";
       throw invalid("INVALID_OFX", message);

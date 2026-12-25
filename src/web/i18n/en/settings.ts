@@ -24,6 +24,7 @@ export const settings = {
   "settings.module.notifications": "Notifications",
   "settings.item.notifications.webhookUrl": "Webhook URL for notifications",
   "settings.module.obligations": "Obligations",
+  "settings.item.general.currency": "Currency",
   "settings.item.general.locale": "Language",
   "settings.item.general.privateMode": "Private mode (hides amounts and names)",
   "settings.item.general.theme": "Theme",

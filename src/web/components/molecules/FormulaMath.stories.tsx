@@ -5,7 +5,7 @@ import { MetricFormula, MismatchBadge, Sources } from "./FormulaMath";
 const freeCash: MetricEvaluation = {
   id: "freeCash",
   symbol: "F",
-  unit: "usd",
+  unit: "money",
   description: "Free cash of this cycle",
   value: 173_850,
   verified: true,
@@ -21,7 +21,7 @@ const freeCash: MetricEvaluation = {
     {
       id: "checking",
       symbol: "C",
-      unit: "usd",
+      unit: "money",
       description: "Balance of the main checking account",
       sources: ["accounts"],
       value: 245_090,
@@ -29,13 +29,13 @@ const freeCash: MetricEvaluation = {
     {
       id: "unpaid",
       symbol: "U",
-      unit: "usd",
+      unit: "money",
       description: "Unpaid obligations",
       sources: ["obligations"],
       value: 71_240,
       items: [
         { label: "Rent", value: 95_000 },
-        { label: "Electricity (Naturgy)", value: 7_845 },
+        { label: "Electricity (City Power)", value: 7_845 },
       ],
     },
   ],
@@ -70,7 +70,7 @@ export const DailyAllowance: Story = {
     metric: {
       id: "dailyAllowance",
       symbol: "A",
-      unit: "usd",
+      unit: "money",
       description: "Daily allowance",
       value: 8_030,
       verified: true,
@@ -89,7 +89,7 @@ export const DailyAllowance: Story = {
         {
           id: "freeCash",
           symbol: "F",
-          unit: "usd",
+          unit: "money",
           description: "Free cash",
           sources: ["forecast"],
           value: 173_850,
@@ -113,7 +113,7 @@ export const SumWithoutItems: Story = {
     metric: {
       id: "leaks",
       symbol: "L",
-      unit: "usd",
+      unit: "money",
       description: "Leaks",
       value: 0,
       verified: true,
@@ -122,7 +122,7 @@ export const SumWithoutItems: Story = {
         {
           id: "leakAmounts",
           symbol: "l",
-          unit: "usd",
+          unit: "money",
           description: "Amount of each detected leak",
           sources: ["leaks"],
           value: 0,

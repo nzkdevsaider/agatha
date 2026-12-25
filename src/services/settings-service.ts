@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { CURRENCY_KEY, resolveCurrency } from "../core/currency";
 import { invalid, notFound } from "../core/errors";
 import type { AgathaDbHandle } from "../db/client";
 import { settings } from "../db/schema";
@@ -25,6 +26,10 @@ function validatorFor(definition: SettingDefinition): z.ZodType<SettingValue> {
     case "select":
       return z.enum(definition.options);
   }
+}
+
+export function storedCurrency(handle: AgathaDbHandle): string {
+  return resolveCurrency(new SettingsService(handle, []).read(CURRENCY_KEY));
 }
 
 export class SettingsService {

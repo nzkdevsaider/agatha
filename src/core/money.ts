@@ -52,11 +52,10 @@ export function allocateEvenly(amount: Cents, parts: number): Cents[] {
   return Array.from({ length: parts }, (_, idx) => cents(base + (idx < absRem ? step : 0)));
 }
 
-export function formatUsd(amount: Cents): string {
-  const negative = amount < 0;
-  const abs = Math.abs(amount);
-  const dollars = Math.floor(abs / 100);
-  const rem = abs % 100;
-  const formatted = `${dollars.toLocaleString("en-US")}.${String(rem).padStart(2, "0")}`;
-  return negative ? `-$${formatted}` : `$${formatted}`;
+export function formatMoney(amount: Cents, currency: string): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+  }).format(amount / 100);
 }

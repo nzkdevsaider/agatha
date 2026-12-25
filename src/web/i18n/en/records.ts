@@ -39,7 +39,7 @@ export const records = {
   "ledger.typeLabel": "Type",
   "ledger.accountLabel": "Account",
   "ledger.counterpartyLabel": "To account",
-  "ledger.amountLabel": "Amount ($)",
+  "ledger.amountLabel": "Amount",
   "ledger.categoryLabel": "Category",
   "ledger.descriptionLabel": "Description",
   "ledger.commitBtn": "Save entry",

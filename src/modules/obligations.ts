@@ -12,7 +12,7 @@ import { isUnpaidObligationStatus } from "../core/cycles";
 import { conflict } from "../core/errors";
 import { buildCardNotifications, buildObligationNotifications } from "../core/notifications";
 import { ObligationHistoryQuerySchema } from "../core/schemas";
-import { type AgathaModule, cycleInput, moduleTool, usd } from "./types";
+import { type AgathaModule, cycleInput, moduleTool, money } from "./types";
 
 export const obligationsModule: AgathaModule = {
   id: "obligations",
@@ -78,7 +78,7 @@ export const obligationsModule: AgathaModule = {
       dismiss: ({ entityId }) => catalogService.dismissTentative(entityId),
     },
   }),
-  tools: ({ queryService, catalogService }) => [
+  tools: ({ queryService, catalogService, settingsService }) => [
     moduleTool(
       "list_obligations",
       "Returns the cycle's obligations, unpaid obligations from earlier cycles and tentative movements waiting for the user's review.",
@@ -130,7 +130,7 @@ export const obligationsModule: AgathaModule = {
           accountId: card.accountId,
           isActive: card.isActive,
           balanceCents: card.balanceCents,
-          formattedBalanceUsd: usd(card.balanceCents),
+          formattedBalance: money(settingsService, card.balanceCents),
           credit: card.credit,
         })),
       }),

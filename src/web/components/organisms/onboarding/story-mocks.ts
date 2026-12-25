@@ -12,11 +12,11 @@ export const generatedCard: DashboardWidget = {
 };
 
 function metric(id: string, value: number) {
-  const term = { id: "a", symbol: "A", unit: "usd", value, label: id, sources: [] };
+  const term = { id: "a", symbol: "A", unit: "money", value, label: id, sources: [] };
   return {
     id,
     symbol: "M",
-    unit: "usd",
+    unit: "money",
     description: id,
     value,
     verified: true,

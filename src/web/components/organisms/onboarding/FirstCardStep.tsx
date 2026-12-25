@@ -96,7 +96,7 @@ export function FirstCardStep({ onDone }: { onDone: () => void }) {
 
   return (
     <StepLayout
-      segment={6}
+      segment={7}
       wide
       mood={generating ? "thinking" : card ? "happy" : "listening"}
       title={t("onboarding.card.title")}
