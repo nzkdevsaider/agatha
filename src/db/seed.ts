@@ -5,14 +5,7 @@ import { ensureBank } from "../services/bank-service";
 import { ensureCategory } from "../services/category-service";
 import { type AgathaDbHandle, openAgathaDb } from "./client";
 import { isEmptied, markEmptied } from "./emptied";
-import {
-  accounts,
-  cards,
-  carryoverRules,
-  obligationTypes,
-  recurringTemplates,
-  subscriptions,
-} from "./schema";
+import { accounts, cards, obligationTypes, recurringTemplates, subscriptions } from "./schema";
 
 export interface SeedConfig {
   employer: string;
@@ -405,21 +398,6 @@ export function seedAgathaDb(handle: AgathaDbHandle, config?: SeedConfig): void 
     END
     WHERE obligation_type_id IS NULL
   `);
-
-  handle.db
-    .insert(carryoverRules)
-    .values({
-      id: "rule-dec-vacation-q30",
-      name: "December Vacation + Decimo Carryover Reserve",
-      targetMonth: 12,
-      targetHalf: "Q15",
-      expectedCurrentCycleNetCents: cfg.expectedBiweeklyNetCents,
-      expectedNextCycleReserveCents: cfg.expectedBiweeklyNetCents,
-      releaseDay: 30,
-      isActive: true,
-    })
-    .onConflictDoNothing()
-    .run();
 }
 
 if (import.meta.main) {

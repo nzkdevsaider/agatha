@@ -15,7 +15,6 @@ import {
 const facts: DashboardFacts = {
   summary: {
     freeCashCents: 31155,
-    quarantinedCents: 0,
     unpaidCommittedCents: 12000,
     priorCycleUnpaidCents: 5000,
     totalCommittedCents: 20000,
@@ -145,17 +144,16 @@ describe("dashboard formulas", () => {
     expect(metric.text).toBe("V = N − M = 401.55 − 300.00 = 101.55");
   });
 
-  test("free cash is proven as checking minus reserve, unpaid and prior unpaid", () => {
+  test("free cash is proven as checking minus unpaid and prior unpaid", () => {
     const metric = evaluateMetric("freeCash", facts);
     expect(metric.value).toBe(31155);
     expect(metric.verified).toBe(true);
     expect(metric.terms.map((term) => [term.symbol, term.value])).toEqual([
       ["C", 48155],
-      ["Q", 0],
       ["U", 12000],
       ["P", 5000],
     ]);
-    expect(metric.text).toBe("L = C − Q − U − P = 481.55 − 0.00 − 120.00 − 50.00 = 311.55");
+    expect(metric.text).toBe("L = C − U − P = 481.55 − 120.00 − 50.00 = 311.55");
   });
 
   test("a metric whose recomputed value differs from the reported one is not verified", () => {

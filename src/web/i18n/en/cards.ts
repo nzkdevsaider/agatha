@@ -6,6 +6,7 @@ export const cards = {
   "cards.kind.credit": "Credit",
   "cards.kind.debit": "Debit",
   "cards.inactive": "Inactive",
+  "cards.totalDebt": "Credit card debt",
   "cards.debt": "Debt",
   "cards.debtOfLimit": "{debt} of {limit}",
   "cards.expired": "Expired",

@@ -39,7 +39,7 @@ export const LongContentWithThumbnail: Story = {
     notification: notification({
       kind: "proposal.pending",
       params: { summary: "A".repeat(160) },
-      thumbnailUrl: "/favicon.svg",
+      thumbnailUrl: "/icon.svg",
       actions: [{ id: "approve" }, { id: "reject", variant: "outline", confirm: true }],
       fields: [
         {

@@ -103,7 +103,7 @@ export const dashboardModule: AgathaModule = {
       ),
       moduleTool(
         "get_cycle_summary",
-        "Returns the semi-monthly cycle summary: free cash, daily allowance, balances, obligations, carryover quarantine, credit cards and leaks.",
+        "Returns the semi-monthly cycle summary: free cash, daily allowance, balances, obligations, credit cards and leaks.",
         cycleInput,
         (args) => {
           const data = queryService.getCycleSummary({
@@ -122,7 +122,6 @@ export const dashboardModule: AgathaModule = {
               dailyAllowance: usd(data.summary.dailyAllowanceCents),
               unpaidCommitted: usd(data.summary.unpaidCommittedCents),
               priorCycleUnpaid: usd(data.summary.priorCycleUnpaidCents),
-              quarantined: usd(data.summary.quarantinedCents),
             },
           };
         },

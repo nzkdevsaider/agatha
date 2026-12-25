@@ -1,3 +1,4 @@
+import { CellDetail, PrimaryCell } from "@/components/molecules/PrimaryCell";
 import { DataTable, type DataTableFeatures } from "@/components/organisms/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,7 @@ function ReceiptPicker({
   return (
     <>
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
         disabled={uploading}
         onClick={() => inputRef.current?.click()}
@@ -184,6 +185,20 @@ export function ObligationTable({
         </div>
       );
     };
+    const renderDue = (ob: ObligationView) => (
+      <div className="flex flex-col items-start gap-1 whitespace-normal tabular-nums">
+        <span className="flex flex-wrap items-center gap-2">
+          {date(ob.dueDate)}
+          <Badge variant={STATUS_BADGE[ob.status]}>{statusLabel(ob)}</Badge>
+        </span>
+        {(showCycle || ob.maxGraceDays > 0) && (
+          <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+            {showCycle && <span>{ob.payCycleId}</span>}
+            {ob.maxGraceDays > 0 && <span>{tc("obligations.graceDays", ob.maxGraceDays)}</span>}
+          </span>
+        )}
+      </div>
+    );
     return [
       {
         id: "obligation",
@@ -191,36 +206,33 @@ export function ObligationTable({
         cell: ({ row }) => {
           const ob = row.original;
           return (
-            <div className="flex min-w-0 flex-col gap-1 whitespace-normal">
-              <span className="font-medium [overflow-wrap:anywhere]">{secret(ob.name)}</span>
-              <span className="text-muted-foreground text-xs tabular-nums">
-                {[
-                  localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName),
-                  showCycle ? ob.payCycleId : null,
-                  date(ob.dueDate),
-                  ob.maxGraceDays > 0 ? tc("obligations.graceDays", ob.maxGraceDays) : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              <Badge variant={STATUS_BADGE[ob.status]} className="self-start">
-                {statusLabel(ob)}
-              </Badge>
+            <PrimaryCell title={secret(ob.name)}>
+              <CellDetail>
+                <span>{localizeTypeName(t, ob.obligationTypeSlug, ob.obligationTypeName)}</span>
+              </CellDetail>
+              <div className="sm:hidden">{renderDue(ob)}</div>
               <div className="pt-1 sm:hidden">{renderActions(ob, "justify-start")}</div>
-            </div>
+            </PrimaryCell>
           );
         },
       },
       {
+        id: "due",
+        header: t("obligations.col.due"),
+        meta: { className: "hidden sm:table-cell" },
+        cell: ({ row }) => renderDue(row.original),
+      },
+      {
         id: "amount",
-        header: () => <div className="text-right">{t("obligations.col.expected")}</div>,
+        header: t("obligations.col.expected"),
+        meta: { align: "end", className: "max-sm:[&:is(td)]:align-top" },
         cell: ({ row }) => {
           const ob = row.original;
           const paid = PAID_STATUSES.includes(ob.status);
           return (
-            <div className="text-right font-medium tabular-nums">
+            <span className="font-medium">
               {money(paid ? (ob.actualCents ?? ob.expectedCents) : ob.expectedCents)}
-            </div>
+            </span>
           );
         },
       },

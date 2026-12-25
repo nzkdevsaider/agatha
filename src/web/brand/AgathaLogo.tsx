@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils";
 import { motion, useReducedMotion } from "motion/react";
 import { type CSSProperties, useState } from "react";
-import logoSvg from "./logo.svg?raw";
-import markUrl from "./mark.svg";
+import logoSvg from "./assets/logo.svg?raw";
+import markUrl from "./assets/mark.svg";
 
 const [outerTransform = "", lettersTransform = ""] = [
   ...logoSvg.matchAll(/transform="(matrix\([^)]*\))"/g),

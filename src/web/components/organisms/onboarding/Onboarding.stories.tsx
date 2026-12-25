@@ -83,6 +83,15 @@ export const CompletesWithoutAi: Story = {
   },
 };
 
+export const SkipsObligations: Story = {
+  parameters: { api: onboardingApi({ startsWithAccount: true }) },
+  beforeEach: () => localStorage.setItem(ONBOARDING_KEY, "obligations"),
+  play: async ({ userEvent }) => {
+    await userEvent.click(await button(text("onboarding.obligations.later")));
+    await heading(text("onboarding.preferences.title"));
+  },
+};
+
 export const CreatesFirstCard: Story = {
   parameters: { api: onboardingApi({ startsWithAccount: true }) },
   beforeEach: () => localStorage.setItem(ONBOARDING_KEY, "ai"),

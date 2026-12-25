@@ -8,7 +8,6 @@ import {
   ListChecks,
   Repeat,
   ScrollText,
-  SlidersHorizontal,
   Tags,
 } from "lucide-react";
 import type { ComponentType } from "react";
@@ -17,7 +16,6 @@ import type { DashboardView } from "../lib/api";
 import { AuditPage } from "../pages/AuditPage";
 import { CycleObligations } from "../pages/CycleObligations";
 import { DashboardPage } from "../pages/DashboardPage";
-import { RulesPage } from "../pages/RulesPage";
 import { TabularLedger } from "../pages/TabularLedger";
 import { AccountsPage } from "../pages/accounts/AccountsPage";
 import { BanksPage } from "../pages/banks/BanksPage";
@@ -104,13 +102,6 @@ export const webModules: WebModule[] = [
     icon: Tags,
     path: "categories",
     Screen: CategoriesPage,
-  },
-  {
-    id: "rules",
-    labelKey: "nav.rules",
-    icon: SlidersHorizontal,
-    path: "rules",
-    Screen: RulesPage,
   },
   {
     id: "audit",

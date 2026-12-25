@@ -23,6 +23,8 @@ export const banks = {
   "banks.field.name": "Name",
   "banks.field.namePlaceholder": "e.g. Bank name…",
   "banks.renameHint": "Renaming updates every account and card that uses it.",
+  "banks.activeLabel.one": "active bank",
+  "banks.activeLabel.other": "active banks",
   "banks.cancel": "Cancel",
   "banks.create": "Create bank",
   "banks.save": "Save changes",

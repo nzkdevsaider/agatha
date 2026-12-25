@@ -73,17 +73,6 @@ CREATE TABLE cycle_obligations (
   paid_on TEXT
 , tentative_dismissed INTEGER NOT NULL DEFAULT 0);
 
-CREATE TABLE carryover_rules (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  target_month INTEGER NOT NULL,
-  target_half TEXT NOT NULL,
-  expected_current_cycle_net_cents INTEGER NOT NULL,
-  expected_next_cycle_reserve_cents INTEGER NOT NULL,
-  release_day INTEGER NOT NULL,
-  is_active INTEGER NOT NULL DEFAULT 1
-);
-
 CREATE TABLE statement_snapshots (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,

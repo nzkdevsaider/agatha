@@ -1,6 +1,5 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import {
   Select,
@@ -130,48 +129,41 @@ export function ObligationHistory({
   );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{t("obligations.historyTitle")}</h2>
-        </CardTitle>
-        <CardDescription>{t("obligations.historyNote")}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <HistoryFilter
-            id={`${id}-cycle`}
-            label={t("obligations.historyCycle")}
-            value={cycle}
-            items={cycleItems}
-            onChange={(value) => {
-              setCycle(value);
-              setOffset(0);
-            }}
-          />
-          <HistoryFilter
-            id={`${id}-status`}
-            label={t("obligations.historyStatus")}
-            value={status}
-            items={statusItems}
-            onChange={(value) => {
-              setStatus(value);
-              setOffset(0);
-            }}
-          />
-        </div>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        {history && items.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t("obligations.historyEmpty")}</p>
-        ) : (
-          <ObligationTable items={items} showCycle footer={footer} {...tableProps} />
-        )}
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-4">
+      <p className="text-muted-foreground">{t("obligations.historyNote")}</p>
+      <div className="grid gap-3 sm:max-w-xl sm:grid-cols-2">
+        <HistoryFilter
+          id={`${id}-cycle`}
+          label={t("obligations.historyCycle")}
+          value={cycle}
+          items={cycleItems}
+          onChange={(value) => {
+            setCycle(value);
+            setOffset(0);
+          }}
+        />
+        <HistoryFilter
+          id={`${id}-status`}
+          label={t("obligations.historyStatus")}
+          value={status}
+          items={statusItems}
+          onChange={(value) => {
+            setStatus(value);
+            setOffset(0);
+          }}
+        />
+      </div>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {history && items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{t("obligations.historyEmpty")}</p>
+      ) : (
+        <ObligationTable items={items} showCycle footer={footer} {...tableProps} />
+      )}
+    </div>
   );
 }
 

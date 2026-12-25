@@ -1,6 +1,9 @@
 import type { obligations as source } from "../en/obligations";
 
 export const obligations: Record<keyof typeof source, string> = {
+  "obligations.committedIn": "Comprometido, {range}",
+  "obligations.recurringTab": "Recurrentes",
+  "obligations.col.due": "Vence",
   "obligations.cycleTitle": "Este ciclo",
   "obligations.committed": "Comprometido {amount}",
   "obligations.empty": "No hay obligaciones en este ciclo.",
@@ -36,7 +39,6 @@ export const obligations: Record<keyof typeof source, string> = {
   "obligations.paying": "Pagando…",
   "obligations.payFailed": "No se pudo registrar el pago.",
   "obligations.cancel": "Cancelar",
-  "obligations.templatesTitle": "Obligaciones recurrentes",
   "obligations.templatesEmpty": "Aún no hay obligaciones recurrentes.",
   "obligations.newObligation": "Agregar obligación",
   "obligations.createTitle": "Nueva obligación",

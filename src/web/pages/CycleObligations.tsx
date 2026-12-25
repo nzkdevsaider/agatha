@@ -1,12 +1,5 @@
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { useI18n } from "@/i18n";
 import { type DashboardView, type ObligationView, api } from "@/lib/api";
@@ -19,6 +12,20 @@ import {
 import { PayDialog } from "../components/organisms/obligations/PayDialog";
 import { TemplatesSection } from "../components/organisms/obligations/TemplatesSection";
 import { UndoPaymentDialog } from "../components/organisms/obligations/UndoPaymentDialog";
+
+const URGENCY: Partial<Record<ObligationView["status"], number>> = {
+  Overdue: 0,
+  GracePeriod: 1,
+  Due: 2,
+  Upcoming: 3,
+};
+
+function byUrgency(items: ObligationView[]) {
+  return [...items].sort(
+    (a, b) =>
+      (URGENCY[a.status] ?? 4) - (URGENCY[b.status] ?? 4) || a.dueDate.localeCompare(b.dueDate),
+  );
+}
 
 export function CycleObligations({
   dashboard,
@@ -34,6 +41,11 @@ export function CycleObligations({
   const [undoing, setUndoing] = useState<ObligationView | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState(() =>
+    dashboard.obligations.length + dashboard.pendingPreviousObligations.length > 0
+      ? "cycle"
+      : "recurring",
+  );
 
   async function refreshAfterChange() {
     await onMutated();
@@ -109,60 +121,57 @@ export function CycleObligations({
   const priorCount = dashboard.pendingPreviousObligations.length;
 
   return (
-    <div className="flex flex-col gap-6">
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+    <>
+      <ScreenTemplate
+        title={t("nav.obligations")}
+        figure={money(dashboard.summary.totalCommittedCents)}
+        figureLabel={t("obligations.committedIn", {
+          range: range(dashboard.window.startDate, dashboard.window.endDate),
+        })}
+        error={error}
+      >
+        <Tabs value={tab} onValueChange={(next) => setTab(String(next))} className="gap-4">
+          <TabsList className="max-w-full">
+            <TabsTrigger value="cycle">{t("obligations.cycleTitle")}</TabsTrigger>
+            <TabsTrigger value="recurring">{t("obligations.recurringTab")}</TabsTrigger>
+            <TabsTrigger value="history">{t("obligations.historyTitle")}</TabsTrigger>
+          </TabsList>
 
-      {priorCount > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>{t("obligations.priorTitle")}</h2>
-            </CardTitle>
-            <CardDescription>{t("obligations.priorNote")}</CardDescription>
-            <CardAction className="font-medium text-sm tabular-nums">
-              {t("obligations.priorTotal", {
-                amount: money(dashboard.summary.priorCycleUnpaidCents),
-              })}
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <ObligationTable items={dashboard.pendingPreviousObligations} {...tableProps} />
-          </CardContent>
-        </Card>
-      )}
+          <TabsContent value="cycle" className="flex flex-col gap-8">
+            {priorCount > 0 && (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="font-medium">{t("obligations.priorTitle")}</h3>
+                  <p className="font-medium tabular-nums">
+                    {t("obligations.priorTotal", {
+                      amount: money(dashboard.summary.priorCycleUnpaidCents),
+                    })}
+                  </p>
+                </div>
+                <p className="text-muted-foreground">{t("obligations.priorNote")}</p>
+                <ObligationTable items={dashboard.pendingPreviousObligations} {...tableProps} />
+              </div>
+            )}
+            {dashboard.obligations.length === 0 ? (
+              <p className="text-muted-foreground">{t("obligations.empty")}</p>
+            ) : (
+              <ObligationTable items={byUrgency(dashboard.obligations)} {...tableProps} />
+            )}
+          </TabsContent>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>{t("obligations.cycleTitle")}</h2>
-          </CardTitle>
-          <CardDescription className="tabular-nums">
-            {range(dashboard.window.startDate, dashboard.window.endDate)}
-          </CardDescription>
-          <CardAction className="text-muted-foreground text-sm tabular-nums">
-            {t("obligations.committed", { amount: money(dashboard.summary.totalCommittedCents) })}
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          {dashboard.obligations.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{t("obligations.empty")}</p>
-          ) : (
-            <ObligationTable items={dashboard.obligations} {...tableProps} />
-          )}
-        </CardContent>
-      </Card>
+          <TabsContent value="recurring">
+            <TemplatesSection accounts={dashboard.accounts} onMutated={onMutated} />
+          </TabsContent>
 
-      <ObligationHistory
-        reloadKey={historyVersion}
-        currentPayCycleId={dashboard.payCycleId}
-        {...tableProps}
-      />
-
-      <TemplatesSection accounts={dashboard.accounts} onMutated={onMutated} />
+          <TabsContent value="history">
+            <ObligationHistory
+              reloadKey={historyVersion}
+              currentPayCycleId={dashboard.payCycleId}
+              {...tableProps}
+            />
+          </TabsContent>
+        </Tabs>
+      </ScreenTemplate>
 
       <UndoPaymentDialog
         obligation={undoing}
@@ -179,6 +188,6 @@ export function CycleObligations({
         onClose={() => setPaying(null)}
         onPaid={finishPayment}
       />
-    </div>
+    </>
   );
 }

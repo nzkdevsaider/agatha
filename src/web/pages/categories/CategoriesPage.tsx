@@ -1,63 +1,43 @@
+import { PrimaryCell } from "@/components/molecules/PrimaryCell";
+import { RowActions } from "@/components/molecules/RowActions";
 import {
   DataTable,
   type DataTableFeatures,
   SortableHeader,
 } from "@/components/organisms/data-table";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { useResource } from "@/hooks/use-resource";
 import { useI18n } from "@/i18n";
 import { type CategoryView, api } from "@/lib/api";
 import type { ColumnDef } from "@tanstack/react-table";
-import { EllipsisVertical, Plus, Tags } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus, Tags } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import {
   CategoryDialog,
   type CategoryDialogTarget,
 } from "../../components/organisms/categories/CategoryDialog";
 
+async function fetchCategories() {
+  return (await api.getCategories()).items;
+}
+
 export function CategoriesPage() {
-  const { t } = useI18n();
-  const [categories, setCategories] = useState<CategoryView[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { t, tc } = useI18n();
+  const {
+    data: categories,
+    error,
+    reload,
+  } = useResource(fetchCategories, t("categories.loadFailed"));
   const [dialogTarget, setDialogTarget] = useState<CategoryDialogTarget | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const { items } = await api.getCategories();
-      setCategories(items);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : t("categories.loadFailed"));
-    }
-  }, [t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const toggleActive = useCallback(
     async (category: CategoryView) => {
       try {
         await api.updateCategory(category.id, { isActive: !category.isActive });
-        await load();
+        await reload();
         toast.add({ title: t("categories.saved"), type: "success" });
       } catch (err) {
         toast.add({
@@ -66,7 +46,7 @@ export function CategoriesPage() {
         });
       }
     },
-    [load, t],
+    [reload, t],
   );
 
   const columns = useMemo<ColumnDef<DataTableFeatures, CategoryView>[]>(
@@ -75,9 +55,7 @@ export function CategoriesPage() {
         id: "name",
         accessorFn: (row) => row.name,
         header: ({ column }) => <SortableHeader column={column} label={t("categories.col.name")} />,
-        cell: ({ row }) => (
-          <span className="font-medium [overflow-wrap:anywhere]">{row.original.name}</span>
-        ),
+        cell: ({ row }) => <PrimaryCell title={row.original.name} />,
       },
       {
         id: "usage",
@@ -85,7 +63,8 @@ export function CategoriesPage() {
         header: ({ column }) => (
           <SortableHeader column={column} label={t("categories.col.usage")} align="end" />
         ),
-        cell: ({ row }) => <div className="text-right tabular-nums">{row.original.usageCount}</div>,
+        meta: { align: "end" },
+        cell: ({ row }) => row.original.usageCount,
       },
       {
         id: "status",
@@ -103,41 +82,22 @@ export function CategoriesPage() {
         cell: ({ row }) => {
           const category = row.original;
           return (
-            <div className="flex justify-end">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("categories.actionsFor", { name: category.name })}
-                    />
-                  }
-                >
-                  <EllipsisVertical aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuGroup>
-                    <DropdownMenuItem onClick={() => setDialogTarget(category)}>
-                      {t("categories.rename")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => void toggleActive(category)}>
-                      {t(category.isActive ? "categories.deactivate" : "categories.activate")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      render={(props) => (
-                        <a
-                          {...props}
-                          href={`#/movements?category=${encodeURIComponent(category.name)}`}
-                        />
-                      )}
-                    >
-                      {t("categories.movements")}
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            <RowActions
+              label={t("categories.actionsFor", { name: category.name })}
+              groups={[
+                [
+                  { label: t("categories.rename"), onSelect: () => setDialogTarget(category) },
+                  {
+                    label: t(category.isActive ? "categories.deactivate" : "categories.activate"),
+                    onSelect: () => void toggleActive(category),
+                  },
+                  {
+                    label: t("categories.movements"),
+                    href: `#/movements?category=${encodeURIComponent(category.name)}`,
+                  },
+                ],
+              ]}
+            />
           );
         },
       },
@@ -145,64 +105,52 @@ export function CategoriesPage() {
     [t, toggleActive],
   );
 
+  const newButton = (
+    <Button onClick={() => setDialogTarget("create")}>
+      <Plus data-icon="inline-start" aria-hidden="true" />
+      {t("categories.new")}
+    </Button>
+  );
+  const activeCount = (categories ?? []).filter((item) => item.isActive).length;
+
   return (
-    <section aria-labelledby="categories-title" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="categories-title" className="font-semibold text-base">
-          {t("nav.categories")}
-        </h2>
-        {categories && categories.length > 0 && (
-          <Button onClick={() => setDialogTarget("create")}>
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            {t("categories.new")}
-          </Button>
-        )}
-      </div>
-
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription>{loadError}</AlertDescription>
-        </Alert>
-      )}
-
-      {categories === null && !loadError && <Skeleton className="h-48 rounded-lg" />}
-
-      {categories !== null &&
-        (categories.length === 0 ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Tags aria-hidden="true" />
-              </EmptyMedia>
-              <EmptyTitle>{t("categories.emptyTitle")}</EmptyTitle>
-              <EmptyDescription>{t("categories.emptyBody")}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button onClick={() => setDialogTarget("create")}>
-                <Plus data-icon="inline-start" aria-hidden="true" />
-                {t("categories.new")}
-              </Button>
-            </EmptyContent>
-          </Empty>
-        ) : (
-          <DataTable
-            columns={columns}
-            data={categories}
-            getRowId={(row) => row.id}
-            empty={null}
-            pageSize={20}
-          />
-        ))}
+    <>
+      <ScreenTemplate
+        title={t("nav.categories")}
+        figure={String(activeCount)}
+        figureLabel={tc("categories.activeLabel", activeCount)}
+        actions={newButton}
+        error={error}
+        loading={categories === null}
+        empty={
+          categories?.length === 0
+            ? {
+                icon: Tags,
+                title: t("categories.emptyTitle"),
+                description: t("categories.emptyBody"),
+                action: newButton,
+              }
+            : null
+        }
+      >
+        <DataTable
+          columns={columns}
+          data={categories ?? []}
+          getRowId={(row) => row.id}
+          empty={null}
+          pageSize={20}
+        />
+      </ScreenTemplate>
 
       <CategoryDialog
         target={dialogTarget}
         onClose={() => setDialogTarget(null)}
         onSaved={async () => {
           setDialogTarget(null);
-          await load();
+          await reload();
           toast.add({ title: t("categories.saved"), type: "success" });
         }}
       />
-    </section>
+    </>
   );
 }

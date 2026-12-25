@@ -27,6 +27,8 @@ export const categories: Record<keyof typeof source, string> = {
   "categories.field.namePlaceholder": "Ej.: Supermercado…",
   "categories.renameHint":
     "Al renombrarla se actualizan todos los movimientos y obligaciones que la usan.",
+  "categories.activeLabel.one": "categoría activa",
+  "categories.activeLabel.other": "categorías activas",
   "categories.cancel": "Cancelar",
   "categories.create": "Crear categoría",
   "categories.save": "Guardar cambios",

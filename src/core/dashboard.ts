@@ -22,7 +22,6 @@ export interface DashboardFacts {
   today?: string;
   summary: {
     freeCashCents: number;
-    quarantinedCents: number;
     unpaidCommittedCents: number;
     priorCycleUnpaidCents: number;
     totalCommittedCents: number;
@@ -117,14 +116,6 @@ const TERMS = {
     sources: ["accounts.opening_balance_cents", "transactions.amount_cents (acc-checking)"],
     compute: (facts) =>
       facts.accounts.find((account) => account.id === MAIN_CHECKING_ID)?.balanceCents ?? 0,
-  },
-  reserve: {
-    id: "reserve",
-    symbol: "Q",
-    unit: "usd",
-    description: "Carryover reserve held back until its release date (0 without an active rule)",
-    sources: ["carryover_rules", "transactions.amount_cents (Income of this cycle)"],
-    compute: (facts) => facts.summary.quarantinedCents,
   },
   unpaid: {
     id: "unpaid",
@@ -235,13 +226,13 @@ const METRICS: Record<MetricId, MetricDefinition> = {
     symbol: "L",
     unit: "usd",
     description:
-      "Money you can still spend this cycle: main checking balance minus the carryover reserve, this cycle's unpaid obligations and earlier unpaid obligations",
+      "Money you can still spend this cycle: main checking balance minus this cycle's unpaid obligations and earlier unpaid obligations",
     reported: (facts) => facts.summary.freeCashCents,
-    terms: [TERMS.checking, TERMS.reserve, TERMS.unpaid, TERMS.priorUnpaid],
+    terms: [TERMS.checking, TERMS.unpaid, TERMS.priorUnpaid],
     expr: {
       kind: "op",
       op: "−",
-      args: [term("checking"), term("reserve"), term("unpaid"), term("priorUnpaid")],
+      args: [term("checking"), term("unpaid"), term("priorUnpaid")],
     },
   },
   dailyAllowance: {
@@ -812,8 +803,7 @@ export const SECTION_CONTENT: Record<
   { description: string; metrics: MetricId[]; datasets: DatasetId[] }
 > = {
   balances: {
-    description:
-      "Balances list: main checking, savings, the carryover reserve while a rule applies, and each credit card debt",
+    description: "Balances list: main checking, savings and each credit card debt",
     metrics: ["cash", "cardDebt"],
     datasets: ["accounts", "cards"],
   },

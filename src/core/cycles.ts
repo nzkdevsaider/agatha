@@ -110,31 +110,11 @@ export interface MaterializedObligation {
   fundedSeparately?: boolean;
 }
 
-export interface CarryoverAllocationInput {
-  payCycleId: PayCycleId;
-  today: CivilDate;
-  actualDepositCents: Cents;
-  expectedCurrentCycleNetCents: Cents;
-  expectedNextCycleReserveCents: Cents;
-  releaseDate: CivilDate;
-}
-
-export interface CarryoverAllocationResult {
-  payCycleId: PayCycleId;
-  currentCycleFundingCents: Cents;
-  quarantinedReserveCents: Cents;
-  surplusCents: Cents;
-  shortfallCents: Cents;
-  isLocked: boolean;
-  releaseDate: CivilDate;
-}
-
 export interface CycleSummaryInput {
   payCycleId: PayCycleId;
   today: CivilDate;
   checkingBalanceCents: Cents;
   obligations: readonly MaterializedObligation[];
-  quarantinedCents: Cents;
   discretionarySpentCents: Cents;
   priorCycleUnpaidCents?: Cents;
 }
@@ -144,7 +124,6 @@ export interface CycleSummary {
   totalCommittedCents: Cents;
   unpaidCommittedCents: Cents;
   priorCycleUnpaidCents: Cents;
-  quarantinedCents: Cents;
   availableCheckingCents: Cents;
   freeCashCents: Cents;
   remainingDays: number;
@@ -220,44 +199,6 @@ export function materializeCycleObligations(
   return result;
 }
 
-export function computeCarryoverAllocation(
-  input: CarryoverAllocationInput,
-): CarryoverAllocationResult {
-  const requiredTotal = addCents(
-    input.expectedCurrentCycleNetCents,
-    input.expectedNextCycleReserveCents,
-  );
-  const isLocked = input.today < input.releaseDate;
-
-  if (input.actualDepositCents < requiredTotal) {
-    const currentFunding = cents(
-      Math.min(input.actualDepositCents, input.expectedCurrentCycleNetCents),
-    );
-    const remainingForReserve = subCents(input.actualDepositCents, currentFunding);
-    const quarantined = isLocked ? remainingForReserve : cents(0);
-    return {
-      payCycleId: input.payCycleId,
-      currentCycleFundingCents: currentFunding,
-      quarantinedReserveCents: quarantined,
-      surplusCents: cents(0),
-      shortfallCents: subCents(requiredTotal, input.actualDepositCents),
-      isLocked,
-      releaseDate: input.releaseDate,
-    };
-  }
-
-  const surplus = subCents(input.actualDepositCents, requiredTotal);
-  return {
-    payCycleId: input.payCycleId,
-    currentCycleFundingCents: input.expectedCurrentCycleNetCents,
-    quarantinedReserveCents: isLocked ? input.expectedNextCycleReserveCents : cents(0),
-    surplusCents: surplus,
-    shortfallCents: cents(0),
-    isLocked,
-    releaseDate: input.releaseDate,
-  };
-}
-
 function dailyAllowanceFor(freeCash: Cents, remainingDays: number): Cents {
   return remainingDays > 0 ? cents(Math.round(freeCash / remainingDays)) : cents(0);
 }
@@ -291,9 +232,7 @@ export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
   }
 
   const priorCycleUnpaid = input.priorCycleUnpaidCents ?? cents(0);
-  const availableChecking = cents(
-    input.checkingBalanceCents - input.quarantinedCents - unpaidCommitted - priorCycleUnpaid,
-  );
+  const availableChecking = cents(input.checkingBalanceCents - unpaidCommitted - priorCycleUnpaid);
   // checkingBalanceCents already reflects all posted discretionary expenses,
   // so freeCash equals availableChecking without double-subtracting discretionarySpentCents.
   const freeCash = availableChecking;
@@ -305,7 +244,6 @@ export function computeCycleSummary(input: CycleSummaryInput): CycleSummary {
     totalCommittedCents: cents(totalCommitted),
     unpaidCommittedCents: cents(unpaidCommitted),
     priorCycleUnpaidCents: priorCycleUnpaid,
-    quarantinedCents: input.quarantinedCents,
     availableCheckingCents: availableChecking,
     freeCashCents: freeCash,
     remainingDays,

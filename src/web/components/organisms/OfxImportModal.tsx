@@ -122,6 +122,7 @@ export function OfxImportModal({
   const [counterparties, setCounterparties] = useState<Record<string, string>>({});
   const [reading, setReading] = useState(false);
   const [committing, setCommitting] = useState(false);
+  const [open, setOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statementFile, setStatementFile] = useState<File | null>(null);
 
@@ -185,7 +186,7 @@ export function OfxImportModal({
           skipped: res.skippedCount,
         }),
       );
-      onClose();
+      setOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("ofx.commitError"));
     } finally {
@@ -333,7 +334,11 @@ export function OfxImportModal({
   const accountOptions = accounts.map((account) => ({ value: account.id, label: account.name }));
 
   return (
-    <Dialog open onOpenChange={(next) => !next && !committing && onClose()}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !next && !committing && setOpen(false)}
+      onOpenChangeComplete={(next) => !next && onClose()}
+    >
       <DialogContent
         closeLabel={t("common.close")}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-4xl"

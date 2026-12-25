@@ -129,17 +129,6 @@ export const cycleObligations = sqliteTable(
   ],
 );
 
-export const carryoverRules = sqliteTable("carryover_rules", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  targetMonth: integer("target_month").notNull(), // e.g. 12
-  targetHalf: text("target_half").notNull(), // Q15
-  expectedCurrentCycleNetCents: integer("expected_current_cycle_net_cents").notNull(),
-  expectedNextCycleReserveCents: integer("expected_next_cycle_reserve_cents").notNull(),
-  releaseDay: integer("release_day").notNull(), // e.g. 30
-  isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
-});
-
 export const ledgerCommits = sqliteTable("ledger_commits", {
   seq: integer("seq").primaryKey({ autoIncrement: true }),
   operationId: text("operation_id").notNull().unique(),

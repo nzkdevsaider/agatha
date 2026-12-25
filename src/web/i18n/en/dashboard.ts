@@ -6,9 +6,6 @@ export const dashboard = {
   "dashboard.balancesTitle": "Balances",
   "dashboard.checking": "Checking",
   "dashboard.savings": "Savings",
-  "dashboard.quarantine": "Quarantined reserve",
-  "dashboard.quarantineUntil": "Until {releaseDate}",
-  "dashboard.surplus": "Décimo surplus",
   "dashboard.cardDue": "Due {date}",
   "dashboard.leaksTitle": "Leaks",
   "dashboard.noLeaks": "No leaks this cycle.",
@@ -40,8 +37,6 @@ export const dashboard = {
   "dashboard.metric.netWorthChange": "Change in period",
   "dashboard.metric.leaks": "Detected leaks",
   "dashboard.term.checking": "Balance of the main checking account",
-  "dashboard.term.reserve":
-    "Carryover reserve held until its release date (0 without an active rule)",
   "dashboard.term.unpaid": "Expected amount of this cycle's obligations not paid yet",
   "dashboard.term.priorUnpaid": "Obligations from earlier cycles still unpaid",
   "dashboard.term.freeCash": "Free cash of this cycle",

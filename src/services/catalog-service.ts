@@ -18,12 +18,10 @@ import type {
   ChangeTemplateTypeInput,
   CreateAccountInput,
   CreateCardInput,
-  CreateRuleCarryoverInput,
   CreateSubscriptionInput,
   CreateTemplateInput,
   UpdateAccountInput,
   UpdateCardInput,
-  UpdateRuleCarryoverInput,
   UpdateSubscriptionInput,
   UpdateTemplateInput,
 } from "../core/schemas";
@@ -31,7 +29,6 @@ import type { AgathaDbHandle } from "../db/client";
 import {
   accounts,
   cards,
-  carryoverRules,
   cycleObligations,
   obligationTypes,
   recurringTemplates,
@@ -947,70 +944,5 @@ export class CatalogService {
       entityId: id,
     });
     return { id, isActive: false };
-  }
-
-  listCarryoverRules() {
-    return this.db.select().from(carryoverRules).all();
-  }
-
-  createCarryoverRule(input: CreateRuleCarryoverInput, actor = "user:ui") {
-    const item = { id: `rule-${crypto.randomUUID().slice(0, 8)}`, ...input };
-    this.db.insert(carryoverRules).values(item).run();
-    this.audit?.record({
-      actor,
-      action: "rule:create",
-      outcome: "ok",
-      entityType: "rule",
-      entityId: item.id,
-      details: item,
-    });
-    return item;
-  }
-
-  private requireCarryoverRule(id: string) {
-    const rule = this.db.select().from(carryoverRules).where(eq(carryoverRules.id, id)).get();
-    if (!rule) throw notFound("NOT_FOUND", `Carryover rule ${id} not found`);
-    return rule;
-  }
-
-  updateCarryoverRule(id: string, input: UpdateRuleCarryoverInput, actor = "user:ui") {
-    const existing = this.requireCarryoverRule(id);
-    this.db
-      .update(carryoverRules)
-      .set({
-        name: input.name ?? existing.name,
-        targetMonth: input.targetMonth ?? existing.targetMonth,
-        targetHalf: input.targetHalf ?? existing.targetHalf,
-        expectedCurrentCycleNetCents:
-          input.expectedCurrentCycleNetCents ?? existing.expectedCurrentCycleNetCents,
-        expectedNextCycleReserveCents:
-          input.expectedNextCycleReserveCents ?? existing.expectedNextCycleReserveCents,
-        releaseDay: input.releaseDay ?? existing.releaseDay,
-        isActive: input.isActive ?? existing.isActive,
-      })
-      .where(eq(carryoverRules.id, id))
-      .run();
-    this.audit?.record({
-      actor,
-      action: "rule:update",
-      outcome: "ok",
-      entityType: "rule",
-      entityId: id,
-      details: input,
-    });
-    return this.requireCarryoverRule(id);
-  }
-
-  deleteCarryoverRule(id: string, actor = "user:ui") {
-    this.requireCarryoverRule(id);
-    this.db.delete(carryoverRules).where(eq(carryoverRules.id, id)).run();
-    this.audit?.record({
-      actor,
-      action: "rule:delete",
-      outcome: "ok",
-      entityType: "rule",
-      entityId: id,
-    });
-    return { deleted: true, id };
   }
 }

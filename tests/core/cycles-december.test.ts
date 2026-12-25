@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   type RecurringTemplateInput,
-  computeCarryoverAllocation,
   computeCycleSummary,
   evaluateObligationDeadline,
   materializeCycleObligations,
@@ -170,7 +169,7 @@ const BASELINE_TEMPLATES: RecurringTemplateInput[] = [
   },
 ];
 
-describe("semi-monthly cycle math and Dec 15 carryover quarantine", () => {
+describe("semi-monthly cycle math", () => {
   test("computes Q15 ($430.34 -> $103.66 Free Cash) and Q30 ($388.49 -> $145.51 Free Cash)", () => {
     const q15Obligations = materializeCycleObligations(
       BASELINE_TEMPLATES,
@@ -182,7 +181,6 @@ describe("semi-monthly cycle math and Dec 15 carryover quarantine", () => {
       today: "2026-11-15",
       checkingBalanceCents: cents(53400),
       obligations: q15Obligations,
-      quarantinedCents: cents(0),
       discretionarySpentCents: cents(0),
     });
     expect(q15Summary.totalCommittedCents).toBe(cents(43034));
@@ -199,7 +197,6 @@ describe("semi-monthly cycle math and Dec 15 carryover quarantine", () => {
       today: "2026-11-30",
       checkingBalanceCents: cents(53400),
       obligations: q30Obligations,
-      quarantinedCents: cents(0),
       discretionarySpentCents: cents(0),
     });
     expect(q30Summary.totalCommittedCents).toBe(cents(38849));
@@ -211,48 +208,6 @@ describe("semi-monthly cycle math and Dec 15 carryover quarantine", () => {
     const nov = materializeCycleObligations(BASELINE_TEMPLATES, "2026-11-Q15", "2026-11-15");
     expect(oct.some((o) => o.templateId === "tpl-debit-annual")).toBe(true);
     expect(nov.some((o) => o.templateId === "tpl-debit-annual")).toBe(false);
-  });
-
-  test("quarantines $534.00 for Dec 30 and isolates Decimo surplus on Dec 15", () => {
-    const alloc = computeCarryoverAllocation({
-      payCycleId: "2026-12-Q15",
-      today: "2026-12-15",
-      actualDepositCents: cents(142800),
-      expectedCurrentCycleNetCents: cents(53400),
-      expectedNextCycleReserveCents: cents(53400),
-      releaseDate: "2026-12-30",
-    });
-
-    expect(alloc.currentCycleFundingCents).toBe(cents(53400));
-    expect(alloc.quarantinedReserveCents).toBe(cents(53400));
-    expect(alloc.surplusCents).toBe(cents(36000));
-    expect(alloc.isLocked).toBe(true);
-    expect(alloc.shortfallCents).toBe(cents(0));
-
-    // Released on Dec 30
-    const released = computeCarryoverAllocation({
-      payCycleId: "2026-12-Q15",
-      today: "2026-12-30",
-      actualDepositCents: cents(142800),
-      expectedCurrentCycleNetCents: cents(53400),
-      expectedNextCycleReserveCents: cents(53400),
-      releaseDate: "2026-12-30",
-    });
-    expect(released.isLocked).toBe(false);
-    expect(released.quarantinedReserveCents).toBe(cents(0));
-  });
-
-  test("handles deposit shortfall without negative surplus", () => {
-    const shortfall = computeCarryoverAllocation({
-      payCycleId: "2026-12-Q15",
-      today: "2026-12-15",
-      actualDepositCents: cents(90000),
-      expectedCurrentCycleNetCents: cents(53400),
-      expectedNextCycleReserveCents: cents(53400),
-      releaseDate: "2026-12-30",
-    });
-    expect(shortfall.surplusCents).toBe(cents(0));
-    expect(shortfall.shortfallCents).toBe(cents(16800));
   });
 
   test("enforces zero-sum transfer legs and computes physical balances", () => {
@@ -387,7 +342,6 @@ describe("semi-monthly cycle math and Dec 15 carryover quarantine", () => {
       today: "2026-12-22",
       checkingBalanceCents: cents(10000),
       obligations: obs,
-      quarantinedCents: cents(0),
       discretionarySpentCents: cents(0),
       priorCycleUnpaidCents: cents(1000),
     });
