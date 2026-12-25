@@ -28,7 +28,7 @@ export const Front: Story = {
     <CreditCard>
       <CreditCardFront>
         <CreditCardLogo>
-          <span className="font-semibold text-xs">Banco General</span>
+          <span className="font-semibold text-xs">Example Bank</span>
         </CreditCardLogo>
         <CreditCardChip />
         <CreditCardNumber className="absolute bottom-8 left-0">

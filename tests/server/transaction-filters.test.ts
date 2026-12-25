@@ -14,7 +14,7 @@ function seedExpenses(target: TestEnv) {
   const expenses = [
     { occurredOn: "2026-12-01", description: "Super 99 groceries", category: "Food" },
     { occurredOn: "2026-12-10", description: "Cable Onda internet", category: "Services" },
-    { occurredOn: "2026-12-16", description: "Riba Smith groceries", category: "Food" },
+    { occurredOn: "2026-12-16", description: "Corner Market groceries", category: "Food" },
     { occurredOn: "2026-12-20", description: "Uber ride", category: "Transport" },
   ];
   for (const expense of expenses) {
@@ -41,7 +41,7 @@ describe("GET /api/transactions filters", () => {
     expect(await descriptions("?from=2026-12-10&to=2026-12-16")).toEqual({
       status: 200,
       total: 2,
-      items: ["Riba Smith groceries", "Cable Onda internet"],
+      items: ["Corner Market groceries", "Cable Onda internet"],
     });
   });
 
@@ -49,7 +49,7 @@ describe("GET /api/transactions filters", () => {
     env = createTestEnv();
     seedExpenses(env);
     expect((await descriptions("?q=GROCERIES")).items).toEqual([
-      "Riba Smith groceries",
+      "Corner Market groceries",
       "Super 99 groceries",
     ]);
     expect((await descriptions("?q=transport")).items).toEqual(["Uber ride"]);
@@ -83,7 +83,7 @@ describe("GET /api/transactions filters", () => {
     expect(await descriptions("?from=2026-12-01&limit=1&offset=1")).toEqual({
       status: 200,
       total: 4,
-      items: ["Riba Smith groceries"],
+      items: ["Corner Market groceries"],
     });
   });
 

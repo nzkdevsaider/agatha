@@ -50,10 +50,10 @@ function render(recentMovements: TransactionRowView[]) {
 describe("AppSidebar recent movements", () => {
   test("shows how much each movement was, signed and colored by direction", () => {
     const html = render([
-      movement("tx-1", "Riba Smith groceries", -4083, "RealExpense"),
+      movement("tx-1", "Corner Market groceries", -4083, "RealExpense"),
       movement("tx-2", "Salary Q15", 137717, "Income"),
     ]);
-    expect(html).toContain("Riba Smith groceries");
+    expect(html).toContain("Corner Market groceries");
     expect(html).toMatch(/class="[^"]*text-danger[^"]*"[^>]*>-\$40\.83</);
     expect(html).toMatch(/class="[^"]*text-positive[^"]*"[^>]*>\$1,377\.17</);
   });

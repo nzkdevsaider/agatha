@@ -28,7 +28,7 @@ const messages: ChatMsg[] = [
   {
     id: "u-2",
     role: "user",
-    content: "Record a $42.10 grocery expense at Riba Smith.",
+    content: "Record a $42.10 grocery expense at Corner Market.",
     sentAt: "2026-12-18T15:19:40.000Z",
   },
   {
@@ -38,7 +38,11 @@ const messages: ChatMsg[] = [
     sentAt: "2026-12-18T15:20:00.000Z",
     toolsUsed: ["propose_transaction"],
     proposals: [
-      { id: "prop-1", summary: "Record $42.10 grocery expense at Riba Smith", status: "pending" },
+      {
+        id: "prop-1",
+        summary: "Record $42.10 grocery expense at Corner Market",
+        status: "pending",
+      },
     ],
   },
 ];
@@ -69,7 +73,7 @@ type Story = StoryObj<typeof meta>;
 
 export const WithPendingProposal: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await expect(canvas.getByText("Banco General Checking")).toBeVisible();
+    await expect(canvas.getByText("Example Bank Checking")).toBeVisible();
     await userEvent.click(
       canvas.getByRole("button", { name: new RegExp(`^${text("bell.reject")}`) }),
     );
@@ -94,7 +98,7 @@ export const BatchProposal: Story = {
                   accountId: "acc-checking",
                   amountCents: -4_210,
                   category: "Groceries",
-                  description: "Riba Smith",
+                  description: "Corner Market",
                   occurredOn: "2026-12-18",
                 },
                 {

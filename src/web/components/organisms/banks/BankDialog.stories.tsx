@@ -30,7 +30,7 @@ export const LongName: Story = {
   args: {
     target: {
       ...secondBank,
-      name: "Banco Nacional de Panama Cooperative Savings and Credit Association",
+      name: "Other Bank of Northern Cooperative Savings and Credit Association",
     },
   },
 };

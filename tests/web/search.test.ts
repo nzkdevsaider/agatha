@@ -8,8 +8,8 @@ describe("matchesSearch", () => {
   });
 
   test("needs every word of the query, in any order", () => {
-    expect(matchesSearch("Banco General Checking", "checking banco")).toBe(true);
-    expect(matchesSearch("Banco General Checking", "banco ahorros")).toBe(false);
+    expect(matchesSearch("Example Bank Checking", "checking bank")).toBe(true);
+    expect(matchesSearch("Example Bank Checking", "bank savings")).toBe(false);
   });
 
   test("matches any of several texts", () => {

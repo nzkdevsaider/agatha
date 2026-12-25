@@ -299,7 +299,7 @@ describe("MCP tools", () => {
     });
     const named = await client.callTool({
       name: "query_transactions",
-      arguments: { bank: "panama bank" },
+      arguments: { bank: "sample bank" },
     });
     expect(named.isError).toBeFalsy();
     expect(JSON.parse(textOf(named)).data.items).toHaveLength(1);

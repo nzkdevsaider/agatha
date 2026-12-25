@@ -24,7 +24,7 @@ describe("account and bank changes staged as proposals", () => {
         action: "update_accounts",
         data: {
           createBanks: ["Banistmo"],
-          bankRenames: [{ bankId: bank.id, name: "Banco General" }],
+          bankRenames: [{ bankId: bank.id, name: "Example Bank" }],
           createAccounts: [
             { name: "Ahorro viaje", type: "Savings", openingBalanceCents: 10000, bank: "Banistmo" },
           ],
@@ -53,7 +53,7 @@ describe("account and bank changes staged as proposals", () => {
       name: "Cuenta principal",
       accountNumber: "1234",
     });
-    expect(env.bankService.get(bank.id).name).toBe("Banco General");
+    expect(env.bankService.get(bank.id).name).toBe("Example Bank");
   });
 
   test("an update_accounts proposal for an unknown account is rejected when staged", () => {

@@ -14,7 +14,7 @@ const meta = {
       type: "RealExpense",
       amountCents: -4_210,
       category: "Groceries",
-      description: "Riba Smith Via Espana",
+      description: "Corner Market Via Espana",
       occurredOn: "2026-12-17",
       postedOn: "2026-12-17",
       payCycleId: "2026-12-Q15",

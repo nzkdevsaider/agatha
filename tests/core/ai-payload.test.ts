@@ -57,7 +57,7 @@ describe("enforcePayloadBudget", () => {
 describe("redactPii", () => {
   test("masks bank, last4 and bank transaction ids at any depth", () => {
     const redacted = redactPii({
-      accounts: [{ id: "acc-1", bank: "Panama Bank", last4: "1234", name: "Checking" }],
+      accounts: [{ id: "acc-1", bank: "Sample Bank", last4: "1234", name: "Checking" }],
       items: [{ id: "tx-1", externalFitId: "1142740412" }],
     });
     expect(redacted).toEqual({
@@ -88,7 +88,7 @@ describe("AI read endpoints", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ redactPii: false }),
     });
-    expect(await checkingBank()).toBe("Panama Bank");
+    expect(await checkingBank()).toBe("Sample Bank");
   });
 
   test("bank transaction ids are redacted from AI transaction reads", async () => {

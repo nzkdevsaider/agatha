@@ -19,7 +19,7 @@ const commits = {
       hash: "a".repeat(64),
       createdAt: "2026-12-21T15:00:00.000Z",
       movements: [
-        { ...leg, id: "tx-1", amountCents: -4210, description: "Riba Smith" },
+        { ...leg, id: "tx-1", amountCents: -4210, description: "Corner Market" },
         { ...leg, id: "tx-2", amountCents: -650, description: "Coffee" },
       ],
     },
@@ -55,7 +55,7 @@ export const Closed: Story = {};
 export const History: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: text("history.trigger") }));
-    await expect(await screen.findByText("Riba Smith, Coffee")).toBeInTheDocument();
+    await expect(await screen.findByText("Corner Market, Coffee")).toBeInTheDocument();
     await expect(screen.getByText(text("history.verified"))).toBeInTheDocument();
   },
 };

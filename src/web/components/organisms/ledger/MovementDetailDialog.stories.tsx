@@ -11,7 +11,7 @@ const groceries: TransactionRowView = {
   type: "RealExpense",
   amountCents: -4_210,
   category: "Groceries",
-  description: "Riba Smith groceries",
+  description: "Corner Market groceries",
   occurredOn: "2026-12-16",
   postedOn: "2026-12-16",
   payCycleId: "2026-12-Q30",
@@ -63,7 +63,7 @@ const expectVisibleTexts = (...texts: string[]) =>
   });
 
 export const RecordedInTheApp: Story = {
-  play: () => expectVisibleTexts(text("movement.origin.user"), "Banco General Checking"),
+  play: () => expectVisibleTexts(text("movement.origin.user"), "Example Bank Checking"),
 };
 
 export const ProposedByAgatha: Story = {
@@ -76,7 +76,7 @@ export const ProposedByAgatha: Story = {
             id: "prop-1",
             source: "ai",
             modelId: "gemma4",
-            summary: "Groceries at Riba Smith from the chat",
+            summary: "Groceries at Corner Market from the chat",
           },
         },
       }),
@@ -85,7 +85,7 @@ export const ProposedByAgatha: Story = {
   play: () =>
     expectVisibleTexts(
       text("movement.origin.ai", { model: "gemma4" }),
-      "Groceries at Riba Smith from the chat",
+      "Groceries at Corner Market from the chat",
     ),
 };
 

@@ -7,15 +7,15 @@ const meta = {
   component: MovementCard,
   parameters: { layout: "padded" },
   args: {
-    summary: "Record $42.10 grocery expense at Riba Smith",
+    summary: "Record $42.10 grocery expense at Corner Market",
     accessibleName: "grocery expense",
     rows: [
       { label: "Date", value: "2026-12-18", numeric: true },
-      { label: "Account", value: "Banco General Checking" },
+      { label: "Account", value: "Example Bank Checking" },
       { label: "Category", value: "Groceries" },
       { label: "Amount", value: "$42.10", numeric: true },
     ],
-    balanceLines: ["Banco General Checking: $2,450.90 → $2,408.80"],
+    balanceLines: ["Example Bank Checking: $2,450.90 → $2,408.80"],
     busyKind: null,
     disabled: false,
     onApprove: fn(),
@@ -63,7 +63,7 @@ export const LargeAmountAndLongText: Story = {
       { label: "Amount", value: "$1,234,567.89", numeric: true },
     ],
     balanceLines: [
-      "Banco General Checking: $1,500,000.00 → $265,432.11",
+      "Example Bank Checking: $1,500,000.00 → $265,432.11",
       "Emergency Savings: $12,500.00 → $12,500.00",
     ],
   },

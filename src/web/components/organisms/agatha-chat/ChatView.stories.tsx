@@ -8,7 +8,7 @@ const conversation: ChatMsg[] = [
   {
     id: "u-1",
     role: "user",
-    content: "Record a $42.10 grocery expense at Riba Smith.",
+    content: "Record a $42.10 grocery expense at Corner Market.",
     sentAt: "2026-12-18T15:19:40.000Z",
   },
   {
@@ -17,7 +17,11 @@ const conversation: ChatMsg[] = [
     content: "I staged that expense for your approval.",
     sentAt: "2026-12-18T15:20:00.000Z",
     proposals: [
-      { id: "prop-1", summary: "Record $42.10 grocery expense at Riba Smith", status: "pending" },
+      {
+        id: "prop-1",
+        summary: "Record $42.10 grocery expense at Corner Market",
+        status: "pending",
+      },
     ],
   },
 ];
@@ -161,8 +165,8 @@ export const DuplicatesLeftOut: Story = {
               accountId: "acc-checking",
               amountCents: -4210,
               occurredOn: "2026-12-18",
-              description: "Riba Smith",
-              match: { description: "Riba Smith", occurredOn: "2026-12-17", pending: false },
+              description: "Corner Market",
+              match: { description: "Corner Market", occurredOn: "2026-12-17", pending: false },
             },
           ],
         },
