@@ -6,8 +6,6 @@ import {
   formatCivilDate,
   getCycleDateWindow,
   getPayCycleForDate,
-  makeCivilDate,
-  parsePayCycleId,
   prevPayCycle,
 } from "../core/calendar";
 import { lastFourDigits } from "../core/credit-card";
@@ -17,11 +15,9 @@ import {
   projectedCardDebtCents,
 } from "../core/credit-card";
 import {
-  type CarryoverAllocationResult,
   type MaterializedObligation,
   type ObligationStatus,
   type RecurringTemplateInput,
-  computeCarryoverAllocation,
   computeCycleSummary,
   evaluateObligationDeadline,
   isObligationPaid,
@@ -43,7 +39,6 @@ import {
   accounts,
   auditEvents,
   cards,
-  carryoverRules,
   cycleObligations,
   mutationProposals,
   obligationTypes,
@@ -387,38 +382,6 @@ export class QueryProjectionService {
     return result;
   }
 
-  private computeActiveCarryover(
-    payCycleId: PayCycleId,
-    today: CivilDate,
-  ): CarryoverAllocationResult | null {
-    const parsed = parsePayCycleId(payCycleId);
-    const rules = this.handle.db.select().from(carryoverRules).all();
-    const matching = rules.find(
-      (r) => r.isActive && r.targetMonth === parsed.month && r.targetHalf === parsed.half,
-    );
-    if (!matching) return null;
-
-    const cycleIncomeRows = this.handle.db
-      .select()
-      .from(transactions)
-      .where(and(eq(transactions.payCycleId, payCycleId), notReverted))
-      .all()
-      .filter((t) => t.type === "Income");
-
-    const actualDeposit = cycleIncomeRows.reduce((acc, row) => acc + row.amountCents, 0);
-    if (actualDeposit <= 0) return null;
-
-    const releaseDate = makeCivilDate(parsed.year, parsed.month, matching.releaseDay);
-    return computeCarryoverAllocation({
-      payCycleId,
-      today,
-      actualDepositCents: cents(actualDeposit),
-      expectedCurrentCycleNetCents: cents(matching.expectedCurrentCycleNetCents),
-      expectedNextCycleReserveCents: cents(matching.expectedNextCycleReserveCents),
-      releaseDate,
-    });
-  }
-
   getCycleSummary(params?: {
     payCycleId?: PayCycleId;
     today?: CivilDate;
@@ -434,8 +397,6 @@ export class QueryProjectionService {
     const accountRows = this.handle.db.select().from(accounts).all();
     const obligations = this.ensureCycleObligations(payCycleId, today);
     const previousPending = this.getPendingPreviousObligations(payCycleId, today, forAi ? 10 : 50);
-    const carryover = this.computeActiveCarryover(payCycleId, today);
-    const quarantinedCents = carryover?.quarantinedReserveCents ?? cents(0);
 
     const obligationTxIds = new Set(
       obligations.map((o) => o.transactionId).filter((id): id is string => id !== null),
@@ -462,7 +423,6 @@ export class QueryProjectionService {
       today,
       checkingBalanceCents: balances["acc-checking"] ?? cents(0),
       obligations,
-      quarantinedCents,
       discretionarySpentCents: cents(discretionarySpent),
       priorCycleUnpaidCents: previousPending.totalUnpaidCents,
     });
@@ -548,7 +508,6 @@ export class QueryProjectionService {
       window: getCycleDateWindow(payCycleId),
       ledgerRevision: this.ledgerService.getLedgerRevision(),
       summary,
-      carryover,
       accounts: formattedAccounts,
       obligations,
       pendingPreviousObligations: previousPending.items,

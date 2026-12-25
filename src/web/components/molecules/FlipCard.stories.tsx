@@ -10,7 +10,7 @@ const meta = {
     front: <p className="font-semibold text-3xl tabular-nums">$1,204.50</p>,
     back: (
       <p className="text-muted-foreground text-sm">
-        Checking balance minus the reserve and the unpaid obligations of this cycle.
+        Checking balance minus the unpaid obligations of this cycle.
       </p>
     ),
   },

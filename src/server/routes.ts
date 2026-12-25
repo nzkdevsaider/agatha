@@ -24,7 +24,6 @@ import {
   CreateCardInputSchema,
   CreateCategoryInputSchema,
   CreateProposalRequestSchema,
-  CreateRuleCarryoverInputSchema,
   CreateSubscriptionInputSchema,
   CreateTemplateInputSchema,
   CreateTransactionInputSchema,
@@ -48,7 +47,6 @@ import {
   UpdateBankInputSchema,
   UpdateCardInputSchema,
   UpdateCategoryInputSchema,
-  UpdateRuleCarryoverInputSchema,
   UpdateSubscriptionInputSchema,
   UpdateTemplateInputSchema,
 } from "../core/schemas";
@@ -416,22 +414,6 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
     const body = ChangeTemplateTypeInputSchema.parse(await c.req.json());
     return c.json(catalog.changeTemplateType(c.req.param("id"), body));
   });
-
-  app.get("/api/rules", (c) => c.json({ carryoverRules: catalog.listCarryoverRules() }));
-
-  app.post("/api/rules/carryover", async (c) => {
-    const body = CreateRuleCarryoverInputSchema.parse(await c.req.json());
-    return c.json({ item: catalog.createCarryoverRule(body) }, 201);
-  });
-
-  app.patch("/api/rules/carryover/:id", async (c) => {
-    const body = UpdateRuleCarryoverInputSchema.parse(await c.req.json());
-    return c.json({ item: catalog.updateCarryoverRule(c.req.param("id"), body) }, 200);
-  });
-
-  app.delete("/api/rules/carryover/:id", (c) =>
-    c.json(catalog.deleteCarryoverRule(c.req.param("id")), 200),
-  );
 
   app.delete("/api/templates/:id", (c) => c.json(catalog.deactivateTemplate(c.req.param("id"))));
 

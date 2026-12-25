@@ -97,13 +97,13 @@ describe("AuditService & /api/audit traceability for human, AI, and system actio
         captureToken: "audit-secret",
       });
 
-      // Trigger an HTTP error (invalid rule payload) and confirm it is audited
-      const badRule = await app.request("/api/rules/carryover", {
+      // Trigger an HTTP error (invalid payload) and confirm it is audited
+      const badPayload = await app.request("/api/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: "" }),
       });
-      expect(badRule.status).toBe(400);
+      expect(badPayload.status).toBe(400);
 
       // Query /api/audit filtered by outcome=error
       const errRes = await app.request("/api/audit?outcome=error");
@@ -112,7 +112,7 @@ describe("AuditService & /api/audit traceability for human, AI, and system actio
         items: Array<{ actor: string; action: string; outcome: string; errorCode: string | null }>;
       };
       expect(errBody.items.some((e) => e.action === "ai_tool:propose_mutation")).toBe(true);
-      expect(errBody.items.some((e) => e.action === "POST /api/rules/carryover")).toBe(true);
+      expect(errBody.items.some((e) => e.action === "POST /api/templates")).toBe(true);
 
       // Query /api/audit filtered by actor=ai
       const aiRes = await app.request("/api/audit?actor=ai");

@@ -14,7 +14,7 @@ export const settings = {
   "settings.data.wipe": "Delete everything",
   "settings.data.confirmTitle": "Delete everything for good?",
   "settings.data.confirmDescription":
-    "Movements, history, accounts, categories, rules, receipts, settings, the AI key and every backup will be deleted. There is no way to recover them.",
+    "Movements, history, accounts, categories, receipts, settings, the AI key and every backup will be deleted. There is no way to recover them.",
   "settings.data.word": "DELETE",
   "settings.data.typeWord": "Type {word} to confirm",
   "settings.data.cancel": "Cancel",

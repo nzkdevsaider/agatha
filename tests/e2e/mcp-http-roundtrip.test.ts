@@ -60,15 +60,12 @@ describe("E2E round-trip: HTTP capture + obligation pay + proposal approval + MC
     });
     expect(depRes.status).toBe(201);
 
-    // 2. Load dashboard and verify $534.00 quarantine + $360.00 Decimo surplus
+    // 2. Load dashboard
     const dash = (await (
       await app.request("http://127.0.0.1:3001/api/dashboard?today=2026-12-15")
     ).json()) as {
-      carryover: { quarantinedReserveCents: number; surplusCents: number };
       obligations: Array<{ id: string; templateId: string }>;
     };
-    expect(dash.carryover.quarantinedReserveCents).toBe(53400);
-    expect(dash.carryover.surplusCents).toBe(36000);
 
     // 3. Pay Electricity obligation at $9.10 (+$1.60 over baseline)
     const elec = dash.obligations.find((o) => o.templateId === "tpl-electricity");

@@ -38,7 +38,6 @@ describe("obligations paid from a savings account", () => {
       today: "2026-12-30",
       checkingBalanceCents: cents(50000),
       obligations: materializeCycleObligations(templates, "2026-12-Q30", "2026-12-30"),
-      quarantinedCents: cents(0),
       discretionarySpentCents: cents(0),
     });
     expect(summary.totalCommittedCents).toBe(cents(31499));
@@ -56,7 +55,6 @@ describe("obligations paid from a savings account", () => {
         "2026-12-Q30",
         "2026-12-30",
       ),
-      quarantinedCents: cents(0),
       discretionarySpentCents: cents(0),
     });
     expect(summary.unpaidCommittedCents).toBe(cents(31499));

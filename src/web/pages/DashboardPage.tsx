@@ -511,23 +511,13 @@ function SectionBody({
 
 function BalancesSection({ dashboard }: { dashboard: DashboardView }) {
   const { t, money, date, secret } = useI18n();
-  const { summary, accounts, creditCards, carryover } = dashboard;
+  const { accounts, creditCards } = dashboard;
   const checking = accounts.find((account) => account.type === "Checking");
   const savings = accounts.find((account) => account.type === "Savings");
   return (
     <dl className="divide-y text-sm">
       <BalanceRow label={t("dashboard.checking")} value={money(checking?.balanceCents ?? 0)} />
       <BalanceRow label={t("dashboard.savings")} value={money(savings?.balanceCents ?? 0)} />
-      {carryover && (
-        <BalanceRow
-          label={t("dashboard.quarantine")}
-          value={money(summary.quarantinedCents)}
-          note={t("dashboard.quarantineUntil", { releaseDate: date(carryover.releaseDate) })}
-        />
-      )}
-      {carryover && carryover.surplusCents > 0 && (
-        <BalanceRow label={t("dashboard.surplus")} value={money(carryover.surplusCents)} />
-      )}
       {creditCards.map((card) => (
         <BalanceRow
           key={card.accountId}

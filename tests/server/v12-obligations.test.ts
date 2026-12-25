@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createAgathaApp } from "../../src/server/routes";
 import { createTestEnv } from "../helpers/test-env";
 
-describe("v1.2: extensible obligations, grace windows, virtual tentative movements, & dedicated rules", () => {
+describe("v1.2: extensible obligations, grace windows, virtual tentative movements", () => {
   test("virtual tentative movements stay read-only on GET, survive template edits after dismiss, and prevent double payment", async () => {
     const env = createTestEnv();
     try {
@@ -114,7 +114,7 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
     }
   });
 
-  test("custom obligation types, Cards account provisioning/linking, and dedicated Rules CRUD with AuthGuard", async () => {
+  test("custom obligation types, Cards account provisioning/linking, and AuthGuard", async () => {
     const env = createTestEnv();
     try {
       const app = createAgathaApp({
@@ -221,63 +221,15 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
       ).items.length;
       expect(accountsAfter).toBe(accountsBefore);
 
-      // Dedicated Rules CRUD + AuthGuard protection on proxied requests
-      const blockedRule = await app.request("/api/rules/carryover", {
+      const blocked = await app.request("/api/templates", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "CF-Connecting-IP": "1.2.3.4",
         },
-        body: JSON.stringify({
-          name: "Unauthorized Rule",
-          targetMonth: 6,
-          targetHalf: "Q15",
-          expectedCurrentCycleNetCents: 53400,
-          expectedNextCycleReserveCents: 53400,
-          releaseDay: 30,
-        }),
+        body: JSON.stringify({ name: "Unauthorized Template" }),
       });
-      expect(blockedRule.status).toBe(403);
-
-      const createRule = await app.request("/api/rules/carryover", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: "Mid-Year Reserve",
-          targetMonth: 6,
-          targetHalf: "Q15",
-          expectedCurrentCycleNetCents: 53400,
-          expectedNextCycleReserveCents: 20000,
-          releaseDay: 30,
-        }),
-      });
-      expect(createRule.status).toBe(201);
-      const createdRule = (await createRule.json()) as { item: { id: string; isActive: boolean } };
-
-      const patchRule = await app.request(`/api/rules/carryover/${createdRule.item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: false }),
-      });
-      expect(patchRule.status).toBe(200);
-      expect(((await patchRule.json()) as { item: { isActive: boolean } }).item.isActive).toBe(
-        false,
-      );
-
-      const renameRule = await app.request(`/api/rules/carryover/${createdRule.item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Renamed Reserve" }),
-      });
-      expect(renameRule.status).toBe(200);
-      expect(
-        ((await renameRule.json()) as { item: { name: string; isActive: boolean } }).item,
-      ).toMatchObject({ name: "Renamed Reserve", isActive: false });
-
-      const delRule = await app.request(`/api/rules/carryover/${createdRule.item.id}`, {
-        method: "DELETE",
-      });
-      expect(delRule.status).toBe(200);
+      expect(blocked.status).toBe(403);
     } finally {
       env.cleanup();
     }

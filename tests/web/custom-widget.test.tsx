@@ -14,7 +14,6 @@ import { I18nProvider } from "../../src/web/i18n";
 const facts: DashboardFacts = {
   summary: {
     freeCashCents: 26100,
-    quarantinedCents: 0,
     unpaidCommittedCents: 12000,
     priorCycleUnpaidCents: 0,
     totalCommittedCents: 20000,

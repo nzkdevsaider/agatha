@@ -16,7 +16,7 @@ export const settings: Record<keyof typeof source, string> = {
   "settings.data.wipe": "Borrar todo",
   "settings.data.confirmTitle": "¿Borrar todo definitivamente?",
   "settings.data.confirmDescription":
-    "Se borrarán movimientos, historial, cuentas, categorías, reglas, recibos, ajustes, la clave de IA y todos los backups. No hay forma de recuperarlos.",
+    "Se borrarán movimientos, historial, cuentas, categorías, recibos, ajustes, la clave de IA y todos los backups. No hay forma de recuperarlos.",
   "settings.data.word": "BORRAR",
   "settings.data.typeWord": "Escriba {word} para confirmar",
   "settings.data.cancel": "Cancelar",

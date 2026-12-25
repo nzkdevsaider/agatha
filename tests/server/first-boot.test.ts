@@ -36,7 +36,7 @@ describe("first boot", () => {
     seedAgathaDb(fresh);
     seedAgathaDb(fresh);
     expect(isEmptied(fresh)).toBe(true);
-    for (const table of ["accounts", "banks", "recurring_templates", "carryover_rules"]) {
+    for (const table of ["accounts", "banks", "recurring_templates"]) {
       expect([table, count(fresh, table)]).toEqual([table, 0]);
     }
     expect(count(fresh, "obligation_types")).toBe(4);

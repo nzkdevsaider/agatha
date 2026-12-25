@@ -109,17 +109,6 @@ export interface SubscriptionInput {
   maxGraceDays?: number;
 }
 
-export interface CarryoverRuleView {
-  id: string;
-  name: string;
-  targetMonth: number;
-  targetHalf: "Q15" | "Q30";
-  expectedCurrentCycleNetCents: number;
-  expectedNextCycleReserveCents: number;
-  releaseDay: number;
-  isActive: boolean;
-}
-
 export interface TemplateView {
   id: string;
   name: string;
@@ -274,21 +263,11 @@ export interface DashboardView {
     totalCommittedCents: number;
     unpaidCommittedCents: number;
     priorCycleUnpaidCents: number;
-    quarantinedCents: number;
     availableCheckingCents: number;
     freeCashCents: number;
     remainingDays: number;
     dailyAllowanceCents: number;
   };
-  carryover: {
-    payCycleId: string;
-    currentCycleFundingCents: number;
-    quarantinedReserveCents: number;
-    surplusCents: number;
-    shortfallCents: number;
-    isLocked: boolean;
-    releaseDate: string;
-  } | null;
   accounts: AccountView[];
   obligations: ObligationView[];
   pendingPreviousObligations: ObligationView[];
@@ -817,42 +796,6 @@ export const api = {
         body: JSON.stringify({ expectedRevision }),
       },
     ),
-  getRules: () => requestJson<{ carryoverRules: CarryoverRuleView[] }>("/api/rules"),
-  createCarryoverRule: (body: {
-    name: string;
-    targetMonth: number;
-    targetHalf: "Q15" | "Q30";
-    expectedCurrentCycleNetCents: number;
-    expectedNextCycleReserveCents: number;
-    releaseDay: number;
-    isActive?: boolean;
-  }) =>
-    requestJson<{ item: CarryoverRuleView }>("/api/rules/carryover", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  updateCarryoverRule: (
-    id: string,
-    body: Partial<{
-      name: string;
-      targetMonth: number;
-      targetHalf: "Q15" | "Q30";
-      expectedCurrentCycleNetCents: number;
-      expectedNextCycleReserveCents: number;
-      releaseDay: number;
-      isActive: boolean;
-    }>,
-  ) =>
-    requestJson<{ item: CarryoverRuleView }>(`/api/rules/carryover/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  deleteCarryoverRule: (id: string) =>
-    requestJson<{ deleted: boolean; id: string }>(`/api/rules/carryover/${id}`, {
-      method: "DELETE",
-    }),
   getTransactions: (params?: {
     payCycleId?: string;
     type?: string;

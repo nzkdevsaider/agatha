@@ -149,7 +149,7 @@ describe("dashboard layout", () => {
     const described = service.describe(today);
     const freeCash = described.widgets.find((widget) => widget.id === "free-cash");
     expect(freeCash?.kind).toBe("metric");
-    expect(freeCash?.explanation).toMatch(/^L = C − Q − U − P = /);
+    expect(freeCash?.explanation).toMatch(/^L = C − U − P = /);
     expect(freeCash?.verified).toBe(true);
     const chart = described.widgets.find((widget) => widget.id === "forecast-chart");
     expect(chart?.explanation).toContain("projectedFree = income − committed");
@@ -181,7 +181,7 @@ describe("dashboard layout", () => {
     const described = service.describe("2026-12-16");
     const custom = described.widgets.find((widget) => widget.id === "free-cash");
     expect(custom).toMatchObject({ kind: "custom", title: "Efectivo libre", verified: true });
-    expect(custom?.explanation).toMatch(/^L = C − Q − U − P = /m);
+    expect(custom?.explanation).toMatch(/^L = C − U − P = /m);
     expect(custom?.explanation).toMatch(/^R = N = /m);
     expect(custom?.explanation).toContain('"MetricLine"');
     const committed = described.widgets.find((widget) => widget.id === "committed");

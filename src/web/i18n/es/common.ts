@@ -10,7 +10,6 @@ export const common: Record<keyof typeof source, string> = {
   "nav.movements": "Movimientos",
   "nav.audit": "Registro de auditoría",
   "nav.skipToContent": "Saltar al contenido",
-  "nav.rules": "Reglas",
   "cycle.daysLeft.one": "Queda {count} día",
   "cycle.daysLeft.other": "Quedan {count} días",
   "cycle.daysLeftShort": "{count} d",

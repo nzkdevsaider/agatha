@@ -8,7 +8,6 @@ export const common = {
   "nav.movements": "Movements",
   "nav.audit": "Audit log",
   "nav.skipToContent": "Skip to content",
-  "nav.rules": "Rules",
   "cycle.daysLeft.one": "{count} day left",
   "cycle.daysLeft.other": "{count} days left",
   "cycle.daysLeftShort": "{count}d",

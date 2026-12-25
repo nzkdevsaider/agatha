@@ -11,7 +11,6 @@ import { movementsModule } from "./movements";
 import { notificationsModule } from "./notifications";
 import { obligationsModule } from "./obligations";
 import { proposalsModule } from "./proposals";
-import { rulesModule } from "./rules";
 import { settingsModule } from "./settings";
 import type { AgathaModule, ModuleDeps, ModuleTool, NotificationDeps } from "./types";
 
@@ -21,7 +20,6 @@ export const agathaModules: AgathaModule[] = [
   movementsModule,
   accountsModule,
   categoriesModule,
-  rulesModule,
   proposalsModule,
   auditModule,
   notificationsModule,

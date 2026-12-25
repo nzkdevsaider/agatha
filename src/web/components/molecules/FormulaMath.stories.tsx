@@ -7,14 +7,13 @@ const freeCash: MetricEvaluation = {
   symbol: "F",
   unit: "usd",
   description: "Free cash of this cycle",
-  value: 120_450,
+  value: 173_850,
   verified: true,
   expr: {
     kind: "op",
     op: "−",
     args: [
       { kind: "term", id: "checking" },
-      { kind: "term", id: "reserve" },
       { kind: "term", id: "unpaid" },
     ],
   },
@@ -26,14 +25,6 @@ const freeCash: MetricEvaluation = {
       description: "Balance of the main checking account",
       sources: ["accounts"],
       value: 245_090,
-    },
-    {
-      id: "reserve",
-      symbol: "R",
-      unit: "usd",
-      description: "Reserved amount",
-      sources: ["forecast"],
-      value: 53_400,
     },
     {
       id: "unpaid",
@@ -48,7 +39,7 @@ const freeCash: MetricEvaluation = {
       ],
     },
   ],
-  text: "F = C − R − U",
+  text: "F = C − U",
 };
 
 const meta = {
@@ -101,7 +92,7 @@ export const DailyAllowance: Story = {
           unit: "usd",
           description: "Free cash",
           sources: ["forecast"],
-          value: 120_450,
+          value: 173_850,
         },
         {
           id: "remainingDays",

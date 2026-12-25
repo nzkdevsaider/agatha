@@ -8,9 +8,6 @@ export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.balancesTitle": "Saldos",
   "dashboard.checking": "Cuenta corriente",
   "dashboard.savings": "Ahorro",
-  "dashboard.quarantine": "Reserva en cuarentena",
-  "dashboard.quarantineUntil": "Hasta el {releaseDate}",
-  "dashboard.surplus": "Excedente del décimo",
   "dashboard.cardDue": "Vence el {date}",
   "dashboard.leaksTitle": "Fugas",
   "dashboard.noLeaks": "Sin fugas en este ciclo.",
@@ -42,8 +39,6 @@ export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.metric.netWorthChange": "Cambio en el período",
   "dashboard.metric.leaks": "Fugas detectadas",
   "dashboard.term.checking": "Saldo de la cuenta corriente principal",
-  "dashboard.term.reserve":
-    "Reserva de arrastre retenida hasta su fecha de liberación (0 sin regla activa)",
   "dashboard.term.unpaid": "Monto esperado de las obligaciones de este ciclo aún sin pagar",
   "dashboard.term.priorUnpaid": "Obligaciones de ciclos anteriores aún sin pagar",
   "dashboard.term.freeCash": "Efectivo libre de este ciclo",
