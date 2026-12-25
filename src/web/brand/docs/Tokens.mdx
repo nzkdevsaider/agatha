@@ -1,28 +1,42 @@
 import { Meta } from "@storybook/addon-docs/blocks";
-import { RadiusScale, SwatchGrid, WipBanner } from "../BrandBlocks";
+import { RadiusScale, SwatchGrid } from "../BrandBlocks";
 
 <Meta title="Brand/Tokens" />
 
 # Design tokens
 
-<WipBanner />
-
 Tokens live as CSS variables in `src/web/index.css` (`:root` and `.dark`) and are exposed to Tailwind through `@theme inline`.
 Use the semantic utility (`bg-primary`, `text-muted-foreground`), never a raw color.
 
+A token named `x-foreground` is the text or icon color that goes on top of `x`. Use them in pairs.
+
 ## Surface and text
 
-<SwatchGrid tokens={["background", "foreground", "card", "popover", "muted", "muted-foreground", "border", "ring"]} />
+The page, raised surfaces, secondary text and the lines between them. `input` is the border of form controls and `ring` the focus outline.
+
+<SwatchGrid tokens={["background", "foreground", "card", "popover", "muted", "muted-foreground", "border", "input", "ring"]} />
 
 ## Intent
 
-<SwatchGrid tokens={["primary", "primary-foreground", "secondary", "accent", "destructive", "positive", "warning", "sidebar-primary"]} />
+`primary` marks the main action, selection and state. `destructive` is for irreversible actions and errors, `positive` for money in and `warning` for what needs attention.
+
+<SwatchGrid tokens={["primary", "primary-foreground", "secondary", "secondary-foreground", "accent", "accent-foreground", "destructive", "positive", "warning"]} />
+
+## Sidebar
+
+Used only by the navigation sidebar.
+
+<SwatchGrid tokens={["sidebar", "sidebar-foreground", "sidebar-accent", "sidebar-border"]} />
 
 ## Data series
 
-<SwatchGrid tokens={["series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8"]} />
+For charts and data marks only, never for interface chrome. Assign them in order. `chart-2` is the single-color mark of charts.
+
+<SwatchGrid tokens={["series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8", "chart-2"]} />
 
 ## Dark mode
+
+Every token has a dark value under the `.dark` class.
 
 <SwatchGrid dark tokens={["background", "foreground", "card", "primary", "muted-foreground", "destructive", "positive", "warning"]} />
 

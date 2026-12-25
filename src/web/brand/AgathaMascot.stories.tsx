@@ -4,6 +4,7 @@ import { AgathaMascot } from "./AgathaMascot";
 const meta = {
   title: "Brand/Mascot",
   component: AgathaMascot,
+  tags: ["!autodocs"],
   args: { mood: "hello", className: "size-32" },
 } satisfies Meta<typeof AgathaMascot>;
 

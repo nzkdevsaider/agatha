@@ -1,17 +1,24 @@
 import { Meta } from "@storybook/addon-docs/blocks";
 import { AgathaWordmark } from "../AgathaLogo";
-import { WipBanner } from "../BrandBlocks";
 
 <Meta title="Brand/Overview" />
 
 # Agatha brand guideline
 
-<WipBanner />
-
 <div className="sb-unstyled my-6"><AgathaWordmark className="h-14" /></div>
 
 Agatha is a local-first money companion.
-This guideline is the sandbox where the visual identity grows from the shadcn baseline into something of its own.
+This guideline describes the visual identity and voice the app ships with.
+
+## In this guideline
+
+- [Logo](?path=/docs/brand-logo--docs): wordmark, mark, app icon and handwriting animation.
+- [Mascot](?path=/docs/brand-mascot--mascot): the four moods and when to use them.
+- [Typography](?path=/docs/brand-typography--docs): families, text styles and figures.
+- [Tokens](?path=/docs/brand-tokens--docs): color and radius.
+- [Iconography and motion](?path=/docs/brand-iconography-and-motion--docs): icon sizes, durations and easing.
+- [Voice and tone](?path=/docs/brand-voice-and-tone--docs): how Agatha writes.
+- [Screens](?path=/docs/brand-screens--docs): rules for system screens.
 
 ## How the library is organized
 
@@ -21,8 +28,9 @@ This guideline is the sandbox where the visual identity grows from the shadcn ba
 - **Templates**: page shells without data (`src/web/components/templates`).
 - **Pages**: real screens in `src/web/pages`, wired to the API. Not in Storybook.
 
-## Principles (placeholder)
+## Principles
 
 - Calm numbers: money is always dense, aligned and `tabular-nums`.
 - Clear next step: every screen answers "what do I pay next?".
 - AI is a guest: AI proposes, the human approves.
+- Local by default: the data stays on the user's machine, and no account or cloud service is required.

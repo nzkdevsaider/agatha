@@ -1,0 +1,49 @@
+import { Canvas, Meta } from "@storybook/addon-docs/blocks";
+import * as MascotStories from "../AgathaMascot.stories";
+
+<Meta of={MascotStories} />
+
+# Mascot
+
+The mascot is the astroid with a face. It keeps the user company while Agatha is being set up.
+
+## Moods
+
+Pick the mood from what is happening, not for decoration.
+
+### Hello
+
+Greets the user on the first onboarding step.
+
+<Canvas of={MascotStories.Hello} />
+
+### Listening
+
+Waits for the user's input. It is the default mood.
+
+<Canvas of={MascotStories.Listening} />
+
+### Thinking
+
+Shown while Agatha is generating something.
+
+<Canvas of={MascotStories.Thinking} />
+
+### Happy
+
+A result is ready or the setup is done.
+
+<Canvas of={MascotStories.Happy} />
+
+## Usage
+
+- In React use `AgathaMascot` (`src/web/brand/AgathaMascot.tsx`). The body takes `primary` and the face `primary-foreground`.
+- It is decorative (`aria-hidden`): the text next to it must carry the whole message.
+- One mascot per screen, at `size-28` in the onboarding.
+- With reduced motion it stays still.
+
+## Mascot, AstroidIcon or logo
+
+- **Mascot**: onboarding and other moments where Agatha talks to the user.
+- **AstroidIcon**: any AI interaction inside the interface.
+- **Logo**: identifies the product.

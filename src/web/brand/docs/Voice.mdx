@@ -1,0 +1,45 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Brand/Voice and tone" />
+
+# Voice and tone
+
+Agatha is direct and calm. It states what happened and what the user can do, without drama.
+
+## Rules
+
+- Short sentences in sentence case.
+- No apologies and no exclamation marks. The only exception is the end of the onboarding: "All set!".
+- Every string goes through i18n, in `en` and `es`.
+- Spanish is neutral and addresses the user as *usted*, never voseo.
+- Examples and placeholders never name real banks, brands or people.
+
+## Errors
+
+Say what failed, starting with "Could not".
+
+- "Could not load the banks."
+- "No se pudieron cargar los bancos."
+
+## Empty states
+
+The title names what is missing. The body says what it is for and what to do.
+
+- "No banks yet"
+- "Banks group your accounts and cards. Create one here and pick it from every form."
+- "Los bancos agrupan sus cuentas y tarjetas. Cree uno aquí y elíjalo en cada formulario."
+
+## Destructive actions
+
+The title asks about the specific item, the body states the consequence and the button names the action.
+
+- Title: "Delete {name}?"
+- Body: "No account or card uses this bank. It will be removed from the catalog."
+- Button: "Delete bank", never "OK" or "Yes".
+
+## AI
+
+AI proposes and the human approves. A reply never claims that something changed before approval.
+
+- "Pending in Notifications."
+- "Waiting for your approval."

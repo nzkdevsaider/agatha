@@ -1,20 +1,21 @@
 import { Meta } from "@storybook/addon-docs/blocks";
-import { TypeScale, WipBanner } from "../BrandBlocks";
+import { TypeScale } from "../BrandBlocks";
 
 <Meta title="Brand/Typography" />
 
 # Typography
 
-<WipBanner />
-
-- **Body, UI and figures**: Geist Variable, `font-sans`.
-- **Headings**: Roboto Variable, `font-heading`.
+- **Geist Variable** (`font-sans`): body, UI, screen titles and figures.
+- **Roboto Variable** (`font-heading`): titles inside shadcn surfaces (dialog, alert dialog, sheet, drawer, card and empty state).
 
 Both are self-hosted through `@fontsource-variable` and imported in `src/web/index.css`.
+
+## Text styles
 
 <TypeScale />
 
 ## Rules
 
+- Weight 500 for titles, 600 for figures.
 - Every amount, date and count uses `tabular-nums` so columns align.
 - Headings are short; sentence case, no trailing period.

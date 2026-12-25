@@ -3,14 +3,6 @@ import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { AgathaMark, AgathaWordmark } from "./AgathaLogo";
 
-export function WipBanner() {
-  return (
-    <div className="sb-unstyled my-4 rounded-lg border border-dashed border-warning/60 bg-warning/10 px-4 py-3 text-sm text-foreground">
-      Work in progress. The logo is official; the rest of this guideline is still a draft.
-    </div>
-  );
-}
-
 export function LogoBoard() {
   return (
     <div className="sb-unstyled my-4 grid gap-4 sm:grid-cols-2">
@@ -30,6 +22,10 @@ export function LogoBoard() {
         <span className="text-sm text-muted-foreground">
           AstroidIcon marks every AI interaction
         </span>
+      </div>
+      <div className="flex min-h-32 items-center justify-center gap-4 rounded-xl border bg-background sm:col-span-2">
+        <img src="/icon.svg" alt="Agatha app icon" className="size-20" />
+        <span className="text-sm text-muted-foreground">App icon</span>
       </div>
     </div>
   );
@@ -71,20 +67,29 @@ export function SwatchGrid({ tokens, dark = false }: { tokens: string[]; dark?: 
 
 export function TypeScale() {
   const rows = [
-    { label: "Display / text-3xl", className: "font-heading text-3xl font-semibold" },
-    { label: "Heading / text-xl", className: "font-heading text-xl font-semibold" },
-    { label: "Title / text-base", className: "font-heading text-base font-medium" },
-    { label: "Body / text-sm", className: "font-sans text-sm" },
-    { label: "Caption / text-xs", className: "font-sans text-xs text-muted-foreground" },
-    { label: "Figures / tabular-nums", className: "font-sans text-xl tabular-nums" },
+    {
+      label: "Main figure",
+      className: "text-3xl font-semibold tabular-nums",
+      sample: "$1,234,567.89",
+    },
+    { label: "Step title", className: "text-lg font-medium", sample: "Choose your currency" },
+    { label: "Dialog title", className: "font-heading text-base font-medium", sample: "New bank" },
+    {
+      label: "Screen title",
+      className: "text-sm font-medium text-muted-foreground",
+      sample: "Accounts",
+    },
+    { label: "Body", className: "text-sm", sample: "Free cash for Q15" },
+    { label: "Caption", className: "text-xs text-muted-foreground", sample: "Due on the 15th" },
   ];
   return (
-    <div className="sb-unstyled my-4 divide-y rounded-xl border bg-background text-foreground">
+    <div className="sb-unstyled my-4 divide-y rounded-xl border bg-background font-sans text-foreground">
       {rows.map((row) => (
-        <div key={row.label} className="flex items-baseline gap-6 px-4 py-3">
+        <div key={row.label} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3">
           <span className="w-44 shrink-0 font-mono text-xs text-muted-foreground">{row.label}</span>
-          <span className={row.className}>
-            {row.label.startsWith("Figures") ? "$1,234,567.89  $950.00" : "Free cash for Q15"}
+          <span className={row.className}>{row.sample}</span>
+          <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+            {row.className}
           </span>
         </div>
       ))}

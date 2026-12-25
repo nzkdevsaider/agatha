@@ -14,4 +14,11 @@ The wordmark is the official Agatha logo (`src/web/brand/assets/logo.svg`). Its 
 - In React use `AgathaWordmark` and `AgathaMark` (`src/web/brand/AgathaLogo.tsx`). They take the text color (`currentColor`), so they follow light and dark mode through the tokens; never recolor them by hand.
 - Keep clear space of at least the height of the **h** loop around the wordmark.
 - Minimum size: 16 px tall for the mark, 20 px tall for the wordmark.
+- The app icon is for places outside the interface, such as the favicon. Inside the app use the wordmark or the mark.
 - `AstroidIcon` (`src/web/components/icons/astroid.ts`) is not the logo: it signals AI interactions only.
+
+## Handwriting animation
+
+- The wordmark writes itself letter by letter when it mounts, and again on hover.
+- With reduced motion it renders already written.
+- The mark does not animate.
