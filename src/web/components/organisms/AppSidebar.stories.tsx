@@ -32,7 +32,7 @@ const movement = (
 });
 
 const recentMovements = [
-  movement("tx-1", "Riba Smith groceries", 12),
+  movement("tx-1", "Corner Market groceries", 12),
   movement("tx-2", "Salary Q15", 60 * 3, "Income"),
   movement("tx-3", "Move to emergency savings", 60 * 24 * 3, "Transfer"),
   movement("tx-4", "Quarterly property management association fee", 60 * 24 * 9),
@@ -69,7 +69,7 @@ export const Default: Story = {
   play: async ({ canvas, args }) => {
     await userEvent.click(canvas.getByRole("button", { name: text("settings.title") }));
     await expect(args.onOpenSettings).toHaveBeenCalledOnce();
-    await userEvent.click(canvas.getByRole("button", { name: /Riba Smith groceries/ }));
+    await userEvent.click(canvas.getByRole("button", { name: /Corner Market groceries/ }));
     await expect(args.onOpenMovement).toHaveBeenCalledWith("tx-1");
   },
 };

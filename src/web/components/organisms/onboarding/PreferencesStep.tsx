@@ -25,7 +25,7 @@ export function PreferencesStep({ onDone, onBack }: { onDone: () => void; onBack
 
   return (
     <StepLayout
-      segment={5}
+      segment={6}
       title={t("onboarding.preferences.title")}
       description={t("onboarding.preferences.description")}
       onBack={onBack}

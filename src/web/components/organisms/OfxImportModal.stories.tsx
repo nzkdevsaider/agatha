@@ -17,7 +17,7 @@ const preview: OfxPreviewResponseView = {
       refNum: "88231",
       postedOn: "2026-12-16",
       amountCents: -4_210,
-      memo: "RIBA SMITH VIA ESPANA",
+      memo: "CORNER MARKET VIA ESPANA",
       suggestedType: "RealExpense",
       suggestedCategory: "Groceries",
       suggestedCounterpartyType: null,

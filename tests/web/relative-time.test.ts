@@ -16,8 +16,8 @@ describe("formatRelativeTime", () => {
     expect(formatRelativeTime("2026-12-16T20:00:00Z", "en", NOW)).toBe("3 days ago");
   });
 
-  test("shows the Panama civil date from a week on", () => {
+  test("shows the local civil date from a week on", () => {
     expect(formatRelativeTime("2026-12-12T15:00:00Z", "es", NOW)).toBe("12/12/2026");
-    expect(formatRelativeTime("2026-12-02T03:00:00Z", "en", NOW)).toBe("12/1/2026");
+    expect(formatRelativeTime("2026-12-02T03:00:00Z", "en", NOW)).toBe("12/2/2026");
   });
 });

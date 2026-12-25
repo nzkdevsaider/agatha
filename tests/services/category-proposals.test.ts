@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { cents, formatUsd } from "../../src/core/money";
+import { cents, formatMoney } from "../../src/core/money";
 import { recurringTemplates, transactions } from "../../src/db/schema";
 import { createAgathaApp } from "../../src/server/routes";
 import { AiChatService } from "../../src/services/ai-chat-service";
@@ -181,8 +181,8 @@ describe("category changes staged as proposals", () => {
     expect(balance).toHaveLength(1);
     expect(balance[0]?.kind).toBe("balance");
     const before = env.ledgerService.getAccountBalances()["acc-checking"] ?? 0;
-    expect(balance[0]?.before).toBe(formatUsd(cents(before)));
-    expect(balance[0]?.after).toBe(formatUsd(cents(before - 500)));
+    expect(balance[0]?.before).toBe(formatMoney(cents(before), "USD"));
+    expect(balance[0]?.after).toBe(formatMoney(cents(before - 500), "USD"));
 
     env.proposalService.rejectProposal(movement.proposal.id);
     expect(env.proposalService.describeChanges(movement.proposal.id)).toEqual([]);

@@ -324,7 +324,7 @@ function CustomWidget({
           labelOf={(id) => t(`dashboard.metric.${id}` as TranslationKey)}
           format={formatMetric}
           rowsOf={(id) => evaluateDataset(id, dashboard).rows}
-          formatUsd={(dollars) => money(Math.round(dollars * 100))}
+          formatAmount={(amount) => money(Math.round(amount * 100))}
         />
       }
       back={

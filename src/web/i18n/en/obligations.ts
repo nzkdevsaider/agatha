@@ -58,7 +58,7 @@ export const obligations = {
   "obligations.field.name": "Name",
   "obligations.field.type": "Type",
   "obligations.field.cycle": "Cycle",
-  "obligations.field.expected": "Expected amount ($)",
+  "obligations.field.expected": "Expected amount",
   "obligations.field.dueDay": "Due day",
   "obligations.field.grace": "Grace days (0-30)",
   "obligations.field.cadence": "Repeats",

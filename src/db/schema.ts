@@ -46,7 +46,7 @@ export const transactions = sqliteTable("transactions", {
   amountCents: integer("amount_cents").notNull(),
   category: text("category").notNull(),
   description: text("description").notNull(),
-  occurredOn: text("occurred_on").notNull(), // YYYY-MM-DD (America/Panama)
+  occurredOn: text("occurred_on").notNull(), // YYYY-MM-DD
   postedOn: text("posted_on").notNull(),
   payCycleId: text("pay_cycle_id").notNull(), // YYYY-MM-Q15 | YYYY-MM-Q30
   transferGroupId: text("transfer_group_id"),

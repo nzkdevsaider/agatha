@@ -28,7 +28,7 @@ export const accounts: Record<keyof typeof source, string> = {
   "accounts.field.type": "Tipo",
   "accounts.field.bank": "Banco",
   "accounts.field.number": "Número de cuenta",
-  "accounts.field.openingBalance": "Saldo inicial ($)",
+  "accounts.field.openingBalance": "Saldo inicial",
   "accounts.field.namePlaceholder": "Ej.: Nombre de la cuenta…",
   "accounts.field.typePlaceholder": "Elegir tipo…",
   "accounts.field.numberPlaceholder": "Ej.: 00-00-00-000000-0…",

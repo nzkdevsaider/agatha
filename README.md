@@ -1,44 +1,113 @@
-# Agatha — Personal Finance Mission Control System
+<div align="center">
 
-Local-first TypeScript personal finance system built for Panama semi-monthly (`Q15`/`Q30`) cash-flow management using **Bun**, **SQLite (`bun:sqlite` WAL)**, **Drizzle ORM**, **Hono**, **React + Vite + Tailwind v4**, **Aceternity UI CLI**, and **MCP**.
+<img src="public/icon.svg" alt="Agatha" width="128" height="128" />
 
-## Quick Start
+# Agatha
 
-```bash
+**Local-first money management.**
+
+Your money stays on your machine. One SQLite file. AI proposes, you approve.
+
+[![Bun](https://img.shields.io/badge/bun-%3E%3D1.4-000000?style=flat-square&logo=bun&logoColor=white)](https://bun.sh)
+[![TypeScript](https://img.shields.io/badge/typescript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![SQLite](https://img.shields.io/badge/sqlite-local--first-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://sqlite.org)
+[![MCP](https://img.shields.io/badge/MCP-server-7C3AED?style=flat-square)](https://modelcontextprotocol.io)
+
+[Getting started](#getting-started) · [Features](#features) · [AI and MCP](#ai-and-mcp) · [Architecture](#architecture) · [Security](#security)
+
+</div>
+
+## Summary
+
+Agatha is a finance web app. It answers one question: how much can you still spend before the next payday? It runs on your own machine:
+
+- **Local data.** Everything lives in one SQLite file (`bun:sqlite` in WAL mode). No account and no cloud service is required.
+- **Honest numbers.** Free cash is computed from the ledger and your unpaid obligations, never stored, and the dashboard shows the formula behind each figure.
+- **Append-only ledger.** Entries are never edited, and every operation is sealed in a hash chain.
+- **AI with a human in the loop.** AI clients read bounded summaries and submit proposals. Nothing moves until you approve it.
+- **Bring your own model.** The in-app chat works with Ollama, Gemini or a custom endpoint.
+
+## How it works
+
+```mermaid
+flowchart LR
+  UI[React web app] -->|HTTP /api| API[Hono server on Bun]
+  Shortcut[Phone capture] -->|Bearer token| API
+  Client[AI client] -->|stdio| MCP[MCP server]
+  API --> Services
+  MCP --> Services
+  Services --> Core[Pure money logic]
+  Services --> DB[(SQLite)]
+  Services --> Files[Receipts and backups]
+```
+
+1. The web app, a phone shortcut or an AI client sends a request. The API and the MCP server share the same services.
+2. Money rules run in `src/core/`, which has no I/O, database or React imports. Amounts are integer cents and dates are civil dates in the device time zone.
+3. Each ledger operation is written and sealed in the `ledger_commits` hash chain.
+4. Figures such as free cash and the daily allowance are computed on read.
+5. A scheduler in the server checks every minute for notifications that are due and delivers them in the app or to a webhook.
+
+## Features
+
+| Area          | What it does                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| Dashboard     | Free cash, daily allowance, balances, leaks and forecast. The layout can be changed by the AI. |
+| Obligations   | Recurring payments per pay cycle, with grace days, receipts, cards and subscriptions.          |
+| Movements     | Income, expenses and transfers, with filters and OFX import.                                   |
+| Accounts      | Accounts, banks and credit cards.                                                              |
+| Categories    | Create, rename and recategorize.                                                               |
+| Audit log     | What was done, by whom, and whether it succeeded.                                              |
+| Notifications | In-app notification center and an optional signed webhook.                                     |
+| Settings      | Theme, private mode that masks amounts, backups and a full data wipe.                          |
+
+The interface is available in English and Spanish.
+
+## Getting started
+
+You need **[Bun](https://bun.sh)**. The AI chat also needs a model provider.
+
+```sh
 bun install
-cp .env.example .env
-cp data/seed.config.example.json data/seed.config.json
-# Edit data/seed.config.json to set your debitFraudInsuranceCents and opening balances
-bun run seed
+cp .env.example .env    # set AGATHA_CAPTURE_TOKEN, e.g. `openssl rand -hex 32`
+bun run dev             # API on http://127.0.0.1:3001, UI on http://127.0.0.1:5173
 ```
 
-### Development
+A new installation starts empty and opens the onboarding.
 
-Run the Bun API server and Vite dev server in two terminals:
+### Production
 
-```bash
-bun run dev:server   # http://127.0.0.1:3001
-bun run dev:web      # http://127.0.0.1:5173 (proxies /api -> 3001)
-```
-
-### Production Build & Single-Server Start
-
-```bash
+```sh
 bun run build
-bun run start        # Serves both /api/* and dist/web SPA on http://127.0.0.1:3001
+bun run start           # API and UI on http://127.0.0.1:3001
 ```
 
-## Adding Aceternity UI Components
+### Configuration
 
-`components.json` is configured for Tailwind v4 (`src/web/index.css`) and `@aceternity`:
+| Variable                           | Default                     | Purpose                                                  |
+| ---------------------------------- | --------------------------- | -------------------------------------------------------- |
+| `AGATHA_PORT`                      | `3001`                      | Server port.                                             |
+| `AGATHA_BIND_HOST`                 | `127.0.0.1`                 | Server address.                                          |
+| `AGATHA_DATA_DIR`                  | `./data`                    | Database, receipts and optional `seed.config.json`.      |
+| `AGATHA_BACKUP_DIR`                | `./backups`                 | Backup destination.                                      |
+| `AGATHA_AUTO_BACKUP_INTERVAL_MS`   | `300000`                    | Automatic backup interval.                               |
+| `AGATHA_CAPTURE_TOKEN`             | none                        | Bearer token for capture and remote requests.            |
+| `AGATHA_AI_BASE_URL`               | Ollama on `127.0.0.1:11434` | Model endpoint.                                          |
+| `AGATHA_AI_MODEL`                  | `qwen2.5:7b`                | Model name.                                              |
+| `AGATHA_AI_API_KEY`                | empty                       | Key for the model provider.                              |
+| `AGATHA_AI_REDACT_PII`             | `true`                      | Redact personal data from what the AI reads.             |
+| `AGATHA_WEBHOOK_SECRET`            | none                        | Signs webhook notifications.                             |
 
-```bash
-npx shadcn@latest add @aceternity/<component-name>
-```
+### Phone capture
 
-## Connecting AI Clients (Local MCP Server)
+`POST /api/capture` records an expense from your phone, for example with an iOS Shortcut.
 
-Register the standalone stdio MCP server in Gemini CLI, Antigravity, or a local LLM host:
+1. Expose `127.0.0.1:3001` privately, with Tailscale Serve or a Cloudflare Tunnel with Access.
+2. Set a strong `AGATHA_CAPTURE_TOKEN`.
+3. Send the request with `Authorization: Bearer <AGATHA_CAPTURE_TOKEN>`. Receipts must be JPEG, PNG, WebP or PDF, up to 10 MB, so convert HEIC photos to JPEG first.
+
+## AI and MCP
+
+Register the stdio MCP server in your AI client, with `cwd` set to your copy of the repository:
 
 ```json
 {
@@ -46,25 +115,43 @@ Register the standalone stdio MCP server in Gemini CLI, Antigravity, or a local 
     "agatha": {
       "command": "bun",
       "args": ["run", "src/mcp/server.ts"],
-      "cwd": "C:/Users/sebas/Documents/Proyectos/personal/agatha"
+      "cwd": "/path/to/agatha"
     }
   }
 }
 ```
 
-Exposed tools: `get_cycle_summary`, `get_projection`, `get_leak_report`, `query_transactions`, and `propose_mutation` (all writes stage into `mutation_proposals` for human approval).
+It exposes tools to read the cycle summary, projections, leaks, obligations, movements and accounts, to arrange the dashboard, and to work with categories. Changes to money and accounts are staged as proposals for your approval.
 
-## Mobile Street Capture (iOS Shortcut via Private Tunnel)
+## Architecture
 
-1. Expose `127.0.0.1:3001` privately via Tailscale Serve or Cloudflare Tunnel + Access.
-2. Set a strong `AGATHA_CAPTURE_TOKEN` in `.env`.
-3. In your iOS Shortcut, add **Convert Image to JPEG** before uploading receipts (Windows `sharp` prebuilt binaries exclude HEIC), then `POST /api/capture` with `Authorization: Bearer <AGATHA_CAPTURE_TOKEN>`.
+| Path            | Role                                                       |
+| --------------- | ---------------------------------------------------------- |
+| `src/core/`     | Pure money, calendar and dashboard logic.                  |
+| `src/db/`       | Drizzle schema, client and seed.                           |
+| `src/services/` | Use cases over the database.                               |
+| `src/storage/`  | Receipts and backups.                                      |
+| `src/modules/`  | Per-domain AI tools, settings and notification plans.      |
+| `src/server/`   | Hono API, auth guard and static serving.                   |
+| `src/mcp/`      | Stdio MCP server.                                          |
+| `src/web/`      | React 19, Vite, Tailwind CSS v4 and shadcn/ui on Base UI.  |
+| `drizzle/`      | SQL migration.                                             |
 
-## Backups & Verification
+## Security
 
-```bash
-bun run backup          # Atomic SQLite VACUUM INTO + receipts snapshot
-bun run typecheck       # tsc --noEmit
-bun run lint            # biome check src tests
-bun test --coverage     # Unit, service, server, and E2E tests
+- The server listens on `127.0.0.1` by default.
+- Capture requests, and requests that arrive through a proxy or tunnel, need the Bearer token.
+- AI clients never change balances directly.
+- Wiping the database is not available to the AI.
+
+## Development
+
+```sh
+bun test
+bun run typecheck
+bun run lint
+bun run storybook       # components and brand docs on http://localhost:6006
+bun run backup          # SQLite VACUUM INTO plus a receipts snapshot
 ```
+
+AI coding agents should start at [AGENTS.md](./AGENTS.md). Screen design rules are in [DESIGN.md](./DESIGN.md) and review rules in [REVIEW.md](./REVIEW.md).

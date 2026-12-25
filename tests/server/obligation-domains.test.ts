@@ -60,7 +60,7 @@ interface TemplateBody {
 const NEW_CREDIT_CARD = {
   kind: "credit",
   description: "Mastercard Global",
-  bank: "Banco General",
+  bank: "Example Bank",
   network: "mastercard",
   last4: "5100",
   holderName: "Ana Pérez",
@@ -120,7 +120,7 @@ describe("cards", () => {
     const debtAccount = accounts.find((account) => account.id === card.accountId);
     expect(debtAccount).toMatchObject({
       type: "CreditCard",
-      name: "Banco General •••• 5100",
+      name: "Example Bank •••• 5100",
       balanceCents: -12500,
     });
   });
@@ -130,7 +130,7 @@ describe("cards", () => {
     const app = createTestApp(env);
     const debit = await send(app, "POST", "/api/cards", {
       kind: "debit",
-      bank: "Banco General",
+      bank: "Example Bank",
       description: "Clave",
       last4: "1234",
       accountId: "acc-checking",
@@ -140,7 +140,7 @@ describe("cards", () => {
 
     const onCredit = await send(app, "POST", "/api/cards", {
       kind: "debit",
-      bank: "Banco General",
+      bank: "Example Bank",
       last4: "9999",
       accountId: "acc-credit",
     });
@@ -170,7 +170,7 @@ describe("cards", () => {
     expect(updated.status).toBe(200);
     expect(updated.body.item).toMatchObject({
       description: "Mastercard Black",
-      label: "Banco General •••• 5101",
+      label: "Example Bank •••• 5101",
       isActive: false,
     });
     expect((updated.body.item as CardBody).credit?.dueDay).toBe(7);
@@ -179,7 +179,7 @@ describe("cards", () => {
       name: string;
     }>;
     expect(accounts.find((account) => account.id === card.accountId)?.name).toBe(
-      "Banco General •••• 5101",
+      "Example Bank •••• 5101",
     );
 
     const missing = await send(app, "PATCH", "/api/cards/card-missing", { description: "x" });

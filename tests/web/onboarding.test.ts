@@ -7,9 +7,10 @@ describe("onboarding steps", () => {
   const empty = { hasAccount: false, hasBank: false };
   const ready = { hasAccount: true, hasBank: true };
 
-  test("starts at the bank, or at the account when a bank exists", () => {
-    expect(resolveStep(null, empty)).toBe("bank");
-    expect(resolveStep(null, { hasAccount: false, hasBank: true })).toBe("account");
+  test("starts at the currency, before any amount is typed", () => {
+    expect(resolveStep(null, empty)).toBe("currency");
+    expect(resolveStep(null, { hasAccount: false, hasBank: true })).toBe("currency");
+    expect(resolveStep("bank", empty)).toBe("bank");
   });
 
   test("resumes the stored step once there is an account", () => {
@@ -21,8 +22,8 @@ describe("onboarding steps", () => {
   });
 
   test("goes back to the start when the stored step has no account behind it", () => {
-    expect(resolveStep("obligations", empty)).toBe("bank");
-    expect(resolveStep("nonsense", empty)).toBe("bank");
+    expect(resolveStep("obligations", empty)).toBe("currency");
+    expect(resolveStep("nonsense", empty)).toBe("currency");
   });
 });
 

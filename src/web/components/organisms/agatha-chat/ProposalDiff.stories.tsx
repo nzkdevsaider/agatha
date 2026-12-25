@@ -7,12 +7,12 @@ const changes: ProposalChangeView[] = [
   { kind: "rename", subject: "Groceries", before: "Groceries", after: "Supermarket" },
   {
     kind: "assign",
-    subject: "Riba Smith Via Espana",
+    subject: "Corner Market Via Espana",
     before: "Uncategorized",
     after: "Supermarket",
   },
   { kind: "createBank", subject: "Banistmo", before: "", after: "Banistmo" },
-  { kind: "balance", subject: "Banco General Checking", before: "$2,450.90", after: "$2,408.80" },
+  { kind: "balance", subject: "Example Bank Checking", before: "$2,450.90", after: "$2,408.80" },
 ];
 
 const expand = async ({ canvasElement }: { canvasElement: HTMLElement }) => {

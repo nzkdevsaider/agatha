@@ -8,6 +8,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { AiStep } from "./AiStep";
 import { CategoriesStep } from "./CategoriesStep";
+import { CurrencyStep } from "./CurrencyStep";
 import { DoneStep } from "./DoneStep";
 import { FirstCardStep } from "./FirstCardStep";
 import { ObligationsStep } from "./ObligationsStep";
@@ -35,7 +36,7 @@ export function Onboarding({ onDone }: { onDone: () => Promise<void> }) {
           }),
         ),
       )
-      .catch(() => setStep("bank"));
+      .catch(() => setStep("currency"));
   }, []);
 
   useEffect(() => {
@@ -49,11 +50,13 @@ export function Onboarding({ onDone }: { onDone: () => Promise<void> }) {
 
   function renderStep(current: Step) {
     switch (current) {
+      case "currency":
+        return <CurrencyStep onDone={() => setStep("bank")} />;
       case "bank":
         return (
           <StepLayout
-            segment={1}
-            mood="hello"
+            segment={2}
+            onBack={() => setStep("currency")}
             title={t("onboarding.bank.title")}
             description={t("onboarding.bank.description")}
           >
@@ -83,7 +86,7 @@ export function Onboarding({ onDone }: { onDone: () => Promise<void> }) {
       case "account":
         return (
           <StepLayout
-            segment={2}
+            segment={3}
             title={t("onboarding.account.title")}
             description={t("onboarding.account.description")}
             onBack={() => setStep("bank")}

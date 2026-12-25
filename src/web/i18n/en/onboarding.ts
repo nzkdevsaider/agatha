@@ -3,6 +3,10 @@ export const onboarding = {
   "onboarding.back": "Back",
   "onboarding.continue": "Continue",
   "onboarding.skip": "Skip",
+  "onboarding.currency.title": "Which currency do you use?",
+  "onboarding.currency.description":
+    "Every amount is shown in it. You can change it later in Settings; amounts are not converted.",
+  "onboarding.currency.field": "Currency",
   "onboarding.skipBank": "Skip",
   "onboarding.bank.title": "Where is your main account?",
   "onboarding.bank.description": "You can skip it and add banks later.",

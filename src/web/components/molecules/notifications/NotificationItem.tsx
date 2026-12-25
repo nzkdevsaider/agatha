@@ -34,7 +34,6 @@ export function NotificationItem({
   const time = notification.deliveredAt
     ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
         timeStyle: "short",
-        timeZone: "America/Panama",
       }).format(new Date(notification.deliveredAt))
     : "";
 

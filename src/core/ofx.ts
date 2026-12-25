@@ -1,4 +1,5 @@
 import type { CivilDate } from "./calendar";
+import { DEFAULT_CURRENCY } from "./currency";
 import { invalid } from "./errors";
 import { type Cents, cents } from "./money";
 
@@ -93,13 +94,7 @@ function classifyOfxTransaction(
     };
   }
 
-  if (
-    upper.includes("MAS APP") ||
-    upper.includes("INTERNET") ||
-    upper.includes("NATURGY") ||
-    upper.includes("ENSA") ||
-    upper.includes("LUZ")
-  ) {
+  if (upper.includes("INTERNET") || upper.includes("LUZ")) {
     return {
       suggestedType: "RealExpense",
       suggestedCategory: "Utilities",
@@ -122,7 +117,7 @@ function classifyOfxTransaction(
   };
 }
 
-export function parseOfx(rawText: string): ParsedOfxStatement {
+export function parseOfx(rawText: string, fallbackCurrency = DEFAULT_CURRENCY): ParsedOfxStatement {
   if (!rawText || !rawText.toUpperCase().includes("<OFX>")) {
     throw invalid("INVALID_OFX_FORMAT", "INVALID_OFX_FORMAT");
   }
@@ -130,7 +125,7 @@ export function parseOfx(rawText: string): ParsedOfxStatement {
   const bankId = extractTagValue(rawText, "BANKID") ?? extractTagValue(rawText, "ORG");
   const bankAccountId = extractTagValue(rawText, "ACCTID");
   const accountType = extractTagValue(rawText, "ACCTTYPE");
-  const currency = extractTagValue(rawText, "CURDEF") ?? "USD";
+  const currency = extractTagValue(rawText, "CURDEF") ?? fallbackCurrency;
   const balAmtRaw = extractTagValue(rawText, "BALAMT");
   const ledgerBalanceCents = balAmtRaw !== null ? parseOfxAmountCents(balAmtRaw) : null;
 

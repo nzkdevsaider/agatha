@@ -533,7 +533,7 @@ describe("set_dashboard_layout tool", () => {
     const table = service.describe("2026-12-16").widgets.find((w) => w.id === "balances-table");
     expect(table?.verified).toBe(true);
     expect(table?.explanation).toContain('Table of dataset "accounts"');
-    expect(table?.explanation).toContain("balance: Ledger balance (USD)");
+    expect(table?.explanation).toContain("balance: Ledger balance (money)");
     const tool = createModuleTools(env as never).find((t) => t.name === "set_dashboard_layout");
     expect(tool?.description).toContain("use a custom card with a Table, not a chart");
   });

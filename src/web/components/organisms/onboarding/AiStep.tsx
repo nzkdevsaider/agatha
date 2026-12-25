@@ -16,7 +16,7 @@ export function AiStep({
   const { t } = useI18n();
   return (
     <StepLayout
-      segment={6}
+      segment={7}
       title={t("onboarding.ai.title")}
       description={t("onboarding.ai.description")}
       onBack={onBack}

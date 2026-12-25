@@ -36,14 +36,14 @@ describe("cards without a name", () => {
     const app = createTestApp(env);
     const res = await app.request(
       "/api/cards",
-      post({ kind: "credit", bank: "Banco General", last4: "1234", creditLimitCents: 100000 }),
+      post({ kind: "credit", bank: "Example Bank", last4: "1234", creditLimitCents: 100000 }),
     );
     expect(res.status).toBe(201);
     const card = ((await res.json()) as { item: CardView }).item;
     expect(card).toMatchObject({
-      label: "Banco General •••• 1234",
+      label: "Example Bank •••• 1234",
       description: "",
-      accountName: "Banco General •••• 1234",
+      accountName: "Example Bank •••• 1234",
       credit: { limitCents: 100000, debtCents: 0, overLimit: false },
     });
   });

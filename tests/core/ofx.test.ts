@@ -18,7 +18,7 @@ ENCODING:USASCII
 <STMTRS>
 <CURDEF>USD
 <BANKACCTFROM>
-<BANKID>BG
+<BANKID>SB
 <ACCTID>04-57-98-959993-0
 <ACCTTYPE>CHECKING
 </BANKACCTFROM>
@@ -29,7 +29,7 @@ ENCODING:USASCII
 <TRNAMT>-13.96
 <FITID>1143663678
 <REFNUM>1143663678
-<MEMO>PAGO YAPPY BG A Mas App
+<MEMO>PAGO MOVIL A Internet
 </STMTTRN>
 <STMTTRN>
 <TRNTYPE>OTHER
@@ -61,10 +61,10 @@ ENCODING:USASCII
 </BANKMSGSRSV1>
 </OFX>`;
 
-describe("pure OFX SGML/XML parser for Panama banks (Banco General)", () => {
+describe("pure OFX SGML/XML parser", () => {
   test("parses header, balance, FITIDs, amounts in cents, and auto-classifies transactions", () => {
     const parsed = parseOfx(SAMPLE_BG_OFX);
-    expect(parsed.bankId).toBe("BG");
+    expect(parsed.bankId).toBe("SB");
     expect(parsed.bankAccountId).toBe("04-57-98-959993-0");
     expect(parsed.currency).toBe("USD");
     expect(parsed.ledgerBalanceCents).toBe(cents(340));

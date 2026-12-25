@@ -1,10 +1,10 @@
 # Agatha — Agent Instructions
 
-Agatha is a local-first personal finance app for Panama's semi-monthly pay cycle (`Q15`/`Q30`, USD/PAB 1:1).
+Agatha is a local-first finance app organized in `Q15`/`Q30` pay cycles, with one configurable currency (`general.currency`).
 
 ## Invariants
 - SQLite runs on `bun:sqlite` (WAL, `PRAGMA foreign_keys = ON`) through `drizzle-orm/bun-sqlite`. `better-sqlite3` and `db.backup()` are not used under Bun, so atomic backups use `VACUUM INTO ?`.
-- `src/core/` stays pure (no I/O, DB or React imports) so the money logic is testable in isolation. Amounts are integer cents (`Cents`) to avoid float rounding; civil dates are `YYYY-MM-DD` in `America/Panama` (UTC-5, no DST).
+- `src/core/` stays pure (no I/O, DB or React imports) so the money logic is testable in isolation. Amounts are integer cents (`Cents`) to avoid float rounding; civil dates are `YYYY-MM-DD` in the device time zone (`TZ` overrides it on a server). `formatMoney` takes the currency; changing it never converts amounts.
 - Ledger entries (`Income`, `RealExpense`, `Transfer`, `ReconciliationAdjustment`) are never edited. Every operation is sealed in the `ledger_commits` hash chain; the only removal is `LedgerHistory` deleting whole commits (permanent, after a backup) and re-chaining. A `Transfer` stores two zero-sum legs sharing `transfer_group_id`. Free Cash is a computed projection, never stored.
 - `POST /api/capture` always requires a timing-safe `Authorization: Bearer <AGATHA_CAPTURE_TOKEN>`. Requests with proxy or tunnel headers (`CF-Connecting-IP`, `X-Forwarded-For`, `Forwarded`, `Tailscale-User-Login`) or a non-loopback `Host`/`Origin` need it too, because the server may be reached through a tunnel (`src/server/auth-guard.ts`).
 - Receipts (`src/storage/receipts.ts`) are validated by magic bytes (JPEG, PNG, WebP, PDF), max 10 MB, and images are downscaled to WebP (1600px, quality 80) with `sharp`. Windows `sharp` binaries have no HEIC.

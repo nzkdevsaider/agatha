@@ -60,7 +60,7 @@ export const obligations: Record<keyof typeof source, string> = {
   "obligations.field.name": "Nombre",
   "obligations.field.type": "Tipo",
   "obligations.field.cycle": "Ciclo",
-  "obligations.field.expected": "Monto esperado ($)",
+  "obligations.field.expected": "Monto esperado",
   "obligations.field.dueDay": "Día de vencimiento",
   "obligations.field.grace": "Días de gracia (0-30)",
   "obligations.field.cadence": "Se repite",

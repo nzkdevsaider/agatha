@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  formatCivilDate,
   getCycleDateWindow,
   getPayCycleForDate,
   getRemainingDaysInCycle,
@@ -12,13 +11,13 @@ import {
   addCents,
   allocateEvenly,
   cents,
-  formatUsd,
+  formatMoney,
   multiplyBps,
   subCents,
 } from "../../src/core/money";
 
 describe("money arithmetic (integer cents)", () => {
-  test("adds and subtracts recurring Panama amounts without float drift", () => {
+  test("adds and subtracts recurring amounts without float drift", () => {
     const q15Outflows = [
       cents(31000),
       cents(4000),
@@ -30,7 +29,7 @@ describe("money arithmetic (integer cents)", () => {
 
     expect(q15Outflows).toBe(cents(43034));
     expect(subCents(cents(53400), q15Outflows)).toBe(cents(10366));
-    expect(formatUsd(cents(10366))).toBe("$103.66");
+    expect(formatMoney(cents(10366), "USD")).toBe("$103.66");
   });
 
   test("rejects non-integer cents", () => {
@@ -47,13 +46,7 @@ describe("money arithmetic (integer cents)", () => {
   });
 });
 
-describe("Panama semi-monthly calendar", () => {
-  test("converts evening UTC timestamps to America/Panama (UTC-5) civil dates", () => {
-    // 2026-12-16T01:30:00Z is 2026-12-15 20:30 in Panama (UTC-5)
-    const utcDate = new Date("2026-12-16T01:30:00.000Z");
-    expect(formatCivilDate(utcDate)).toBe("2026-12-15");
-  });
-
+describe("pay cycle calendar", () => {
   test("clamps February Q30 payday to Feb 28 (non-leap) and Feb 29 (leap)", () => {
     expect(getCycleDateWindow("2026-02-Q30")).toEqual({
       payCycleId: "2026-02-Q30",

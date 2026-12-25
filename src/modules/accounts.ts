@@ -6,11 +6,11 @@ import {
   BankRenameSchema,
   CreateAccountInputSchema,
 } from "../core/schemas";
-import { type AgathaModule, moduleTool, usd } from "./types";
+import { type AgathaModule, moduleTool, money } from "./types";
 
 export const accountsModule: AgathaModule = {
   id: "accounts",
-  tools: ({ catalogService, bankService, proposalService }) => [
+  tools: ({ catalogService, bankService, proposalService, settingsService }) => [
     moduleTool(
       "list_accounts",
       "Returns every account and card with its internal id, name, type (Checking, Savings, CreditCard), accountNumber (last four digits) and balance. Use it to resolve an account by name.",
@@ -23,7 +23,7 @@ export const accountsModule: AgathaModule = {
           bank: account.bank,
           accountNumber: lastFourDigits(account.accountNumber),
           balanceCents: account.balanceCents,
-          formattedBalanceUsd: usd(account.balanceCents),
+          formattedBalance: money(settingsService, account.balanceCents),
           dueDay: account.dueDay,
           closingDay: account.closingDay,
         })),

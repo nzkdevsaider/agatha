@@ -36,7 +36,7 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
         type: "CreditCard",
         openingBalanceCents: 0,
         provider: "MASTERCARD",
-        bank: "BAC Panama",
+        bank: "City Credit",
         accountNumber: "4821",
         dueDay: 15,
         closingDay: 17,
@@ -51,7 +51,7 @@ describe("CRUD APIs, smart 5-min auto-backup, and OpenAI-compatible AI chat", ()
     const patchAcc = await app.request(`http://127.0.0.1:3001/api/accounts/${createdAcc.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bank: "Banco General" }),
+      body: JSON.stringify({ bank: "Example Bank" }),
     });
     expect(patchAcc.status).toBe(200);
 

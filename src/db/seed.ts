@@ -36,7 +36,7 @@ export const DEFAULT_SEED_CONFIG: SeedConfig = {
       type: "Checking",
       openingBalanceCents: 0,
       provider: "VISA",
-      bank: "Panama Bank",
+      bank: "Sample Bank",
       accountNumber: "0000",
     },
     {
@@ -51,7 +51,7 @@ export const DEFAULT_SEED_CONFIG: SeedConfig = {
       type: "CreditCard",
       openingBalanceCents: -91232,
       provider: "VISA",
-      bank: "Panama Bank",
+      bank: "Sample Bank",
       accountNumber: "0000",
       dueDay: 15,
       closingDay: 17,

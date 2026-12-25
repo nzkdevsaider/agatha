@@ -38,13 +38,13 @@ describe("banks catalog", () => {
   test("seeding again does not bring back a renamed bank or category", async () => {
     const { env: current, send, list } = setup();
     const bank = (await list())[0];
-    await send("PATCH", `/api/banks/${bank?.id}`, { name: "Banco General" });
+    await send("PATCH", `/api/banks/${bank?.id}`, { name: "Example Bank" });
     const categories = async () =>
       ((await (await send("GET", "/api/categories")).json()) as { items: BankView[] }).items;
     const household = (await categories()).find((category) => category.name === "Household");
     await send("PATCH", `/api/categories/${household?.id}`, { name: "Hogar" });
     seedAgathaDb(current.handle, DEFAULT_SEED_CONFIG);
-    expect((await list()).map((item) => item.name)).toEqual(["Banco General"]);
+    expect((await list()).map((item) => item.name)).toEqual(["Example Bank"]);
     expect((await categories()).map((item) => item.name)).not.toContain("Household");
   });
 
@@ -52,28 +52,28 @@ describe("banks catalog", () => {
     const { list } = setup();
     const banks = await list();
     expect(banks).toHaveLength(1);
-    expect(banks[0]).toMatchObject({ name: "Panama Bank", isActive: true, usageCount: 3 });
+    expect(banks[0]).toMatchObject({ name: "Sample Bank", isActive: true, usageCount: 3 });
   });
 
   test("creating an existing name ignoring case returns the existing bank", async () => {
     const { send, list } = setup();
     const before = await list();
-    const res = await send("POST", "/api/banks", { name: "  panama bank " });
+    const res = await send("POST", "/api/banks", { name: "  sample bank " });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ id: before[0]?.id, name: "Panama Bank" });
+    expect(await res.json()).toMatchObject({ id: before[0]?.id, name: "Sample Bank" });
     expect(await list()).toHaveLength(1);
   });
 
   test("creating a new name returns 201 and lists it", async () => {
     const { send, list } = setup();
-    const res = await send("POST", "/api/banks", { name: "Banco General" });
+    const res = await send("POST", "/api/banks", { name: "Example Bank" });
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({
-      name: "Banco General",
+      name: "Example Bank",
       isActive: true,
       usageCount: 0,
     });
-    expect((await list()).map((bank) => bank.name)).toContain("Banco General");
+    expect((await list()).map((bank) => bank.name)).toContain("Example Bank");
   });
 
   test("a blank name is rejected", async () => {
@@ -84,26 +84,26 @@ describe("banks catalog", () => {
 
   test("renaming cascades to accounts, cards and derived credit card names and is audited", async () => {
     const { env: current, send, list, creditCard } = setup();
-    const created = await creditCard("Panama Bank", "1234");
+    const created = await creditCard("Sample Bank", "1234");
     expect(created.status).toBe(201);
-    const bank = (await list()).find((item) => item.name === "Panama Bank");
+    const bank = (await list()).find((item) => item.name === "Sample Bank");
     expect(bank?.usageCount).toBe(5);
 
-    const res = await send("PATCH", `/api/banks/${bank?.id}`, { name: "Banco Nacional" });
+    const res = await send("PATCH", `/api/banks/${bank?.id}`, { name: "Other Bank" });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ id: bank?.id, name: "Banco Nacional", usageCount: 5 });
+    expect(await res.json()).toMatchObject({ id: bank?.id, name: "Other Bank", usageCount: 5 });
 
     const accountBanks = current.handle.sqlite
       .query<{ bank: string | null }, []>("SELECT DISTINCT bank FROM accounts")
       .all()
       .map((row) => row.bank);
-    expect(accountBanks).toContain("Banco Nacional");
-    expect(accountBanks).not.toContain("Panama Bank");
+    expect(accountBanks).toContain("Other Bank");
+    expect(accountBanks).not.toContain("Sample Bank");
     const cardBanks = current.handle.sqlite
       .query<{ bank: string | null }, []>("SELECT DISTINCT bank FROM cards")
       .all()
       .map((row) => row.bank);
-    expect(cardBanks).toEqual(["Banco Nacional"]);
+    expect(cardBanks).toEqual(["Other Bank"]);
 
     const cards = (
       (await (await send("GET", "/api/cards")).json()) as {
@@ -112,8 +112,8 @@ describe("banks catalog", () => {
     ).items;
     const derived = cards.find((card) => card.last4 === "1234");
     expect(derived).toMatchObject({
-      label: "Banco Nacional •••• 1234",
-      accountName: "Banco Nacional •••• 1234",
+      label: "Other Bank •••• 1234",
+      accountName: "Other Bank •••• 1234",
     });
     const seededCredit = current.handle.sqlite
       .query<{ name: string }, []>("SELECT name FROM accounts WHERE id = 'acc-credit'")
@@ -128,19 +128,19 @@ describe("banks catalog", () => {
 
   test("renaming onto another existing name is a conflict", async () => {
     const { send, list } = setup();
-    await send("POST", "/api/banks", { name: "Banco General" });
-    const panama = (await list()).find((bank) => bank.name === "Panama Bank");
-    const res = await send("PATCH", `/api/banks/${panama?.id}`, { name: "banco general" });
+    await send("POST", "/api/banks", { name: "Example Bank" });
+    const sample = (await list()).find((bank) => bank.name === "Sample Bank");
+    const res = await send("PATCH", `/api/banks/${sample?.id}`, { name: "example bank" });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: "BANK_NAME_TAKEN" });
   });
 
   test("a bank can be deactivated and activated again", async () => {
     const { send, list } = setup();
-    const panama = (await list())[0];
-    await send("PATCH", `/api/banks/${panama?.id}`, { isActive: false });
+    const sample = (await list())[0];
+    await send("PATCH", `/api/banks/${sample?.id}`, { isActive: false });
     expect((await list())[0]?.isActive).toBe(false);
-    await send("PATCH", `/api/banks/${panama?.id}`, { isActive: true });
+    await send("PATCH", `/api/banks/${sample?.id}`, { isActive: true });
     expect((await list())[0]?.isActive).toBe(true);
   });
 
@@ -163,12 +163,12 @@ describe("banks on account and card writes", () => {
     const { send, list } = setup();
     const res = await send("POST", "/api/cards", {
       kind: "debit",
-      bank: " panama BANK ",
+      bank: " sample BANK ",
       last4: "5555",
       accountId: "acc-checking",
     });
     expect(res.status).toBe(201);
-    expect(((await res.json()) as { item: { bank: string } }).item.bank).toBe("Panama Bank");
+    expect(((await res.json()) as { item: { bank: string } }).item.bank).toBe("Sample Bank");
     expect(await list()).toHaveLength(1);
   });
 
@@ -176,7 +176,7 @@ describe("banks on account and card writes", () => {
     const { send, list } = setup();
     const created = await send("POST", "/api/cards", {
       kind: "debit",
-      bank: "Panama Bank",
+      bank: "Sample Bank",
       last4: "5555",
       accountId: "acc-checking",
     });
@@ -190,10 +190,10 @@ describe("banks on account and card writes", () => {
     const created = await send("POST", "/api/accounts", {
       name: "Payroll",
       type: "Checking",
-      bank: "Banco General",
+      bank: "Example Bank",
     });
     expect(created.status).toBe(201);
-    expect((await list()).map((bank) => bank.name)).toContain("Banco General");
+    expect((await list()).map((bank) => bank.name)).toContain("Example Bank");
     const id = ((await created.json()) as { id: string }).id;
     expect((await send("PATCH", `/api/accounts/${id}`, { bank: "Banistmo" })).status).toBe(200);
     expect((await list()).map((bank) => bank.name)).toContain("Banistmo");
@@ -234,8 +234,8 @@ function bankColumns(current: TestEnv) {
 describe("deleting a bank", () => {
   test("migrating moves accounts, cards and derived credit card names to the target", async () => {
     const { env: current, send, list, creditCard } = setup();
-    await creditCard("Panama Bank", "1234");
-    await send("POST", "/api/banks", { name: "Banco General" });
+    await creditCard("Sample Bank", "1234");
+    await send("POST", "/api/banks", { name: "Example Bank" });
     await send("POST", "/api/transactions", {
       accountId: "acc-checking",
       type: "RealExpense",
@@ -245,16 +245,16 @@ describe("deleting a bank", () => {
       occurredOn: "2026-12-16",
     });
     const banks = await list();
-    const source = banks.find((bank) => bank.name === "Panama Bank");
-    const target = banks.find((bank) => bank.name === "Banco General");
+    const source = banks.find((bank) => bank.name === "Sample Bank");
+    const target = banks.find((bank) => bank.name === "Example Bank");
     const totalsBefore = transactionTotals(current);
     const before = bankColumns(current);
 
     const res = await send("DELETE", `/api/banks/${source?.id}`, { migrateToBankId: target?.id });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
-      name: "Panama Bank",
-      migratedTo: "Banco General",
+      name: "Sample Bank",
+      migratedTo: "Example Bank",
       accounts: 3,
       cards: 2,
     });
@@ -262,27 +262,27 @@ describe("deleting a bank", () => {
     const after = bankColumns(current);
     expect(after.accounts).toHaveLength(before.accounts.length);
     expect(after.cards).toHaveLength(before.cards.length);
-    expect(after.accounts.filter((row) => row.bank === "Banco General")).toHaveLength(3);
+    expect(after.accounts.filter((row) => row.bank === "Example Bank")).toHaveLength(3);
     expect(
       after.accounts.find((row) => row.id !== "acc-credit" && row.name.includes("1234")),
     ).toMatchObject({
-      name: "Banco General •••• 1234",
+      name: "Example Bank •••• 1234",
     });
     expect(after.accounts.find((row) => row.id === "acc-credit")?.name).toBe("Credit Card");
-    expect(after.cards.every((row) => row.bank === "Banco General")).toBe(true);
-    expect((await list()).map((bank) => bank.name)).toEqual(["Banco General"]);
+    expect(after.cards.every((row) => row.bank === "Example Bank")).toBe(true);
+    expect((await list()).map((bank) => bank.name)).toEqual(["Example Bank"]);
     expect(transactionTotals(current)).toEqual(totalsBefore);
 
     const audit = new AuditService(current.handle, current.ledgerService).query({
       actionPrefix: "bank:delete",
     });
     expect(audit.items[0]).toMatchObject({ outcome: "ok", entityId: source?.id });
-    expect(JSON.stringify(audit.items[0])).toContain("Banco General");
+    expect(JSON.stringify(audit.items[0])).toContain("Example Bank");
   });
 
   test("without a target the bank is cleared from accounts and cards and nothing else is deleted", async () => {
     const { env: current, send, list, creditCard } = setup();
-    await creditCard("Panama Bank", "1234");
+    await creditCard("Sample Bank", "1234");
     const source = (await list())[0];
     const totalsBefore = transactionTotals(current);
     const before = bankColumns(current);
@@ -290,7 +290,7 @@ describe("deleting a bank", () => {
     const res = await send("DELETE", `/api/banks/${source?.id}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
-      name: "Panama Bank",
+      name: "Sample Bank",
       migratedTo: null,
       accounts: 3,
       cards: 2,
@@ -322,7 +322,7 @@ describe("deleting a bank", () => {
       id: string;
     };
     expect((await send("DELETE", `/api/banks/${created.id}`)).status).toBe(200);
-    expect((await list()).map((bank) => bank.name)).toEqual(["Panama Bank"]);
+    expect((await list()).map((bank) => bank.name)).toEqual(["Sample Bank"]);
   });
 
   test("migrating to itself or to an unknown bank is rejected and changes nothing", async () => {
@@ -352,7 +352,7 @@ describe("bank filter on transactions", () => {
     await send("POST", "/api/accounts", {
       name: "Payroll",
       type: "Checking",
-      bank: "Banco General",
+      bank: "Example Bank",
     });
     const accountIds = context.env.handle.sqlite
       .query<{ id: string; name: string }, []>("SELECT id, name FROM accounts")
@@ -385,8 +385,8 @@ describe("bank filter on transactions", () => {
 
   test("filters by the bank of the movement's account, ignoring case", async () => {
     const { descriptions } = await seedMovements();
-    expect(await descriptions("bank=banco%20general")).toEqual(["Payroll lunch"]);
-    expect(await descriptions("bank=Panama%20Bank")).toEqual(["Debit lunch"]);
+    expect(await descriptions("bank=example%20bank")).toEqual(["Payroll lunch"]);
+    expect(await descriptions("bank=Sample%20Bank")).toEqual(["Debit lunch"]);
   });
 
   test("the none sentinel returns movements whose account has no bank", async () => {

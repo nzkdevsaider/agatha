@@ -26,6 +26,7 @@ export const settings: Record<keyof typeof source, string> = {
   "settings.module.notifications": "Notificaciones",
   "settings.item.notifications.webhookUrl": "URL del webhook de notificaciones",
   "settings.module.obligations": "Obligaciones",
+  "settings.item.general.currency": "Moneda",
   "settings.item.general.locale": "Idioma",
   "settings.item.general.privateMode": "Modo privado (oculta montos y nombres)",
   "settings.item.general.theme": "Tema",

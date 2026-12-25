@@ -28,7 +28,7 @@ const TableColumnSchema = z
   .object({
     field: z.string().regex(/^[A-Za-z]{1,30}$/, "Use a field name of the dataset"),
     label: z.string().trim().min(1).max(30),
-    format: z.enum(["text", "usd", "cycle"]).nullable(),
+    format: z.enum(["text", "money", "usd", "cycle"]).nullable(),
   })
   .strict();
 
@@ -73,7 +73,7 @@ const COMPONENTS = {
       limit: z.number().int().min(1).max(50).nullable().optional(),
     }),
     description:
-      "A table with the rows of one dataset (see datasets in describe_dashboard). columns: field, label (user's language), format usd (money), cycle (pay cycle id) or text. Optional: filter [{field, op, value}] keeps rows matching all (same ops; dates as YYYY-MM-DD text), sort {field, direction asc|desc}, limit; null when unused. Use it for lists (accounts, cards, obligations).",
+      "A table with the rows of one dataset (see datasets in describe_dashboard). columns: field, label (user's language), format money (money), cycle (pay cycle id) or text. Optional: filter [{field, op, value}] keeps rows matching all (same ops; dates as YYYY-MM-DD text), sort {field, direction asc|desc}, limit; null when unused. Use it for lists (accounts, cards, obligations).",
   },
 };
 
@@ -89,7 +89,7 @@ export const CUSTOM_CARD_EXAMPLE = {
           dataset: "unpaidObligations",
           columns: [
             { field: "name", label: "Obligation", format: "text" },
-            { field: "amount", label: "To pay", format: "usd" },
+            { field: "amount", label: "To pay", format: "money" },
             { field: "daysUntilOverdue", label: "Days left", format: "text" },
           ],
           filter: null,
@@ -106,7 +106,7 @@ export const CUSTOM_CARD_EXAMPLE = {
           columns: [
             { field: "cycle", label: "Cycle", format: "cycle" },
             { field: "name", label: "Obligation", format: "text" },
-            { field: "amount", label: "To pay", format: "usd" },
+            { field: "amount", label: "To pay", format: "money" },
           ],
           filter: null,
           sort: null,
@@ -139,7 +139,7 @@ export function describeWidgetCatalog(): string {
   return [
     'A custom card is a spec {"root": key, "elements": {key: {"type", "props", "children": [keys]}}}.',
     "Every prop must be present; use null for an empty optional prop. Only Stack lists child keys; every other element has children [].",
-    `Optional "visible" on any element: one condition or a list of 1-4 that must all hold. {"$state": path} is true when the value is not 0, {"$state": path, "not": true} when it is 0, or compare: {"$state": path, op: number}, op one of ${COMPARISON_OPS.join(", ")}. Paths: /rows/<dataset> (row count), /metrics/<metric> (USD in dollars). See customCardExample in describe_dashboard.`,
+    `Optional "visible" on any element: one condition or a list of 1-4 that must all hold. {"$state": path} is true when the value is not 0, {"$state": path, "not": true} when it is 0, or compare: {"$state": path, op: number}, op one of ${COMPARISON_OPS.join(", ")}. Paths: /rows/<dataset> (row count), /metrics/<metric> (money in whole currency units). See customCardExample in describe_dashboard.`,
     `metric is one of: ${METRIC_IDS.join(", ")}.`,
     components,
   ].join("\n");
@@ -213,7 +213,7 @@ export function cardState(
     metrics: Object.fromEntries(
       METRIC_IDS.map((id) => {
         const metric = metricOf(id);
-        return [id, metric.unit === "usd" ? metric.value / 100 : metric.value];
+        return [id, metric.unit === "money" ? metric.value / 100 : metric.value];
       }),
     ),
   };

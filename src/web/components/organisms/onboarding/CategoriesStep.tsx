@@ -52,7 +52,7 @@ export function CategoriesStep({ onDone }: { onDone: () => void }) {
 
   return (
     <StepLayout
-      segment={3}
+      segment={4}
       title={t("onboarding.categories.title")}
       description={t("onboarding.categories.description")}
     >

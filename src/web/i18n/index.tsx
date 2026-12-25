@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { DEFAULT_CURRENCY, resolveCurrency } from "../../core/currency";
 import { LOCALES, isLocale } from "../../core/locales";
 import {
   LOCALE_TAGS,
@@ -29,6 +30,8 @@ type PluralBase = {
 export const LOCALE_STORAGE_KEY = "agatha.locale";
 
 const PRIVATE_MODE_STORAGE_KEY = "agatha.privateMode";
+
+const CURRENCY_STORAGE_KEY = "agatha.currency";
 
 interface SecretFormatter {
   (text: string): string;
@@ -75,6 +78,8 @@ export function translatePlural(
 export interface I18nContextValue {
   locale: Locale;
   setLocale: (next: Locale) => void;
+  currency: string;
+  setCurrency: (next: string) => void;
   privateMode: boolean;
   setPrivateMode: (next: boolean) => void;
   secret: SecretFormatter;
@@ -111,6 +116,19 @@ export function I18nProvider({
     [locale],
   );
 
+  const [currency, setCurrencyState] = useState(() =>
+    resolveCurrency(
+      typeof window === "undefined"
+        ? DEFAULT_CURRENCY
+        : window.localStorage.getItem(CURRENCY_STORAGE_KEY),
+    ),
+  );
+
+  const setCurrency = useCallback((next: string) => {
+    setCurrencyState(resolveCurrency(next));
+    window.localStorage.setItem(CURRENCY_STORAGE_KEY, next);
+  }, []);
+
   const [privateMode, setPrivateModeState] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -138,18 +156,20 @@ export function I18nProvider({
     () => ({
       locale,
       setLocale,
+      currency,
+      setCurrency,
       privateMode,
       setPrivateMode,
       secret: ((text: string | null | undefined) =>
         maskSecret(text, privateMode)) as SecretFormatter,
       t,
       tc: (base, count, vars) => translatePlural(locale, base, count, vars),
-      money: (amountCents) => formatMoney(amountCents, locale, privateMode),
+      money: (amountCents) => formatMoney(amountCents, locale, privateMode, currency),
       date: (civilDate, options) => formatCivilDate(civilDate, locale, options),
       range: (startDate, endDate) => formatCivilRange(startDate, endDate, locale),
       timestamp: (isoInstant) => formatTimestamp(isoInstant, locale),
     }),
-    [locale, setLocale, privateMode, setPrivateMode, t],
+    [locale, setLocale, privateMode, setPrivateMode, t, currency, setCurrency],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

@@ -11,10 +11,10 @@ interface ExpenseRow {
 
 const expenses: ExpenseRow[] = [
   { id: "e-1", name: "Rent", category: "Housing", amountCents: 95_000 },
-  { id: "e-2", name: "Electricity (Naturgy)", category: "Utilities", amountCents: 7_845 },
+  { id: "e-2", name: "Electricity (City Power)", category: "Utilities", amountCents: 7_845 },
   { id: "e-3", name: "Internet", category: "Utilities", amountCents: 4_999 },
   { id: "e-4", name: "Netflix", category: "Entertainment", amountCents: 1_599 },
-  { id: "e-5", name: "Riba Smith", category: "Groceries", amountCents: 4_210 },
+  { id: "e-5", name: "Corner Market", category: "Groceries", amountCents: 4_210 },
   { id: "e-6", name: "Gym membership", category: "Health", amountCents: 4_500 },
 ];
 

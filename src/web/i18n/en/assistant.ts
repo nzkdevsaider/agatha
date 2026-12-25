@@ -147,5 +147,5 @@ export const assistant = {
   "ai.tool.dashboardChanged": "Changed the dashboard",
   "ai.tool.prepared": "Prepared a change",
   "ai.tool.other": "Looked up data",
-  "ai.starter3Draft": "Record a food expense of $",
+  "ai.starter3Draft": "Record a food expense of ",
 } as const;

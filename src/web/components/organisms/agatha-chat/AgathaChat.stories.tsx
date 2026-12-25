@@ -23,7 +23,7 @@ const history: ChatMsg[] = [
   {
     id: "u-1",
     role: "user",
-    content: "Record a $42.10 grocery expense at Riba Smith.",
+    content: "Record a $42.10 grocery expense at Corner Market.",
     sentAt: "2026-12-18T15:19:40.000Z",
   },
   {
@@ -32,7 +32,11 @@ const history: ChatMsg[] = [
     content: "I staged that expense for your approval.",
     sentAt: "2026-12-18T15:20:00.000Z",
     proposals: [
-      { id: "prop-1", summary: "Record $42.10 grocery expense at Riba Smith", status: "pending" },
+      {
+        id: "prop-1",
+        summary: "Record $42.10 grocery expense at Corner Market",
+        status: "pending",
+      },
     ],
   },
 ];

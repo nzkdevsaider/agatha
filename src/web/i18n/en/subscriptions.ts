@@ -25,7 +25,7 @@ export const subscriptions = {
   "subscriptions.createTitle": "New subscription",
   "subscriptions.editTitle": "Edit {name}",
   "subscriptions.field.name": "Name",
-  "subscriptions.field.amount": "Amount ($)",
+  "subscriptions.field.amount": "Amount",
   "subscriptions.field.cadence": "Repeats",
   "subscriptions.field.cycle": "Cycle",
   "subscriptions.field.dueDay": "Charge day",

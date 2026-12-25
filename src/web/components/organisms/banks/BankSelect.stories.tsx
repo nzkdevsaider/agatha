@@ -25,7 +25,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-export const Selected: Story = { args: { value: "Banco General" } };
+export const Selected: Story = { args: { value: "Example Bank" } };
 
 export const Optional: Story = { args: { optional: true } };
 

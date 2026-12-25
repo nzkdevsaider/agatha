@@ -8,7 +8,7 @@ DATA:OFXSGML
 <OFX>
 <BANKMSGSRSV1><STMTTRNRS><STMTRS>
 <CURDEF>USD
-<BANKACCTFROM><BANKID>BG<ACCTID>04-57-98-959993-0<ACCTTYPE>CHECKING</BANKACCTFROM>
+<BANKACCTFROM><BANKID>SB<ACCTID>04-57-98-959993-0<ACCTTYPE>CHECKING</BANKACCTFROM>
 <BANKTRANLIST>
 <STMTTRN>
 <DTPOSTED>20261215211609.000
@@ -20,13 +20,13 @@ DATA:OFXSGML
 <DTPOSTED>20261215211609.000
 <TRNAMT>-13.96
 <FITID>1143663678
-<MEMO>PAGO YAPPY BG A Mas App
+<MEMO>PAGO MOVIL A Internet
 </STMTTRN>
 <STMTTRN>
 <DTPOSTED>20261215211609.000
 <TRNAMT>-8.0
 <FITID>1143496546
-<MEMO>YAPPY BG A APSARA
+<MEMO>TRANSFERENCIA A APSARA
 </STMTTRN>
 </BANKTRANLIST>
 <LEDGERBAL><BALAMT>1355.21</LEDGERBAL>
@@ -107,7 +107,7 @@ describe("OFX Importer API: preview duplicate detection & commit resolution", ()
               amountCents: -1396,
               type: "RealExpense",
               category: "Utilities",
-              description: "PAGO YAPPY BG A Mas App",
+              description: "PAGO MOVIL A Internet",
               decision: "replace",
               replaceTransactionId: manual.transactionId,
             },
@@ -117,7 +117,7 @@ describe("OFX Importer API: preview duplicate detection & commit resolution", ()
               amountCents: -800,
               type: "RealExpense",
               category: "Discretionary",
-              description: "YAPPY BG A APSARA",
+              description: "TRANSFERENCIA A APSARA",
               decision: "skip",
             },
           ],

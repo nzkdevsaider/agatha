@@ -149,5 +149,5 @@ export const assistant: Record<keyof typeof source, string> = {
   "ai.tool.dashboardChanged": "Cambió el panel",
   "ai.tool.prepared": "Preparó un cambio",
   "ai.tool.other": "Consultó datos",
-  "ai.starter3Draft": "Anota un gasto de comida de $",
+  "ai.starter3Draft": "Anota un gasto de comida de ",
 };

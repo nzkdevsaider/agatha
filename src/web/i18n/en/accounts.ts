@@ -26,7 +26,7 @@ export const accounts = {
   "accounts.field.type": "Type",
   "accounts.field.bank": "Bank",
   "accounts.field.number": "Account number",
-  "accounts.field.openingBalance": "Opening balance ($)",
+  "accounts.field.openingBalance": "Opening balance",
   "accounts.field.namePlaceholder": "e.g. Account name…",
   "accounts.field.typePlaceholder": "Choose a type…",
   "accounts.field.numberPlaceholder": "e.g. 00-00-00-000000-0…",

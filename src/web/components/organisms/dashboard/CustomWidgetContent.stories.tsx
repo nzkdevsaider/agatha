@@ -20,7 +20,7 @@ const METRIC_LABELS: Partial<Record<MetricId, string>> = {
 
 const ROWS: Partial<Record<string, DatasetRow[]>> = {
   accounts: [
-    { name: "Banco General Checking", type: "Checking", balance: 2_450.9 },
+    { name: "Example Bank Checking", type: "Checking", balance: 2_450.9 },
     { name: "Emergency Savings", type: "Savings", balance: 12_500 },
     { name: "Visa Platinum", type: "CreditCard", balance: -856.62 },
   ],
@@ -30,7 +30,7 @@ function metricEvaluation(id: MetricId): MetricEvaluation {
   return {
     id,
     symbol: id,
-    unit: "usd",
+    unit: "money",
     description: METRIC_LABELS[id] ?? id,
     value: METRIC_VALUES[id] ?? 0,
     verified: true,
@@ -56,7 +56,7 @@ const meta = {
     labelOf: (id) => METRIC_LABELS[id] ?? id,
     format: (metric) => usd.format(metric.value),
     rowsOf: (dataset) => ROWS[dataset] ?? [],
-    formatUsd: (dollars) => usd.format(dollars),
+    formatAmount: (dollars) => usd.format(dollars),
     spec: {
       root: "stack",
       elements: {
@@ -113,7 +113,7 @@ export const WithTable: Story = {
             columns: [
               { field: "name", label: "Account", format: "text" },
               { field: "type", label: "Type", format: "text" },
-              { field: "balance", label: "Balance", format: "usd" },
+              { field: "balance", label: "Balance", format: "money" },
             ],
           },
         },
