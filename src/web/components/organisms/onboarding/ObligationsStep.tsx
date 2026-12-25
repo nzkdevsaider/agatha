@@ -352,6 +352,11 @@ export function ObligationsStep({ onDone, onBack }: { onDone: () => void; onBack
       <Button size="lg" disabled={added.length === 0} onClick={onDone}>
         {t("onboarding.continue")}
       </Button>
+      {added.length === 0 && (
+        <Button variant="ghost" onClick={onDone}>
+          {t("onboarding.obligations.later")}
+        </Button>
+      )}
       <CardDialog
         target={newCardKind ? "create" : null}
         initialKind={newCardKind ?? undefined}
