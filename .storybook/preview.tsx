@@ -22,17 +22,6 @@ const preview: Preview = {
   parameters: {
     layout: "centered",
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
-    options: {
-      storySort: {
-        order: [
-          "Brand",
-          ["Overview", "Logo", "Typography", "Tokens", "*"],
-          "Molecules",
-          "Organisms",
-          "Templates",
-        ],
-      },
-    },
   },
   decorators: [
     withThemeByClassName({ themes: { light: "", dark: "dark" }, defaultTheme: "light" }),
