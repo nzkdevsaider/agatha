@@ -89,6 +89,7 @@ interface DataTableProps<TData extends RowData> {
   initialSorting?: SortingState;
   getRowId?: (row: TData) => string;
   footer?: ReactNode;
+  pageResetKey?: string | null;
 }
 
 export function DataTable<TData extends RowData>({
@@ -99,6 +100,7 @@ export function DataTable<TData extends RowData>({
   initialSorting = [],
   getRowId,
   footer,
+  pageResetKey,
 }: DataTableProps<TData>) {
   const { t } = useI18n();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -106,17 +108,30 @@ export function DataTable<TData extends RowData>({
     pageIndex: 0,
     pageSize: pageSize ?? Number.MAX_SAFE_INTEGER,
   });
+  const [appliedResetKey, setAppliedResetKey] = useState(pageResetKey);
+  if (appliedResetKey !== pageResetKey) {
+    setAppliedResetKey(pageResetKey);
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }
   const table = useTable({
     features: dataTableFeatures,
     data,
     columns,
     getRowId,
-    onSortingChange: setSorting,
+    autoResetPageIndex: false,
+    onSortingChange: (next) => {
+      setSorting(next);
+      setPagination((current) => ({ ...current, pageIndex: 0 }));
+    },
     onPaginationChange: setPagination,
     state: { sorting, pagination },
   });
   const rows = table.getRowModel().rows;
   const pageCount = table.getPageCount();
+  const lastPageIndex = Math.max(pageCount - 1, 0);
+  if (pagination.pageIndex > lastPageIndex) {
+    setPagination({ ...pagination, pageIndex: lastPageIndex });
+  }
 
   return (
     <div className="flex flex-col gap-3">

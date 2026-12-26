@@ -1,8 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { ChevronDownIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useI18n } from "../../../i18n";
 import { type ProposalChangeView, api } from "../../../lib/api";
 
@@ -27,16 +28,24 @@ export function ProposalDiff({ proposalId }: { proposalId: string }) {
   const [failed, setFailed] = useState(false);
   const panelId = `diff-${proposalId}`;
 
-  async function toggle() {
-    const next = !open;
-    setOpen(next);
-    if (!next || changes) return;
-    setFailed(false);
+  const load = useCallback(async () => {
     try {
       setChanges((await api.getProposalChanges(proposalId)).items);
+      setFailed(false);
     } catch {
       setFailed(true);
     }
+  }, [proposalId]);
+  useCatalogRefresh(
+    useCallback(() => {
+      if (open) void load();
+    }, [open, load]),
+  );
+
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (next) void load();
   }
 
   return (
@@ -47,7 +56,7 @@ export function ProposalDiff({ proposalId }: { proposalId: string }) {
         size="sm"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => void toggle()}
+        onClick={toggle}
         className="self-start px-1"
       >
         <MotionChevronDown

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { type AccountView, ApiError, type LedgerCommitsView, api } from "@/lib/api";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { HistoryIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -45,12 +46,24 @@ export function LedgerHistoryDialog({ onChanged }: { onChanged: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  async function fetchHistory() {
+    const [ledger, accounts] = await Promise.all([api.getLedgerCommits(), api.getAccounts()]);
+    return { ...ledger, accounts: accounts.items };
+  }
+
+  useCatalogRefresh(async () => {
+    if (!open || confirming) return;
+    const next = await fetchHistory().catch(() => null);
+    if (!next) return;
+    if (next.head !== history?.head) setTarget(null);
+    setHistory(next);
+  });
+
   async function load() {
     setHistory(null);
     setTarget(null);
     try {
-      const [ledger, accounts] = await Promise.all([api.getLedgerCommits(), api.getAccounts()]);
-      setHistory({ ...ledger, accounts: accounts.items });
+      setHistory(await fetchHistory());
     } catch {
       setError(t("history.loadFailed"));
     }

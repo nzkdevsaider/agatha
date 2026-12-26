@@ -1,17 +1,9 @@
+import { useResource } from "@/hooks/use-resource";
 import { type CategoryView, api } from "@/lib/api";
-import { useEffect, useState } from "react";
+
+const NONE: CategoryView[] = [];
+const fetchCategories = async () => (await api.getCategories()).items;
 
 export function useCategories() {
-  const [categories, setCategories] = useState<CategoryView[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .getCategories()
-      .then(({ items }) => !cancelled && setCategories(items))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return categories;
+  return useResource(fetchCategories, "").data ?? NONE;
 }

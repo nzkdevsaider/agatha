@@ -156,6 +156,7 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
           getRowId={(row) => row.id}
           empty={<p className="p-4 text-muted-foreground text-sm">{t("banks.filter.empty")}</p>}
           pageSize={20}
+          pageResetKey={bankFilter}
         />
       </ScreenTemplate>
 

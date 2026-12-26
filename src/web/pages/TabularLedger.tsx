@@ -17,6 +17,7 @@ import {
   type TransactionRowView,
   api,
 } from "@/lib/api";
+import { useCatalogRefresh, useRefreshCount } from "@/lib/catalog-events";
 import { cn } from "@/lib/utils";
 import type { ColumnDef } from "@tanstack/react-table";
 import { FileUp, Plus } from "lucide-react";
@@ -85,6 +86,7 @@ export function TabularLedger({
     linkFilters.subscriptionId,
   );
   const latestRowsRequest = useRef(0);
+  const wantedRows = useRef(0);
 
   const [obligationTypes, setObligationTypes] = useState<ObligationTypeView[]>([]);
   const [cards, setCards] = useState<CardView[]>([]);
@@ -99,7 +101,10 @@ export function TabularLedger({
     [dashboard.accounts],
   );
 
+  const refreshCount = useRefreshCount();
+
   useEffect(() => {
+    void refreshCount;
     void Promise.all([api.getObligationTypes(), api.getCards(), api.getSubscriptions()])
       .then(([types, cardList, subscriptionList]) => {
         setObligationTypes(types.items);
@@ -109,7 +114,7 @@ export function TabularLedger({
       .catch((err) =>
         setRowsError(err instanceof Error ? err.message : t("records.requestFailed")),
       );
-  }, [t]);
+  }, [t, refreshCount]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => setSearchQuery(searchInput.trim()), 250);
@@ -122,29 +127,37 @@ export function TabularLedger({
   const subscriptionFilter = showSubscriptionFilter ? filterSubscription : null;
 
   const fetchRows = useCallback(
-    async (offset: number) => {
+    async (offset: number, keep = 0) => {
       latestRowsRequest.current += 1;
       const requestId = latestRowsRequest.current;
+      wantedRows.current = Math.max(keep, offset + 1);
       setLoadingRows(true);
       setRowsError(null);
+      const filters = {
+        type: filterType ?? undefined,
+        accountId: filterAccount ?? undefined,
+        category: filterCategory ?? undefined,
+        bank: filterBank ?? undefined,
+        from: filterFrom,
+        to: filterTo,
+        q: searchQuery,
+        obligationTypeId:
+          cardFilter || subscriptionFilter ? undefined : (filterObligationType ?? undefined),
+        cardId: cardFilter ?? undefined,
+        subscriptionId: subscriptionFilter ?? undefined,
+      };
       try {
-        const res = await api.getTransactions({
-          type: filterType ?? undefined,
-          accountId: filterAccount ?? undefined,
-          category: filterCategory ?? undefined,
-          bank: filterBank ?? undefined,
-          from: filterFrom,
-          to: filterTo,
-          q: searchQuery,
-          obligationTypeId:
-            cardFilter || subscriptionFilter ? undefined : (filterObligationType ?? undefined),
-          cardId: cardFilter ?? undefined,
-          subscriptionId: subscriptionFilter ?? undefined,
-          offset,
-        });
-        if (requestId !== latestRowsRequest.current) return;
-        setRows((previous) => (offset === 0 ? res.items : [...previous, ...res.items]));
-        setTotal(res.total);
+        const items: TransactionRowView[] = [];
+        let matching = 0;
+        do {
+          const page = await api.getTransactions({ ...filters, offset: offset + items.length });
+          if (requestId !== latestRowsRequest.current) return;
+          items.push(...page.items);
+          matching = page.total;
+          if (page.items.length === 0) break;
+        } while (offset + items.length < Math.min(keep, matching));
+        setRows((previous) => (offset === 0 ? items : [...previous, ...items]));
+        setTotal(matching);
       } catch (err) {
         if (requestId !== latestRowsRequest.current) return;
         setRowsError(err instanceof Error ? err.message : t("records.requestFailed"));
@@ -171,16 +184,11 @@ export function TabularLedger({
     void fetchRows(0);
   }, [fetchRows]);
 
-  const ledgerRevision = dashboard.ledgerRevision;
-  const fetchedRevision = useRef(ledgerRevision);
-  useEffect(() => {
-    if (fetchedRevision.current === ledgerRevision) return;
-    fetchedRevision.current = ledgerRevision;
-    void fetchRows(0);
-  }, [ledgerRevision, fetchRows]);
+  const reloadRows = useCallback(() => fetchRows(0, wantedRows.current), [fetchRows]);
+  useCatalogRefresh(reloadRows);
 
   async function refreshAfterMutation(message: string) {
-    await Promise.all([fetchRows(0), onMutated()]);
+    await Promise.all([reloadRows(), onMutated()]);
     toast.add({ title: message, type: "success" });
   }
 
@@ -481,7 +489,7 @@ export function TabularLedger({
         onClose={() => setChangingCategory(null)}
         onSaved={async () => {
           setChangingCategory(null);
-          await fetchRows(0);
+          await reloadRows();
           toast.add({ title: t("categories.changed"), type: "success" });
         }}
       />

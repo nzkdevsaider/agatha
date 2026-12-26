@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
+import { useResource } from "@/hooks/use-resource";
 import { useI18n } from "@/i18n";
 import type { TranslationKey } from "@/i18n/en";
 import {
@@ -20,6 +21,7 @@ import {
   type TransactionRowView,
   api,
 } from "@/lib/api";
+import { useRefreshCount } from "@/lib/catalog-events";
 import { matchesSearch } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { WebModule } from "@/modules/registry";
@@ -157,32 +159,29 @@ const EMPTY_CATALOG: Catalog = {
 const itemsOrEmpty = <T,>(request: Promise<{ items: T[] }>) =>
   request.then(({ items }) => items).catch(() => [] as T[]);
 
+async function fetchCatalog(): Promise<Catalog> {
+  const [accounts, banks, cards, subscriptions, categories, settings] = await Promise.all([
+    itemsOrEmpty(api.getAccounts()),
+    itemsOrEmpty(api.getBanks()),
+    itemsOrEmpty(api.getCards()),
+    itemsOrEmpty(api.getSubscriptions()),
+    itemsOrEmpty(api.getCategories()),
+    itemsOrEmpty(api.getSettings()),
+  ]);
+  return { accounts, banks, cards, subscriptions, categories, settings };
+}
+
 function useCatalog() {
-  const [catalog, setCatalog] = useState<Catalog>(EMPTY_CATALOG);
-  useEffect(() => {
-    let current = true;
-    Promise.all([
-      itemsOrEmpty(api.getAccounts()),
-      itemsOrEmpty(api.getBanks()),
-      itemsOrEmpty(api.getCards()),
-      itemsOrEmpty(api.getSubscriptions()),
-      itemsOrEmpty(api.getCategories()),
-      itemsOrEmpty(api.getSettings()),
-    ]).then(([accounts, banks, cards, subscriptions, categories, settings]) => {
-      if (current) setCatalog({ accounts, banks, cards, subscriptions, categories, settings });
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
-  return catalog;
+  return useResource(fetchCatalog, "").data ?? EMPTY_CATALOG;
 }
 
 function useMovementSearch(query: string) {
   const [movements, setMovements] = useState<TransactionRowView[]>([]);
   const [searching, setSearching] = useState(false);
   const trimmed = query.trim();
+  const refreshCount = useRefreshCount();
   useEffect(() => {
+    void refreshCount;
     if (trimmed.length < MOVEMENT_QUERY_MIN_LENGTH) {
       setMovements([]);
       setSearching(false);
@@ -201,7 +200,7 @@ function useMovementSearch(query: string) {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [trimmed]);
+  }, [trimmed, refreshCount]);
   return { movements, searching };
 }
 

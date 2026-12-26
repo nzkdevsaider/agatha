@@ -2,9 +2,11 @@ import { LedgerHistoryDialog } from "@/components/organisms/LedgerHistoryDialog"
 import { AppShell } from "@/components/templates/AppShell";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toast";
+import { useLiveUpdates } from "@/hooks/use-live-updates";
+import { createLatestLoader } from "@/hooks/use-resource";
 import { useCatalogRefresh } from "@/lib/catalog-events";
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CURRENCY_KEY, resolveCurrency } from "../core/currency";
 import { isObligationPaid } from "../core/cycles";
@@ -43,7 +45,7 @@ function useHashRoute(onNavigated: () => void): { module: WebModule; hash: strin
 
 function useServerPreferences() {
   const { setLocale, setPrivateMode, setCurrency } = useI18n();
-  useEffect(() => {
+  const apply = useCallback(() => {
     api
       .getSettings()
       .then(({ items }) => {
@@ -57,6 +59,12 @@ function useServerPreferences() {
       })
       .catch(() => undefined);
   }, [setLocale, setPrivateMode, setCurrency]);
+  useEffect(() => apply(), [apply]);
+  useCatalogRefresh(
+    useCallback(() => {
+      if (window.localStorage.getItem(ONBOARDING_KEY) === null) apply();
+    }, [apply]),
+  );
 }
 
 const RECENT_MOVEMENTS_SHOWN = 5;
@@ -72,21 +80,21 @@ function oneRowPerMovement(items: TransactionRowView[]): TransactionRowView[] {
   });
 }
 
-function useRecentMovements(ledgerRevision: number | undefined) {
+function useRecentMovements(dashboard: DashboardView | null) {
   const [movements, setMovements] = useState<TransactionRowView[] | null>(null);
   useEffect(() => {
-    if (ledgerRevision === undefined) return;
+    if (!dashboard) return;
     let current = true;
     api
       .getTransactions({ sort: "recorded", limit: RECENT_MOVEMENTS_SHOWN * 2 })
       .then(({ items }) => {
         if (current) setMovements(oneRowPerMovement(items).slice(0, RECENT_MOVEMENTS_SHOWN));
       })
-      .catch(() => current && setMovements([]));
+      .catch(() => current && setMovements((previous) => previous ?? []));
     return () => {
       current = false;
     };
-  }, [ledgerRevision]);
+  }, [dashboard]);
   return movements;
 }
 
@@ -103,15 +111,12 @@ async function fetchCycleTransactions(payCycleId: string): Promise<TransactionRo
   }
 }
 
-function useCycleMovementCounts(
-  payCycleId: string | undefined,
-  ledgerRevision: number | undefined,
-) {
+function useCycleMovementCounts(dashboard: DashboardView | null) {
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   useEffect(() => {
-    if (!payCycleId || ledgerRevision === undefined) return;
+    if (!dashboard) return;
     let current = true;
-    fetchCycleTransactions(payCycleId)
+    fetchCycleTransactions(dashboard.window.payCycleId)
       .then((items) => {
         if (!current) return;
         const byDay: Record<string, number> = {};
@@ -120,11 +125,11 @@ function useCycleMovementCounts(
         }
         setCounts(byDay);
       })
-      .catch(() => current && setCounts(null));
+      .catch(() => undefined);
     return () => {
       current = false;
     };
-  }, [payCycleId, ledgerRevision]);
+  }, [dashboard]);
   return counts;
 }
 
@@ -138,9 +143,10 @@ function useAiStatus() {
         const provider = t(`ai.provider.${config.provider}`);
         setStatus(config.model ? `${provider} · ${config.model}` : provider);
       })
-      .catch(() => setStatus(null));
+      .catch(() => undefined);
   }, [t]);
   useEffect(() => reload(), [reload]);
+  useCatalogRefresh(reload);
   return [status, reload] as const;
 }
 
@@ -156,25 +162,27 @@ export function App() {
   const [settingsFocusKey, setSettingsFocusKey] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [openMovementId, setOpenMovementId] = useState<string | null>(null);
-  const recentMovements = useRecentMovements(dashboard?.ledgerRevision);
-  const movementCounts = useCycleMovementCounts(
-    dashboard?.window.payCycleId,
-    dashboard?.ledgerRevision,
-  );
+  const recentMovements = useRecentMovements(dashboard);
+  const movementCounts = useCycleMovementCounts(dashboard);
   const [aiStatus, reloadAiStatus] = useAiStatus();
   const openNewMovement = useCallback(() => setRecording(true), []);
   const Screen = activeModule.Screen;
 
   useServerPreferences();
+  useLiveUpdates();
 
-  const loadDashboard = useCallback(async () => {
-    try {
-      setError(null);
-      setDashboard(await api.getDashboard());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("errors.loadDashboard"));
-    }
-  }, [t]);
+  const loadLatest = useMemo(
+    () =>
+      createLatestLoader<DashboardView>(
+        (next) => {
+          setDashboard(next);
+          setError(null);
+        },
+        (err) => setError(err instanceof Error ? err.message : t("errors.loadDashboard")),
+      ),
+    [t],
+  );
+  const loadDashboard = useCallback(() => loadLatest(api.getDashboard), [loadLatest]);
 
   useEffect(() => {
     void loadDashboard();

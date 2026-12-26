@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 const listeners = new Set<() => unknown>();
 
@@ -13,4 +13,16 @@ export function useCatalogRefresh(reload: () => unknown) {
       listeners.delete(reload);
     };
   }, [reload]);
+}
+
+export function useRefreshCount() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const bump = () => setCount((value) => value + 1);
+    listeners.add(bump);
+    return () => {
+      listeners.delete(bump);
+    };
+  }, []);
+  return count;
 }

@@ -5,10 +5,11 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n";
 import { type DashboardView, api } from "@/lib/api";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { useWidgetTitle } from "@/lib/widget-title";
 import { Widget } from "@/pages/DashboardPage";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { DashboardWidget } from "../../../../core/dashboard";
 import { StepLayout } from "./StepLayout";
 import { findGeneratedWidget } from "./generated-widget";
@@ -38,12 +39,18 @@ export function FirstCardStep({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  const loadDashboard = useCallback(() => {
     api
       .getDashboard()
       .then(setDashboard)
       .catch((err) => setError(err instanceof Error ? err.message : t("errors.loadDashboard")));
   }, [t]);
+  useEffect(() => loadDashboard(), [loadDashboard]);
+  useCatalogRefresh(
+    useCallback(() => {
+      if (!generating) loadDashboard();
+    }, [generating, loadDashboard]),
+  );
 
   useEffect(() => () => abortRef.current?.abort(), []);
 

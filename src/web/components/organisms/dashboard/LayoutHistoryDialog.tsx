@@ -12,8 +12,9 @@ import {
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { History } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { DashboardWidget } from "../../../../core/dashboard";
 import { useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n/en";
@@ -27,6 +28,16 @@ export function LayoutHistoryDialog({ onRestored }: { onRestored: () => Promise<
   const [history, setHistory] = useState<LayoutHistoryView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
+
+  useCatalogRefresh(
+    useCallback(() => {
+      if (!open) return;
+      api
+        .getDashboardLayoutHistory()
+        .then(setHistory)
+        .catch(() => undefined);
+    }, [open]),
+  );
 
   async function load() {
     setHistory(null);
