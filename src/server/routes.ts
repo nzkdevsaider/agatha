@@ -73,6 +73,7 @@ import {
 } from "../storage/backup";
 import type { ReceiptStore } from "../storage/receipts";
 import { createAuthGuard } from "./auth-guard";
+import { ChangeFeed, registerChangeStream } from "./change-stream";
 
 const HTTP_STATUS_BY_ERROR_KIND = {
   NOT_FOUND: 404,
@@ -162,17 +163,22 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   const importer =
     deps.importService ?? new ImportService(deps.handle, deps.ledgerService, auditService);
 
+  const changeFeed = new ChangeFeed(deps.handle.dataVersion);
+
   app.onError((err, c) => {
     const action = `${c.req.method} ${c.req.path}`;
     const recordErr = (errorCode: string, errorMessage: string) => {
-      auditService.record({
-        actor: "system:http",
-        action,
-        outcome: "error",
-        entityType: "http_request",
-        errorCode,
-        errorMessage,
-      });
+      const write = () =>
+        auditService.record({
+          actor: "system:http",
+          action,
+          outcome: "error",
+          entityType: "http_request",
+          errorCode,
+          errorMessage,
+        });
+      if (c.req.method === "GET") changeFeed.writeSilently(write);
+      else write();
     };
     if (err instanceof ZodError) {
       recordErr("VALIDATION_ERROR", err.message);
@@ -190,6 +196,8 @@ export function createAgathaApp(deps: AgathaAppDeps): Hono {
   });
 
   app.use("/api/*", createAuthGuard({ captureToken: deps.captureToken }));
+
+  registerChangeStream(app, changeFeed);
 
   app.get("/api/health", (c) => {
     const integrity = runIntegrityCheck(deps.handle.sqlite);
