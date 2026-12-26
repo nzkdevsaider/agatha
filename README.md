@@ -46,6 +46,7 @@ flowchart LR
 3. Each ledger operation is written and sealed in the `ledger_commits` hash chain.
 4. Figures such as free cash and the daily allowance are computed on read.
 5. A scheduler in the server checks every minute for notifications that are due and delivers them in the app or to a webhook.
+6. The server watches the database for changes, from the MCP server too, and tells every open tab to refresh over `GET /api/events`.
 
 ## Features
 
