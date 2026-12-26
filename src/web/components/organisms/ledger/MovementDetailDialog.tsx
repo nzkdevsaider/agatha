@@ -8,7 +8,8 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/i18n";
-import { type AccountView, type TransactionDetailView, api } from "@/lib/api";
+import { type AccountView, ApiError, type TransactionDetailView, api } from "@/lib/api";
+import { useRefreshCount } from "@/lib/catalog-events";
 import { cn } from "@/lib/utils";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -46,18 +47,29 @@ function MovementDetail({
   const [detail, setDetail] = useState<TransactionDetailView | null>(null);
   const [failed, setFailed] = useState(false);
 
+  const refreshCount = useRefreshCount();
+
   useEffect(() => {
+    void refreshCount;
     let current = true;
     api
       .getTransaction(transactionId)
-      .then((next) => current && setDetail(next))
-      .catch(() => current && setFailed(true));
+      .then((next) => {
+        if (!current) return;
+        setDetail(next);
+        setFailed(false);
+      })
+      .catch((err) => {
+        if (!current) return;
+        if (err instanceof ApiError && err.status === 404) setDetail(null);
+        setFailed(true);
+      });
     return () => {
       current = false;
     };
-  }, [transactionId]);
+  }, [transactionId, refreshCount]);
 
-  if (failed) {
+  if (failed && !detail) {
     return (
       <>
         <DialogHeader>

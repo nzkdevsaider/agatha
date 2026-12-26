@@ -43,11 +43,12 @@ import { toast } from "@/components/ui/toast";
 import { type Locale, translate, useI18n } from "@/i18n";
 import type { TranslationKey } from "@/i18n/en";
 import { type SettingItemView, type SettingValue, api } from "@/lib/api";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { currencyLabel } from "@/lib/currency-label";
 import { matchesSearch } from "@/lib/search";
 import { applyTheme } from "@/lib/theme";
 import { type ZodForm, fv, useZodForm } from "@/lib/zod-form";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { CURRENCY_KEY } from "../../../core/currency";
 import { isTheme } from "../../../core/themes";
@@ -200,8 +201,21 @@ export function SettingsDialog({
   const [section, setSection] = useState(FIRST_SECTION);
   const [query, setQuery] = useState("");
 
+  const focusedKey = useRef<string | null>(null);
+
+  useCatalogRefresh(
+    useCallback(() => {
+      if (!open) return;
+      api
+        .getSettings()
+        .then(({ items: loaded }) => setItems(loaded))
+        .catch(() => undefined);
+    }, [open]),
+  );
+
   useEffect(() => {
     if (!open) return;
+    focusedKey.current = null;
     setItems(null);
     setEdits({});
     setError(null);
@@ -215,10 +229,11 @@ export function SettingsDialog({
 
   useEffect(() => {
     const target = items?.find((item) => item.key === focusKey);
-    if (!target) return;
+    if (!target || focusedKey.current === target.key) return;
     setSection(target.module);
     setQuery("");
     const frame = requestAnimationFrame(() => {
+      focusedKey.current = target.key;
       document
         .querySelector<HTMLElement>(`[data-setting-key="${focusKey}"]`)
         ?.querySelector<HTMLElement>(FOCUSABLE_CONTROL)

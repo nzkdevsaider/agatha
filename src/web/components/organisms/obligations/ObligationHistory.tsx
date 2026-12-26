@@ -12,6 +12,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useI18n } from "@/i18n";
 import { type ObligationHistoryView, type ObligationView, api } from "@/lib/api";
+import { useRefreshCount } from "@/lib/catalog-events";
 import { useEffect, useId, useMemo, useState } from "react";
 import { ObligationTable, type ObligationTableProps } from "./ObligationTable";
 
@@ -45,9 +46,12 @@ export function ObligationHistory({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const refreshCount = useRefreshCount();
+
   const request = useMemo(
     () => ({
       reloadKey,
+      refreshCount,
       filters: {
         payCycleId: cycle === ALL || cycle === PAST ? undefined : cycle,
         beforePayCycleId: cycle === PAST ? currentPayCycleId : undefined,
@@ -56,7 +60,7 @@ export function ObligationHistory({
         offset,
       },
     }),
-    [reloadKey, cycle, status, offset, currentPayCycleId],
+    [reloadKey, refreshCount, cycle, status, offset, currentPayCycleId],
   );
 
   useEffect(() => {

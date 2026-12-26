@@ -18,6 +18,7 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { cn } from "@/lib/utils";
 import { ArrowUpIcon, ImagePlusIcon, SquareIcon, XIcon } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
@@ -55,6 +56,7 @@ export function ChatView({
   useEffect(() => {
     void syncProposalStatuses();
   }, [syncProposalStatuses]);
+  useCatalogRefresh(syncProposalStatuses);
 
   useEffect(() => {
     void loadCapabilities();

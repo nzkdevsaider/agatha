@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCategories } from "@/hooks/use-categories";
 import { useI18n } from "@/i18n";
 import { type AccountView, type TemplateView, api } from "@/lib/api";
+import { useCatalogRefresh } from "@/lib/catalog-events";
 import { fv, useZodForm } from "@/lib/zod-form";
 import { Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -81,9 +82,11 @@ export function ObligationsStep({ onDone, onBack }: { onDone: () => void; onBack
     setAdded(items.filter((template) => template.isActive));
   }, []);
 
+  const refresh = useCallback(() => reload().catch(fail), [reload, fail]);
   useEffect(() => {
-    reload().catch(fail);
-  }, [reload, fail]);
+    void refresh();
+  }, [refresh]);
+  useCatalogRefresh(refresh);
 
   const focusId = draft && form.field(draft.focus).id;
 

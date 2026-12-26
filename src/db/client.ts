@@ -8,6 +8,7 @@ export interface AgathaDbHandle {
   sqlite: Database;
   db: BunSQLiteDatabase<typeof schema>;
   dbPath: string;
+  dataVersion: () => number;
   close: () => void;
 }
 
@@ -81,11 +82,19 @@ export function openAgathaDb(options?: {
   runSqlMigrations(sqlite, migrationsDir);
 
   const db = drizzle(sqlite, { schema });
+  let watcher: Database | undefined;
   return {
     sqlite,
     db,
     dbPath,
+    dataVersion: () => {
+      watcher ??= new Database(dbPath, { readonly: true });
+      const row = watcher.query<{ data_version: number }, []>("PRAGMA data_version").get();
+      return row?.data_version ?? 0;
+    },
     close: () => {
+      watcher?.close(false);
+      watcher = undefined;
       try {
         sqlite.run("PRAGMA wal_checkpoint(TRUNCATE)");
       } catch {
