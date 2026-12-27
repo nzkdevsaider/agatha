@@ -6,7 +6,7 @@ export const notifications: Record<keyof typeof source, string> = {
   "notifications.kind.obligation.expiring.title": "{name} está por vencer",
   "notifications.kind.obligation.expiring.body":
     "El periodo de gracia de **{name}** termina el {date}.",
-  "notifications.kind.obligation.overdue.title": "{name} ha vencido",
+  "notifications.kind.obligation.overdue.title": "{name} ya venció",
   "notifications.kind.obligation.overdue.body": "La fecha de pago de **{name}** era el {date}.",
   "notifications.kind.obligation.tentative.title": "Registra el pago de {name}",
   "notifications.kind.obligation.tentative.body": "**{name}** vencía el {date}.",
@@ -16,7 +16,7 @@ export const notifications: Record<keyof typeof source, string> = {
   "notifications.kind.card.overLimit.body":
     "**{label}** debe {debt}, por encima de su límite de {limit}.",
   "notifications.kind.proposal.pending.title": "{summary}",
-  "notifications.kind.proposal.pending.body": "Espera tu aprobación.",
+  "notifications.kind.proposal.pending.body": "Espera tu visto bueno.",
   "notifications.dismissTitle": "¿Descartar este pago?",
   "notifications.dismissBody": "{summary}: dejará de esperar que lo registres.",
   "notifications.action.pay": "Registrar pago",
@@ -43,12 +43,12 @@ export const notifications: Record<keyof typeof source, string> = {
   "notifications.filter.unread": "No leídas",
   "notifications.filter.read": "Leídas",
   "notifications.empty.unread": "Estás al día.",
-  "notifications.empty.read": "Todavía no leíste ninguna.",
+  "notifications.empty.read": "Aún no has leído ninguna.",
   "notifications.today": "Hoy",
   "notifications.yesterday": "Ayer",
   "notifications.unread": "No leída",
   "notifications.resolved": "Resuelta",
   "notifications.markRead": "Marcar como leída",
-  "notifications.failed": "La acción de la notificación falló.",
+  "notifications.failed": "Ups, falló la acción de la notificación.",
   "notifications.newCount": "{count} notificaciones nuevas",
 };

@@ -31,8 +31,8 @@ describe("i18n dictionaries and helpers (EN / ES)", () => {
   test("page metadata is Agatha with a localized description", () => {
     expect(translate("es", "app.documentTitle")).toBe("Agatha");
     expect(translate("en", "app.documentTitle")).toBe("Agatha");
-    expect(translate("es", "app.description")).toBe("Gestión de dinero sencilla");
-    expect(translate("en", "app.description")).toBe("Simple money management");
+    expect(translate("es", "app.description")).toBe("Tu dinero, sin enredos");
+    expect(translate("en", "app.description")).toBe("Money, made simple");
   });
 
   test("interpolates variables cleanly in both locales", () => {

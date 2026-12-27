@@ -48,7 +48,7 @@ export const ApproveUnavailable: Story = {
     rows: [],
     balanceLines: [],
     approveDisabled: true,
-    children: <p>The movement details could not be loaded.</p>,
+    children: <p>Oops, the movement details didn't load.</p>,
   },
 };
 

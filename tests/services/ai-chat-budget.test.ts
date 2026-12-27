@@ -201,7 +201,7 @@ describe("AI chat token budget", () => {
     const res = await ai.chat({ messages: [{ role: "user", content: "Hola" }], locale: "es" });
 
     expect(res.reply).toBe(
-      "La respuesta superó el límite de longitud antes de terminar. Pida menos cambios a la vez.",
+      "Ups, la respuesta quedó muy larga y se cortó. Pide menos cambios a la vez.",
     );
   });
 
