@@ -13,7 +13,7 @@ describe("account and bank changes staged as proposals", () => {
   });
 
   test("approving an update_accounts proposal creates and updates accounts and banks", () => {
-    const bank = env.bankService.create("Banco Genral", "test");
+    const bank = env.bankService.create("Exmple Bank", "test");
     const accountCount = env.catalogService.listAccounts().length;
 
     const { proposal } = env.proposalService.createProposal({
@@ -23,10 +23,15 @@ describe("account and bank changes staged as proposals", () => {
       payload: {
         action: "update_accounts",
         data: {
-          createBanks: ["Banistmo"],
+          createBanks: ["Northwind"],
           bankRenames: [{ bankId: bank.id, name: "Example Bank" }],
           createAccounts: [
-            { name: "Ahorro viaje", type: "Savings", openingBalanceCents: 10000, bank: "Banistmo" },
+            {
+              name: "Ahorro viaje",
+              type: "Savings",
+              openingBalanceCents: 10000,
+              bank: "Northwind",
+            },
           ],
           accountUpdates: [
             { accountId: "acc-checking", name: "Cuenta principal", accountNumber: "1234" },
@@ -36,7 +41,7 @@ describe("account and bank changes staged as proposals", () => {
     });
 
     expect(env.catalogService.listAccounts()).toHaveLength(accountCount);
-    expect(env.bankService.list().map((b) => b.name)).not.toContain("Banistmo");
+    expect(env.bankService.list().map((b) => b.name)).not.toContain("Northwind");
     expect(env.proposalService.describeChanges(proposal.id).map((c) => c.kind)).toEqual([
       "createBank",
       "updateBank",
@@ -48,7 +53,7 @@ describe("account and bank changes staged as proposals", () => {
 
     const accountsAfter = env.catalogService.listAccounts();
     const savings = accountsAfter.find((a) => a.name === "Ahorro viaje");
-    expect(savings).toMatchObject({ type: "Savings", bank: "Banistmo", balanceCents: 10000 });
+    expect(savings).toMatchObject({ type: "Savings", bank: "Northwind", balanceCents: 10000 });
     expect(accountsAfter.find((a) => a.id === "acc-checking")).toMatchObject({
       name: "Cuenta principal",
       accountNumber: "1234",

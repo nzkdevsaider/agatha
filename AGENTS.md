@@ -15,6 +15,11 @@ Agatha is a local-first finance app organized in `Q15`/`Q30` pay cycles, with on
 - A new installation starts empty (`system.emptied`) unless `data/seed.config.json` exists or the database already has accounts. While there are no accounts the UI shows `Onboarding` (`src/web/components/organisms/onboarding/`); it keeps its step in `localStorage` (`agatha.onboarding`) and stays up until it finishes. Forms create missing accounts, cards, banks and categories from their selects; screens that list them subscribe with `useCatalogRefresh`.
 - The UI updates live: `GET /api/events` (`src/server/change-stream.ts`) polls `PRAGMA data_version`, so writes from any process, the MCP server included, reach every visible tab. Every view that reads data subscribes with `useResource`, `useCatalogRefresh` or `useRefreshCount`, and a background refresh keeps page, focus and drafts. A GET that writes on every call would loop.
 
+## Desktop and releases
+- The desktop app (`src-tauri/`) runs the unchanged server as a child process: a bundled Bun runs `src/desktop/server-entry.ts` with the app data folder, and the window loads `http://127.0.0.1:47821`. The server exits when its stdin closes. `scripts/build-desktop-server.ts` assembles it; `sharp` stays external because its native libraries cannot be bundled.
+- A `v*` tag on a `main` commit that matches `package.json` `version` runs `.github/workflows/release.yml`. The updater (`src-tauri/src/updates.rs`) reads `latest.json` from the latest GitHub release.
+- Released databases exist, so schema changes are new files (`drizzle/0001_*.sql`); never edit an applied migration.
+
 ## UI
 - Screen anatomy, shared primitives and design rules are in `DESIGN.md`; follow it for any screen.
 - Plain shadcn/ui on Base UI (`components.json`), no third-party registries. Check the `@shadcn` registry (shadcn MCP or `bunx --bun shadcn@latest search @shadcn -q "<term>"`) before building a component, and add it with `bunx --bun shadcn@latest add <name>`. Base UI triggers use `render`, not `asChild`.

@@ -55,7 +55,7 @@ describe("cards without a name", () => {
       "/api/cards",
       post({
         kind: "credit",
-        bank: "Banistmo",
+        bank: "Northwind",
         last4: "4242",
         creditLimitCents: 100000,
         openingDebtCents: 85662,
@@ -70,7 +70,7 @@ describe("cards without a name", () => {
     expect(account).toMatchObject({ balanceCents: -85662, creditLimitCents: 100000 });
     const { evaluateDataset } = await import("../../src/core/dashboard");
     const row = evaluateDataset("accounts", {
-      accounts: [{ name: "Banistmo", type: "CreditCard", ...account }],
+      accounts: [{ name: "Northwind", type: "CreditCard", ...account }],
     } as never).rows[0];
     expect(row).toMatchObject({ limit: 1000, available: 143.38 });
   });
@@ -93,7 +93,7 @@ describe("cards without a name", () => {
           "/api/cards",
           post({
             kind: "credit",
-            bank: "Banistmo",
+            bank: "Northwind",
             last4: "4242",
             description: "Viajes",
             creditLimitCents: 50000,
@@ -116,7 +116,7 @@ describe("cards without a name", () => {
           "/api/cards",
           post({
             kind: "debit",
-            bank: "BAC",
+            bank: "Fabrikam",
             last4: "1111",
             accountId: "acc-checking",
             expiryYear: 2099,

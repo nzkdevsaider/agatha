@@ -163,7 +163,7 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: "BAC Mastercard Payment",
+          name: "Fabrikam Mastercard Payment",
           type: "Transfer",
           category: "Debt",
           expectedCents: 5000,
@@ -172,10 +172,10 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
           maxGraceDays: 2,
           obligationTypeId: "type-cards",
           cardAccount: {
-            name: "BAC Mastercard",
+            name: "Fabrikam Mastercard",
             type: "CreditCard",
             openingBalanceCents: -25000,
-            bank: "BAC Credomatic",
+            bank: "Fabrikam Bank",
             provider: "MASTERCARD",
             last4: "4321",
             dueDay: 15,
@@ -202,7 +202,7 @@ describe("v1.2: extensible obligations, grace windows, virtual tentative movemen
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: "BAC Annual Membership",
+          name: "Fabrikam Annual Membership",
           type: "Transfer",
           category: "Debt",
           expectedCents: 4500,
