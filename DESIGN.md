@@ -67,6 +67,11 @@ No card around a table. No card inside a card.
 - Sentence case. No em dashes, no middle dots. Separate facts with space, or a comma inside one string.
 - A lone dash for an empty value is fine.
 - No subtitle that repeats the title. Never show internal IDs.
+- Voice: relaxed and friendly, like a sharp friend who handles money well. Spanish uses `tú`, never `usted` or voseo. English uses contractions.
+- Short sentences, everyday words. A bit of spark ("Ups", "Listo") in empty states, success and small errors, at most once per screen.
+- Errors still say what failed and what to do: "Ups, no se guardó la cuenta. Intenta de nuevo."
+- Money, deletions and security stay literal: a destructive dialog names what is lost, with no jokes.
+- No emojis, no exclamation stacks. Button labels stay short verbs. Neutral vocabulary, no regional slang.
 
 ## Banned
 

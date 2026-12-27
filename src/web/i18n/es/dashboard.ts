@@ -2,7 +2,7 @@ import type { dashboard as source } from "../en/dashboard";
 
 export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.collision":
-    "Pague {card} antes del {dueDate}. Coincide con la quincena y una transferencia ACH podría llegar tarde.",
+    "Paga {card} antes del {dueDate}. Cae junto con la quincena y una transferencia ACH podría llegar tarde.",
   "dashboard.freeCash": "Efectivo libre",
   "dashboard.pendingObligations": "{amount} en obligaciones pendientes",
   "dashboard.balancesTitle": "Saldos",
@@ -10,7 +10,7 @@ export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.savings": "Ahorro",
   "dashboard.cardDue": "Vence el {date}",
   "dashboard.leaksTitle": "Fugas",
-  "dashboard.noLeaks": "Sin fugas en este ciclo.",
+  "dashboard.noLeaks": "Ni una fuga en este ciclo.",
   "dashboard.attachReceipt": "Adjuntar comprobante",
   "dashboard.forecastTitle": "Proyección",
   "dashboard.noForecast": "Aún no hay proyección.",
@@ -72,7 +72,7 @@ export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.rows.one": "{count} fila",
   "dashboard.rows.other": "{count} filas",
   "dashboard.spec": "Especificación Vega-Lite",
-  "dashboard.chartError": "No se pudo dibujar el gráfico: {message}",
+  "dashboard.chartError": "Ups, no se pudo dibujar el gráfico: {message}",
   "dashboard.chartLoading": "Cargando gráfico…",
   "dashboard.whereFrom": "De dónde sale",
   "dashboard.edit": "Editar diseño",
@@ -94,12 +94,12 @@ export const dashboard: Record<keyof typeof source, string> = {
   "dashboard.history.open": "Historial de cambios",
   "dashboard.history.title": "Historial de cambios del dashboard",
   "dashboard.history.description":
-    "Al restaurar una versión, la actual queda guardada en el historial.",
+    "Si restauras una versión, la actual queda guardada en el historial.",
   "dashboard.history.loading": "Cargando historial…",
   "dashboard.history.empty": "Todavía no hay versiones anteriores.",
   "dashboard.history.current": "Actual",
   "dashboard.history.initial": "Versión inicial",
-  "dashboard.history.source.user": "Usted",
+  "dashboard.history.source.user": "Tú",
   "dashboard.history.source.ai": "Agatha",
   "dashboard.history.source.default": "Predeterminado",
   "dashboard.history.restore": "Restaurar",

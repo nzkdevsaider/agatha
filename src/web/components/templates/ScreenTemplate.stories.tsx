@@ -24,7 +24,7 @@ export const Loaded: Story = {};
 export const Loading: Story = { args: { loading: true } };
 
 export const Failed: Story = {
-  args: { loading: true, error: "Could not load the accounts." },
+  args: { loading: true, error: "Oops, your accounts didn't load." },
 };
 
 export const WithoutData: Story = {

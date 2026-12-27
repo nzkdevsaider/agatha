@@ -116,13 +116,13 @@ const NOTHING_STAGED: Record<Locale, string> = {
 };
 
 const TRUNCATED_REPLY: Record<Locale, string> = {
-  es: "La respuesta superó el límite de longitud antes de terminar. Pida menos cambios a la vez.",
-  en: "The reply hit the length limit before finishing. Ask for fewer changes at a time.",
+  es: "Ups, la respuesta quedó muy larga y se cortó. Pide menos cambios a la vez.",
+  en: "Oops, that reply got too long and was cut off. Ask for fewer changes at a time.",
 };
 
 const REPLY_LANGUAGE: Record<Locale, string> = {
-  es: "Reply in brief, professional Spanish.",
-  en: "Reply in brief English.",
+  es: "Reply in brief, relaxed and friendly Spanish, addressing the user as tú, never usted or vos. No emojis. Keep amounts and deletions literal.",
+  en: "Reply in brief, relaxed and friendly English with contractions. No emojis. Keep amounts and deletions literal.",
 };
 
 const nothingStagedNotice = (locale: Locale, error?: string) => {
@@ -130,7 +130,8 @@ const nothingStagedNotice = (locale: Locale, error?: string) => {
   return error ? `${notice}: ${error}` : `${notice}.`;
 };
 
-const STAGED_CLAIM = /aprobaci|aprobar|approv|notificaci|notification|campana|bell/i;
+const STAGED_CLAIM =
+  /aprobaci|aprobar|approv|notificaci|notification|campana|bell|visto bueno|your ok\b/i;
 
 const claimsStagedChanges = (reply: string) => STAGED_CLAIM.test(reply);
 
