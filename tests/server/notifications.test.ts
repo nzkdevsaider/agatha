@@ -112,7 +112,7 @@ describe("notifications over HTTP", () => {
       "/api/cards",
       post({
         kind: "credit",
-        bank: "Banistmo",
+        bank: "Northwind",
         last4: "4242",
         creditLimitCents: 50000,
         openingDebtCents: 60000,
@@ -125,7 +125,7 @@ describe("notifications over HTTP", () => {
       expect.objectContaining({
         kind: "card.overLimit",
         severity: "warning",
-        params: { label: "Banistmo •••• 4242", debtCents: 60000, limitCents: 50000 },
+        params: { label: "Northwind •••• 4242", debtCents: 60000, limitCents: 50000 },
       }),
     ]);
   });

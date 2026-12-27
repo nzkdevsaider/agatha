@@ -34,7 +34,7 @@ export const Front: Story = {
         <CreditCardNumber className="absolute bottom-8 left-0">
           •••• •••• •••• 9034
         </CreditCardNumber>
-        <CreditCardName className="absolute bottom-0 left-0 text-xs">Alex Morales</CreditCardName>
+        <CreditCardName className="absolute bottom-0 left-0 text-xs">Alex Rivera</CreditCardName>
         <CreditCardServiceProvider type="Visa" />
       </CreditCardFront>
     </CreditCard>
@@ -50,7 +50,7 @@ export const Flippable: Story = {
           <CreditCardNumber className="absolute bottom-8 left-0">
             •••• •••• •••• 4821
           </CreditCardNumber>
-          <CreditCardName className="absolute bottom-0 left-0 text-xs">Alex Morales</CreditCardName>
+          <CreditCardName className="absolute bottom-0 left-0 text-xs">Alex Rivera</CreditCardName>
           <CreditCardServiceProvider type="Mastercard" />
         </CreditCardFront>
         <CreditCardBack>
@@ -72,7 +72,7 @@ export const LongHolderName: Story = {
           •••• •••• •••• 1102
         </CreditCardNumber>
         <CreditCardName className="absolute right-1/4 bottom-0 left-0 truncate text-xs">
-          Alexander Sebastian Morales de la Cruz Fernandez
+          Alexander James Rivera de la Cruz Fernandez
         </CreditCardName>
         <CreditCardServiceProvider type="Amex" />
       </CreditCardFront>

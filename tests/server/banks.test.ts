@@ -153,9 +153,9 @@ describe("banks catalog", () => {
 describe("banks on account and card writes", () => {
   test("creating a card with an unknown bank creates the bank", async () => {
     const { list, creditCard } = setup();
-    expect((await creditCard("Banistmo", "4321")).status).toBe(201);
+    expect((await creditCard("Northwind", "4321")).status).toBe(201);
     expect(await list()).toEqual(
-      expect.arrayContaining([expect.objectContaining({ name: "Banistmo", usageCount: 2 })]),
+      expect.arrayContaining([expect.objectContaining({ name: "Northwind", usageCount: 2 })]),
     );
   });
 
@@ -181,8 +181,8 @@ describe("banks on account and card writes", () => {
       accountId: "acc-checking",
     });
     const id = ((await created.json()) as { item: { id: string } }).item.id;
-    expect((await send("PATCH", `/api/cards/${id}`, { bank: "Global Bank" })).status).toBe(200);
-    expect((await list()).map((bank) => bank.name)).toContain("Global Bank");
+    expect((await send("PATCH", `/api/cards/${id}`, { bank: "Contoso Bank" })).status).toBe(200);
+    expect((await list()).map((bank) => bank.name)).toContain("Contoso Bank");
   });
 
   test("creating and updating an account with an unknown bank creates it", async () => {
@@ -195,8 +195,8 @@ describe("banks on account and card writes", () => {
     expect(created.status).toBe(201);
     expect((await list()).map((bank) => bank.name)).toContain("Example Bank");
     const id = ((await created.json()) as { id: string }).id;
-    expect((await send("PATCH", `/api/accounts/${id}`, { bank: "Banistmo" })).status).toBe(200);
-    expect((await list()).map((bank) => bank.name)).toContain("Banistmo");
+    expect((await send("PATCH", `/api/accounts/${id}`, { bank: "Northwind" })).status).toBe(200);
+    expect((await list()).map((bank) => bank.name)).toContain("Northwind");
   });
 
   test("an account without a bank creates no bank", async () => {
@@ -318,7 +318,7 @@ describe("deleting a bank", () => {
 
   test("a bank without usage is deleted even with no body", async () => {
     const { send, list } = setup();
-    const created = (await (await send("POST", "/api/banks", { name: "Banistmo" })).json()) as {
+    const created = (await (await send("POST", "/api/banks", { name: "Northwind" })).json()) as {
       id: string;
     };
     expect((await send("DELETE", `/api/banks/${created.id}`)).status).toBe(200);

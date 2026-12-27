@@ -23,6 +23,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-export const OneBank: Story = { args: { value: "Banistmo" } };
+export const OneBank: Story = { args: { value: "Northwind" } };
 
 export const WithoutBank: Story = { args: { value: NO_BANK_FILTER } };

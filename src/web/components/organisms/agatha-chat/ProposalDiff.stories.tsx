@@ -11,7 +11,7 @@ const changes: ProposalChangeView[] = [
     before: "Uncategorized",
     after: "Supermarket",
   },
-  { kind: "createBank", subject: "Banistmo", before: "", after: "Banistmo" },
+  { kind: "createBank", subject: "Northwind", before: "", after: "Northwind" },
   { kind: "balance", subject: "Example Bank Checking", before: "$2,450.90", after: "$2,408.80" },
 ];
 
