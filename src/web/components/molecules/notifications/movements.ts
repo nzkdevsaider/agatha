@@ -66,7 +66,7 @@ export function describeBatch(
       money(transaction.amountCents),
     ]
       .filter(Boolean)
-      .join(" · "),
+      .join(", "),
     numeric: true,
   }));
   const total = transactions.reduce((sum, transaction) => sum + transaction.amountCents, 0);

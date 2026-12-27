@@ -85,7 +85,7 @@ export function ProposalDiff({ proposalId }: { proposalId: string }) {
                   <li key={`${change.kind}-${index}`} className="overflow-hidden rounded-md border">
                     <p className="bg-muted px-2 py-1 font-sans text-muted-foreground [overflow-wrap:anywhere]">
                       {t(KIND_LABEL[change.kind])}
-                      {change.subject && ` · ${change.subject}`}
+                      {change.subject && `, ${change.subject}`}
                     </p>
                     <p className="bg-destructive/10 px-2 py-0.5 text-destructive [overflow-wrap:anywhere]">
                       <span aria-hidden="true">- </span>

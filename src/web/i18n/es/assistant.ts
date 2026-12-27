@@ -44,7 +44,7 @@ export const assistant: Record<keyof typeof source, string> = {
   "ai.inputLabel": "Mensaje",
   "ai.inputPlaceholder": "Consulte o pida una acción…",
   "ai.sendBtn": "Enviar",
-  "ai.composerHint": "Enter envía · Shift+Enter nueva línea",
+  "ai.composerHint": "Enter envía, Shift+Enter nueva línea",
   "ai.startersLabel": "Sugerencias",
   "ai.stopBtn": "Parar",
   "ai.proposalStatus.pending": "Pendiente",

@@ -143,8 +143,11 @@ export function ChatMessages({
                                   key={`${row.occurredOn}-${position}`}
                                   className="[overflow-wrap:anywhere]"
                                 >
-                                  {date(row.occurredOn)} · {row.description} ·{" "}
-                                  {money(row.amountCents)}
+                                  <span className="flex flex-wrap gap-x-3">
+                                    <span>{date(row.occurredOn)}</span>
+                                    <span>{row.description}</span>
+                                    <span>{money(row.amountCents)}</span>
+                                  </span>
                                   <span className="block text-xs text-muted-foreground">
                                     {t(
                                       row.match.pending
@@ -171,15 +174,15 @@ export function ChatMessages({
                             busyKind={deciding?.id === proposal.id ? deciding.kind : null}
                           />
                         ))}
-                        <MessageFooter className="flex-wrap gap-x-1.5 font-normal tabular-nums [overflow-wrap:anywhere]">
+                        <MessageFooter className="flex-wrap gap-x-3 font-normal tabular-nums [overflow-wrap:anywhere]">
                           <time dateTime={m.sentAt}>
                             {sentAt.toLocaleTimeString(locale, { timeStyle: "short" })}
                           </time>
                           {toolLabelKeys(m.toolsUsed).map((key) => (
-                            <span key={key}>· {t(key)}</span>
+                            <span key={key}>{t(key)}</span>
                           ))}
                           {m.failed && (
-                            <span className="text-destructive">· {t(`ai.failed.${m.failed}`)}</span>
+                            <span className="text-destructive">{t(`ai.failed.${m.failed}`)}</span>
                           )}
                           {m.failed && (!m.imageCount || imagesFor?.(m.id)) && (
                             <Button

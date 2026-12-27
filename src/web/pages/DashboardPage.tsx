@@ -284,7 +284,8 @@ function MetricValue({
     <div className="flex flex-col gap-2">
       <p
         className={cn(
-          "font-semibold text-2xl tabular-nums tracking-tight @[13rem]:text-4xl",
+          "font-semibold text-2xl tabular-nums tracking-tight",
+          metric.id === "freeCash" && "@[13rem]:text-4xl",
           metric.value < 0 && "text-danger",
         )}
       >
@@ -473,8 +474,8 @@ function DatasetDefinition({
     <section className="flex flex-col gap-2 text-sm">
       <h3 className="font-medium">
         {t(`dashboard.dataset.${datasetId}` as TranslationKey)}{" "}
-        <span className="font-normal text-muted-foreground">
-          · {tc("dashboard.rows", dataset.rows.length)}
+        <span className="ml-2 font-normal text-muted-foreground">
+          {tc("dashboard.rows", dataset.rows.length)}
         </span>
       </h3>
       <p className="text-muted-foreground text-xs">{t("dashboard.fields")}</p>

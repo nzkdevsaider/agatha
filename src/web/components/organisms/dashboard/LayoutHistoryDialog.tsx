@@ -163,7 +163,7 @@ function VersionRow({
           {current && <Badge variant="outline">{t("dashboard.history.current")}</Badge>}
         </p>
         <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
-          {version.layout.widgets.map(widgetLabel).join(" · ")}
+          {version.layout.widgets.map(widgetLabel).join(", ")}
         </p>
       </div>
       {!current && onRestore && (

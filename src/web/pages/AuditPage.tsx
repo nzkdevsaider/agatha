@@ -74,11 +74,12 @@ export function AuditPage() {
         id: "outcome",
         header: t("audit.col.outcome"),
         meta: { align: "end" },
-        cell: ({ row }) => (
-          <Badge variant={row.original.outcome === "error" ? "destructive" : "secondary"}>
-            {row.original.outcome === "error" ? t("audit.outcomeError") : t("audit.outcomeOk")}
-          </Badge>
-        ),
+        cell: ({ row }) =>
+          row.original.outcome === "error" ? (
+            <Badge variant="destructive">{t("audit.outcomeError")}</Badge>
+          ) : (
+            <span className="text-muted-foreground">{t("audit.outcomeOk")}</span>
+          ),
       },
     ],
     [t, timestamp],

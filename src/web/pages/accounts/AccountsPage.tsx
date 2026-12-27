@@ -7,7 +7,6 @@ import {
   SortableHeader,
 } from "@/components/organisms/data-table";
 import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
@@ -69,7 +68,7 @@ export function AccountsPage({ onMutated }: AccountsPageProps) {
         accessorFn: (row) => row.type,
         header: ({ column }) => <SortableHeader column={column} label={t("accounts.col.type")} />,
         meta: { className: "hidden sm:table-cell" },
-        cell: ({ row }) => <Badge variant="secondary">{typeLabel(row.original)}</Badge>,
+        cell: ({ row }) => typeLabel(row.original),
       },
       {
         id: "bank",

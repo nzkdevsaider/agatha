@@ -9,6 +9,7 @@ import {
 import { ScreenTemplate } from "@/components/templates/ScreenTemplate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { useResource } from "@/hooks/use-resource";
 import { useI18n } from "@/i18n";
@@ -16,6 +17,7 @@ import { type AccountView, type CardView, type SubscriptionView, api } from "@/l
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, Repeat } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { CalendarView } from "../../components/organisms/subscriptions/CalendarView";
 import {
   SubscriptionDialog,
   type SubscriptionDialogTarget,
@@ -40,6 +42,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
   const accounts = useMemo(() => data?.accounts ?? [], [data]);
   const [dialogTarget, setDialogTarget] = useState<SubscriptionDialogTarget | null>(null);
   const [deactivating, setDeactivating] = useState<SubscriptionView | null>(null);
+  const [tab, setTab] = useState("calendar");
 
   async function refresh() {
     await Promise.all([reload(), onMutated()]);
@@ -192,7 +195,7 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
     <>
       <ScreenTemplate
         title={t("nav.subscriptions")}
-        figure={money(Math.round(monthlyTotal))}
+        figure={tab === "all" ? money(Math.round(monthlyTotal)) : undefined}
         figureLabel={t("subscriptions.monthlyCost")}
         actions={newButton}
         error={error}
@@ -208,13 +211,24 @@ export function SubscriptionsPage({ onMutated }: { onMutated: () => Promise<void
             : null
         }
       >
-        <DataTable
-          columns={columns}
-          data={sorted}
-          getRowId={(row) => row.id}
-          empty={null}
-          pageSize={20}
-        />
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="calendar">{t("subscriptions.tab.calendar")}</TabsTrigger>
+            <TabsTrigger value="all">{t("subscriptions.tab.all")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="calendar">
+            <CalendarView subscriptions={sorted} onSelect={setDialogTarget} />
+          </TabsContent>
+          <TabsContent value="all">
+            <DataTable
+              columns={columns}
+              data={sorted}
+              getRowId={(row) => row.id}
+              empty={null}
+              pageSize={20}
+            />
+          </TabsContent>
+        </Tabs>
       </ScreenTemplate>
 
       <SubscriptionDialog

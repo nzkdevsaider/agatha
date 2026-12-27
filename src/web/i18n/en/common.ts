@@ -44,6 +44,7 @@ export const common = {
   "validation.money": "Enter an amount like 125.50 (up to 2 decimals).",
   "validation.positive": "The amount cannot be negative.",
   "validation.nonZero": "The amount cannot be zero.",
+  "header.more": "More actions",
   "search.trigger": "Search…",
   "search.title": "Search Agatha",
   "search.description": "Search movements, settings, sections, accounts and more.",
