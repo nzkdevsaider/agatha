@@ -42,7 +42,7 @@ export const assistant = {
   "ai.inputLabel": "Message",
   "ai.inputPlaceholder": "Ask or request an action…",
   "ai.sendBtn": "Send",
-  "ai.composerHint": "Enter to send · Shift+Enter for a new line",
+  "ai.composerHint": "Enter to send, Shift+Enter for a new line",
   "ai.startersLabel": "Suggestions",
   "ai.stopBtn": "Stop",
   "ai.proposalStatus.pending": "Pending",

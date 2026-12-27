@@ -14,7 +14,7 @@ const sidebarFor = (activeId: string) => (
     activeId={activeId}
     badges={{ obligations: 2 }}
     recentMovements={[]}
-    aiStatus="Ollama (local) · gemma4"
+    aiStatus="Ollama (local), gemma4"
     onNewMovement={fn()}
     onOpenMovement={fn()}
     onOpenChat={fn()}

@@ -399,7 +399,7 @@ export class ProposalService {
           return {
             kind: "assign" as const,
             subject: tx
-              ? `${tx.occurredOn} · ${tx.description} (${this.money(cents(Math.abs(tx.amountCents)))})`
+              ? `${tx.occurredOn}, ${tx.description} (${this.money(cents(Math.abs(tx.amountCents)))})`
               : transactionId,
             before: tx?.category ?? "",
             after: category,
@@ -489,7 +489,7 @@ export class ProposalService {
           this.money(cents(account.openingBalanceCents)),
         ]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
       })),
       ...changes.accountUpdates.map(({ accountId, ...update }) => {
         const existing = accountsById.get(accountId);
@@ -499,8 +499,8 @@ export class ProposalService {
         return {
           kind: "updateAccount" as const,
           subject: existing?.name ?? accountId,
-          before: changedValues(fields.map((field) => shown(field, existing?.[field]))).join(" · "),
-          after: changedValues(fields.map((field) => shown(field, update[field]))).join(" · "),
+          before: changedValues(fields.map((field) => shown(field, existing?.[field]))).join(", "),
+          after: changedValues(fields.map((field) => shown(field, update[field]))).join(", "),
         };
       }),
     ];

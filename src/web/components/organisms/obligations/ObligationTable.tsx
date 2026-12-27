@@ -20,11 +20,11 @@ const PAID_STATUSES: ObligationView["status"][] = ["PaidUnverified", "PaidWithPr
 
 const STATUS_BADGE: Record<
   ObligationView["status"],
-  "default" | "secondary" | "destructive" | "outline"
+  "secondary" | "destructive" | "warning" | null
 > = {
-  Upcoming: "outline",
-  Due: "default",
-  GracePeriod: "default",
+  Upcoming: null,
+  Due: "warning",
+  GracePeriod: "warning",
   Overdue: "destructive",
   PaidUnverified: "secondary",
   PaidWithProof: "secondary",
@@ -178,27 +178,31 @@ export function ObligationTable({
           ) : (
             <ReceiptPicker obligation={ob} uploading={uploading} onAttach={onAttach} />
           )}
-          <Button size="sm" onClick={() => onPay(ob)} disabled={uploading}>
+          <Button variant="outline" size="sm" onClick={() => onPay(ob)} disabled={uploading}>
             {t("obligations.markPaid")}
             <span className="sr-only"> {ob.name}</span>
           </Button>
         </div>
       );
     };
-    const renderDue = (ob: ObligationView) => (
-      <div className="flex flex-col items-start gap-1 whitespace-normal tabular-nums">
-        <span className="flex flex-wrap items-center gap-2">
-          {date(ob.dueDate)}
-          <Badge variant={STATUS_BADGE[ob.status]}>{statusLabel(ob)}</Badge>
-        </span>
-        {(showCycle || ob.maxGraceDays > 0) && (
-          <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
-            {showCycle && <span>{ob.payCycleId}</span>}
-            {ob.maxGraceDays > 0 && <span>{tc("obligations.graceDays", ob.maxGraceDays)}</span>}
+    const renderDue = (ob: ObligationView) => {
+      const badge = STATUS_BADGE[ob.status];
+      const showGraceDays = ob.status === "Due" && ob.maxGraceDays > 0;
+      return (
+        <div className="flex flex-col items-start gap-1 whitespace-normal tabular-nums">
+          <span className="flex flex-wrap items-center gap-2">
+            {date(ob.dueDate)}
+            {badge && <Badge variant={badge}>{statusLabel(ob)}</Badge>}
           </span>
-        )}
-      </div>
-    );
+          {(showCycle || showGraceDays) && (
+            <span className="flex flex-wrap gap-x-3 text-muted-foreground text-xs">
+              {showCycle && <span>{ob.payCycleId}</span>}
+              {showGraceDays && <span>{tc("obligations.graceDays", ob.maxGraceDays)}</span>}
+            </span>
+          )}
+        </div>
+      );
+    };
     return [
       {
         id: "obligation",

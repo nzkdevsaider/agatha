@@ -55,7 +55,16 @@ export function CategoriesPage() {
         id: "name",
         accessorFn: (row) => row.name,
         header: ({ column }) => <SortableHeader column={column} label={t("categories.col.name")} />,
-        cell: ({ row }) => <PrimaryCell title={row.original.name} />,
+        cell: ({ row }) => (
+          <PrimaryCell
+            title={row.original.name}
+            badges={
+              !row.original.isActive && (
+                <Badge variant="outline">{t("categories.status.inactive")}</Badge>
+              )
+            }
+          />
+        ),
       },
       {
         id: "usage",
@@ -65,16 +74,6 @@ export function CategoriesPage() {
         ),
         meta: { align: "end" },
         cell: ({ row }) => row.original.usageCount,
-      },
-      {
-        id: "status",
-        accessorFn: (row) => row.isActive,
-        header: t("categories.col.status"),
-        cell: ({ row }) => (
-          <Badge variant={row.original.isActive ? "secondary" : "outline"}>
-            {t(row.original.isActive ? "categories.status.active" : "categories.status.inactive")}
-          </Badge>
-        ),
       },
       {
         id: "actions",

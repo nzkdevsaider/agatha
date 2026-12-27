@@ -50,7 +50,16 @@ export function BanksPage() {
         id: "name",
         accessorFn: (row) => row.name,
         header: ({ column }) => <SortableHeader column={column} label={t("banks.col.name")} />,
-        cell: ({ row }) => <PrimaryCell title={secret(row.original.name)} />,
+        cell: ({ row }) => (
+          <PrimaryCell
+            title={secret(row.original.name)}
+            badges={
+              !row.original.isActive && (
+                <Badge variant="outline">{t("banks.status.inactive")}</Badge>
+              )
+            }
+          />
+        ),
       },
       {
         id: "usage",
@@ -60,16 +69,6 @@ export function BanksPage() {
         ),
         meta: { align: "end" },
         cell: ({ row }) => row.original.usageCount,
-      },
-      {
-        id: "status",
-        accessorFn: (row) => row.isActive,
-        header: t("banks.col.status"),
-        cell: ({ row }) => (
-          <Badge variant={row.original.isActive ? "secondary" : "outline"}>
-            {t(row.original.isActive ? "banks.status.active" : "banks.status.inactive")}
-          </Badge>
-        ),
       },
       {
         id: "actions",

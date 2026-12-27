@@ -60,7 +60,10 @@ export function FlipCard({
             >
               <CardHeader>
                 <CardTitle className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
-                  <h2>{isBack ? `${title} · ${t("dashboard.whereFrom")}` : title}</h2>
+                  <h2>
+                    {title}
+                    {isBack && <span className="font-normal"> ({t("dashboard.whereFrom")})</span>}
+                  </h2>
                 </CardTitle>
                 <CardAction className="flex gap-0.5">
                   {widgetId && !isBack && (

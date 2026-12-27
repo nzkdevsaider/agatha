@@ -263,7 +263,6 @@ function proposalFields(
           { format: "text", value: transaction.category },
           { format: "money", value: transaction.amountCents },
         ],
-        separator: " · ",
       });
     });
   } else {
@@ -347,7 +346,7 @@ export function renderNotification(
     .map((entry) => {
       const label = entry.labelKey ? t(entry.labelKey) : escapeMarkdown(entry.label ?? "");
       const values = entry.values.map((value) => escapeMarkdown(format(value)));
-      return `- **${label}:** ${values.join(entry.separator ?? " · ")}`;
+      return `- **${label}:** ${values.join(entry.separator ?? ", ")}`;
     })
     .join("\n");
 

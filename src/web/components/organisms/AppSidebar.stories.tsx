@@ -47,7 +47,7 @@ const meta = {
     activeId: "dashboard",
     badges: { obligations: 3 },
     recentMovements,
-    aiStatus: "Ollama (local) · gemma4",
+    aiStatus: "Ollama (local), gemma4",
     onNewMovement: fn(),
     onOpenMovement: fn(),
     onOpenChat: fn(),

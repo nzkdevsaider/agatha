@@ -172,7 +172,7 @@ describe("category changes staged as proposals", () => {
       { kind: "rename", subject: "", before: "Health", after: "Salud" },
       {
         kind: "assign",
-        subject: "2026-12-10 · Farmacia ($12.50)",
+        subject: "2026-12-10, Farmacia ($12.50)",
         before: "Discretionary",
         after: "Farmacia",
       },

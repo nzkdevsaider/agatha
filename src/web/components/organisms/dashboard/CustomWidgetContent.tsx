@@ -33,10 +33,10 @@ function useMetricPresenter(): MetricPresenter {
   return presenter;
 }
 
-const BADGE_TONE_CLASSES = {
-  default: "",
-  warning: "bg-warning/15 text-foreground",
-  danger: "bg-destructive/10 text-destructive",
+const BADGE_TONE_VARIANTS = {
+  default: "secondary",
+  warning: "warning",
+  danger: "destructive",
 } as const;
 
 const { registry } = defineRegistry(widgetCatalog, {
@@ -52,7 +52,8 @@ const { registry } = defineRegistry(widgetCatalog, {
       return (
         <p
           className={cn(
-            "font-semibold text-2xl tabular-nums tracking-tight @[13rem]:text-4xl",
+            "font-semibold text-2xl tabular-nums tracking-tight",
+            props.metric === "freeCash" && "@[13rem]:text-4xl",
             metric.value < 0 && "text-danger",
           )}
         >
@@ -83,15 +84,13 @@ const { registry } = defineRegistry(widgetCatalog, {
       </p>
     ),
     Badge: ({ props }) => (
-      <Badge variant="secondary" className={BADGE_TONE_CLASSES[props.tone ?? "default"]}>
-        {props.text}
-      </Badge>
+      <Badge variant={BADGE_TONE_VARIANTS[props.tone ?? "default"]}>{props.text}</Badge>
     ),
     Table: ({ props }) => {
       const { rowsOf, formatAmount } = useMetricPresenter();
       const { date } = useI18n();
       const cycleLabel = (payCycleId: string) =>
-        `${date(`${payCycleId.slice(0, 7)}-01`, { month: "short", year: "numeric" })} · ${payCycleId.slice(8)}`;
+        `${date(`${payCycleId.slice(0, 7)}-01`, { month: "short", year: "numeric" })}, ${payCycleId.slice(8)}`;
       return (
         <DataTable<DatasetRow>
           data={selectRows(rowsOf(props.dataset), props)}

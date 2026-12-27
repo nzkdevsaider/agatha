@@ -312,7 +312,7 @@ describe("custom widget content", () => {
         />
       </I18nProvider>,
     );
-    expect(html).toContain("2026 · Q30");
+    expect(html).toContain("2026, Q30");
     expect(html).not.toContain("2026-11-Q30");
   });
 });

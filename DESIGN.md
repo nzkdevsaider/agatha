@@ -42,6 +42,44 @@ No card around a table. No card inside a card.
 - Second-level content of a screen goes in `ui/tabs`, not in stacked sections.
 - No eyebrows, no tracked capitals.
 
+## Hierarchy
+
+- Each screen has one bright spot: the figure or the rows that need action. Everything else stays quiet.
+- On the dashboard, free cash is the only large figure.
+- One solid (primary) button per view. Row actions are `outline` or `ghost`.
+
+## Status and color
+
+- A badge marks an exception. The normal state (active, ok, upcoming) has no badge.
+- `destructive`: overdue or failed. `warning`: due today or in grace. `secondary`: done. `outline`: inactive.
+- Never the solid primary color on a badge. Color is never the only signal.
+- A fact that is identical on every row is not shown on the row.
+
+## Spacing and type
+
+- Spacing steps: 4, 8, 12, 16, 24, 32 px. Inside a group 8 or less; between groups 16 or more.
+- Icons and text of consecutive rows align on the same left edge.
+- Weight 500 for titles, 600 for figures. No text under `text-xs`, except compact chart axes.
+- Secondary text is `text-muted-foreground`, never lowered with opacity.
+
+## Copy
+
+- Sentence case. No em dashes, no middle dots. Separate facts with space, or a comma inside one string.
+- A lone dash for an empty value is fine.
+- No subtitle that repeats the title. Never show internal IDs.
+
+## Banned
+
+- Gradients, glow, decorative blobs, sparkle or emoji icons (AI is `AstroidIcon`).
+- A tinted square behind a row or navigation icon.
+- Decorative dots, sparklines without a readable comparison, breadcrumbs.
+- Cards in cards. Cards are only for movable dashboard widgets and self-contained notifications.
+
+## Before you ship a screen
+
+- Cover the logo: could this screen belong to any other app? Then change it.
+- Check light, dark, 375 px and 200% zoom.
+
 ## Always
 
 - Controls are 44px on mobile and 40px from `md`.
