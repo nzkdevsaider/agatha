@@ -62,6 +62,10 @@ describe("CycleStatus", () => {
     expect(html).toContain("Q15");
   });
 
+  test("writes the days left in words next to the strip", () => {
+    expect(render()).toMatch(/>\s*11 days left\s*</);
+  });
+
   test("draws one tick per day with past, today and upcoming days", () => {
     const html = render();
     expect(count(html, 'data-day="past"')).toBe(4);

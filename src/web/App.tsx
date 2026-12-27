@@ -15,6 +15,7 @@ import { isTheme } from "../core/themes";
 import { CycleStatus } from "./components/molecules/CycleStatus";
 import { AppSidebar } from "./components/organisms/AppSidebar";
 import { CommandSearch } from "./components/organisms/CommandSearch";
+import { HeaderOverflowMenu } from "./components/organisms/HeaderOverflowMenu";
 import { NotificationCenter } from "./components/organisms/NotificationCenter";
 import { SettingsDialog } from "./components/organisms/SettingsDialog";
 import { AgathaChat } from "./components/organisms/agatha-chat/AgathaChat";
@@ -141,7 +142,7 @@ function useAiStatus() {
       .getAiConfig()
       .then((config) => {
         const provider = t(`ai.provider.${config.provider}`);
-        setStatus(config.model ? `${provider} · ${config.model}` : provider);
+        setStatus(config.model ? `${provider}, ${config.model}` : provider);
       })
       .catch(() => undefined);
   }, [t]);
@@ -161,6 +162,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsFocusKey, setSettingsFocusKey] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [openMovementId, setOpenMovementId] = useState<string | null>(null);
   const recentMovements = useRecentMovements(dashboard);
   const movementCounts = useCycleMovementCounts(dashboard);
@@ -256,6 +258,7 @@ export function App() {
               refreshKey={dashboard}
               today={dashboard.today}
               onMutated={loadDashboard}
+              onUnreadChange={setUnreadNotifications}
             />
           )}
           <CommandSearch
@@ -266,6 +269,7 @@ export function App() {
               setSettingsOpen(true);
             }}
           />
+          <HeaderOverflowMenu unread={unreadNotifications} />
         </>
       }
       error={error}

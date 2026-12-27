@@ -44,12 +44,14 @@ export function AppShell({
           </Button>
           {sidebar}
           <SidebarInset>
-            <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur md:px-4">
-              <SidebarTrigger aria-label={t("nav.toggleSidebar")} className="-ml-1 md:hidden" />
-              <div className="flex min-w-0 flex-1 items-center text-sm text-muted-foreground">
-                {headerStatus}
+            <header className="sticky top-0 z-30 h-14 shrink-0 border-b bg-background/85 backdrop-blur">
+              <div className="@container/header mx-auto flex h-full w-full max-w-6xl items-center gap-1 px-4 md:gap-2 md:px-6">
+                <SidebarTrigger aria-label={t("nav.toggleSidebar")} className="-ml-1 md:hidden" />
+                <div className="flex min-w-0 flex-1 items-center text-sm text-muted-foreground">
+                  {headerStatus}
+                </div>
+                <div className="relative flex shrink-0 items-center gap-1">{headerActions}</div>
               </div>
-              <div className="flex shrink-0 items-center gap-1 md:gap-2">{headerActions}</div>
             </header>
 
             <div

@@ -96,28 +96,16 @@ export function CycleStatus({
   }
 
   return (
-    <div className="group/cycle flex min-w-0 items-center gap-2.5">
+    <div className="@container flex w-full min-w-0 items-center gap-2 md:gap-3">
       <span className="shrink-0 font-semibold text-foreground tabular-nums">{half}</span>
-      <span aria-hidden="true" className="flex h-4 items-end gap-px sm:hidden">
-        {days.map((day) => (
-          <span
-            key={day.civilDate}
-            className={cn(
-              "w-0.5 rounded-full",
-              day.state === "today" ? "h-4" : "h-2.5",
-              tickColor(day.state, day.obligation),
-            )}
-          />
-        ))}
-      </span>
-      <span className="whitespace-nowrap tabular-nums sm:hidden">
+      <span className="hidden whitespace-nowrap tabular-nums @[3.75rem]:inline @[11rem]:hidden">
         {t("cycle.daysLeftShort", { count: remainingDays })}
       </span>
       <div
         role="toolbar"
         aria-label={stripLabel}
         onKeyDown={moveFocus}
-        className="hidden h-7 items-center sm:flex"
+        className="hidden h-7 items-center @[11rem]:flex"
       >
         {days.map((day, index) => (
           <Tooltip key={day.civilDate}>
@@ -162,8 +150,8 @@ export function CycleStatus({
           </Tooltip>
         ))}
       </div>
-      <span className="hidden whitespace-nowrap opacity-0 transition-opacity duration-150 ease-out group-focus-within/cycle:opacity-100 group-hover/cycle:opacity-100 lg:inline">
-        {monthLabel}
+      <span aria-hidden="true" className="hidden whitespace-nowrap tabular-nums @[18rem]:inline">
+        {daysLeft}
       </span>
     </div>
   );

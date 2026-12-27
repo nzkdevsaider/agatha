@@ -22,6 +22,7 @@ import {
   api,
 } from "@/lib/api";
 import { useRefreshCount } from "@/lib/catalog-events";
+import { HEADER_ACTION_IDS, focusAfterHeaderAction } from "@/lib/header-actions";
 import { matchesSearch } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { WebModule } from "@/modules/registry";
@@ -75,15 +76,16 @@ export function CommandSearch({ modules, onOpenMovement, onOpenSetting }: Comman
   return (
     <>
       <Button
+        id={HEADER_ACTION_IDS.search}
         variant="outline"
         onClick={() => setOpen(true)}
         aria-keyshortcuts="Control+K Meta+K"
         aria-haspopup="dialog"
-        className="h-11 w-11 md:h-10 justify-start gap-2 px-2.5 font-normal text-muted-foreground sm:w-56 sm:px-3 lg:w-64"
+        className="h-11 w-11 justify-start gap-2 px-2.5 font-normal text-muted-foreground md:h-10 md:w-10 @max-md/header:hidden @2xl/header:w-56 @2xl/header:px-3 @4xl/header:w-64"
       >
         <Search aria-hidden="true" />
-        <span className="sr-only sm:not-sr-only">{t("search.trigger")}</span>
-        <Kbd aria-hidden="true" className="ml-auto hidden sm:inline-flex">
+        <span className="sr-only @2xl/header:not-sr-only">{t("search.trigger")}</span>
+        <Kbd aria-hidden="true" className="ml-auto hidden @2xl/header:inline-flex">
           {shortcut}
         </Kbd>
       </Button>
@@ -103,6 +105,7 @@ export function CommandSearch({ modules, onOpenMovement, onOpenSetting }: Comman
                 }
               />
               <DialogPrimitive.Popup
+                finalFocus={focusAfterHeaderAction}
                 className="fixed inset-x-0 top-[20dvh] z-50 mx-auto w-[calc(100%-2rem)] max-w-lg overflow-hidden rounded-xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none"
                 render={
                   <motion.div
@@ -264,7 +267,7 @@ function SearchPalette({ modules, onNavigate, onOpenMovement, onOpenSetting }: S
           results: movements.map((movement) => ({
             key: `movement:${movement.id}`,
             label: secret(movement.description),
-            meta: `${date(movement.occurredOn)} · ${money(movement.amountCents)}`,
+            meta: `${date(movement.occurredOn)}, ${money(movement.amountCents)}`,
             icon: MOVEMENT_ICONS[movement.type],
             onSelect: () => onOpenMovement(movement.id),
           })),
@@ -278,7 +281,7 @@ function SearchPalette({ modules, onNavigate, onOpenMovement, onOpenSetting }: S
               label: secret(account.name),
               meta: [account.bank, account.accountNumber && `•• ${account.accountNumber.slice(-4)}`]
                 .filter(Boolean)
-                .join(" · "),
+                .join(", "),
               icon: Landmark,
               onSelect: () => movementsFilter("accountId", account.id),
             })),
@@ -305,7 +308,7 @@ function SearchPalette({ modules, onNavigate, onOpenMovement, onOpenSetting }: S
             catalog.cards.map((card) => ({
               key: `card:${card.id}`,
               label: secret(card.label),
-              meta: [card.bank, card.last4 && `•• ${card.last4}`].filter(Boolean).join(" · "),
+              meta: [card.bank, card.last4 && `•• ${card.last4}`].filter(Boolean).join(", "),
               icon: CreditCard,
               onSelect: () => movementsFilter("cardId", card.id),
             })),

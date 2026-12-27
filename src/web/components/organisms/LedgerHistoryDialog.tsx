@@ -22,6 +22,7 @@ import {
 import { useI18n } from "@/i18n";
 import { type AccountView, ApiError, type LedgerCommitsView, api } from "@/lib/api";
 import { useCatalogRefresh } from "@/lib/catalog-events";
+import { HEADER_ACTION_IDS, focusAfterHeaderAction } from "@/lib/header-actions";
 import { HistoryIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -106,15 +107,17 @@ export function LedgerHistoryDialog({ onChanged }: { onChanged: () => void }) {
   const summary = (commit: Commit) => (
     <div className="min-w-0 flex-1 text-sm">
       <p className="truncate font-medium">{title(commit)}</p>
-      <p className="text-xs text-muted-foreground">
-        <code>{commit.hash.slice(0, 7)}</code> ·{" "}
-        {new Date(commit.createdAt).toLocaleString(locale, {
-          day: "numeric",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-        })}{" "}
-        · {tc("history.movementCount", new Set(commit.movements.map(movementKey)).size)}
+      <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+        <code>{commit.hash.slice(0, 7)}</code>
+        <span>
+          {new Date(commit.createdAt).toLocaleString(locale, {
+            day: "numeric",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </span>
+        <span>{tc("history.movementCount", new Set(commit.movements.map(movementKey)).size)}</span>
       </p>
     </div>
   );
@@ -131,8 +134,10 @@ export function LedgerHistoryDialog({ onChanged }: { onChanged: () => void }) {
       <DialogTrigger
         render={
           <Button
-            variant="outline"
+            id={HEADER_ACTION_IDS.history}
+            variant="ghost"
             size="icon"
+            className="text-muted-foreground @max-md/header:hidden"
             aria-label={t("history.trigger")}
             title={t("history.trigger")}
           />
@@ -140,7 +145,7 @@ export function LedgerHistoryDialog({ onChanged }: { onChanged: () => void }) {
       >
         <HistoryIcon aria-hidden="true" />
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg" finalFocus={focusAfterHeaderAction}>
         <DialogHeader>
           <DialogTitle>{t("history.title")}</DialogTitle>
           <DialogDescription>

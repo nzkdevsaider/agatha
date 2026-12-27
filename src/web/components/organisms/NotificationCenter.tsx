@@ -24,9 +24,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useNotifications } from "@/hooks/use-notifications";
 import { useI18n } from "@/i18n";
+import { HEADER_ACTION_IDS, focusAfterHeaderAction } from "@/lib/header-actions";
 import { renderNotification } from "@/lib/notifications";
 import { Bell, Inbox } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type CivilDate, addDays, formatCivilDate } from "../../../core/calendar";
 import type { AppNotification } from "../../../core/notifications";
 import { ApiError, api } from "../../lib/api";
@@ -55,10 +56,12 @@ export function NotificationCenter({
   today,
   refreshKey,
   onMutated,
+  onUnreadChange,
 }: {
   today: string;
   refreshKey?: unknown;
   onMutated: () => Promise<void>;
+  onUnreadChange?: (unread: number) => void;
 }) {
   const i18n = useI18n();
   const { t, tc, date } = i18n;
@@ -70,6 +73,7 @@ export function NotificationCenter({
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
 
   const unread = (items ?? []).filter((item) => item.readAt === null).length;
+  useEffect(() => onUnreadChange?.(unread), [unread, onUnreadChange]);
   const shown = (items ?? []).filter(
     (item) => filter === "all" || (item.readAt === null) === (filter === "unread"),
   );
@@ -205,9 +209,10 @@ export function NotificationCenter({
         <PopoverTrigger
           render={
             <Button
+              id={HEADER_ACTION_IDS.notifications}
               variant="ghost"
-              size="icon-lg"
-              className="relative text-muted-foreground"
+              size="icon"
+              className="relative text-muted-foreground @max-md/header:invisible @max-md/header:absolute @max-md/header:right-0"
               aria-label={tc("bell.trigger", unread)}
             />
           }
@@ -215,6 +220,7 @@ export function NotificationCenter({
           <Bell aria-hidden="true" />
           {unread > 0 && (
             <Badge
+              variant="secondary"
               aria-hidden="true"
               className="absolute -top-1 -right-1 min-w-5 justify-center px-1 tabular-nums"
             >
@@ -222,7 +228,11 @@ export function NotificationCenter({
             </Badge>
           )}
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-[min(30rem,calc(100vw-1rem))] gap-3 p-3">
+        <PopoverContent
+          align="end"
+          className="w-[min(30rem,calc(100vw-1rem))] gap-3 p-3"
+          finalFocus={focusAfterHeaderAction}
+        >
           <PopoverHeader className="flex-row flex-wrap items-center justify-between gap-2">
             <PopoverTitle>{t("bell.title")}</PopoverTitle>
             <ToggleGroup

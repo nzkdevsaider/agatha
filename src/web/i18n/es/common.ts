@@ -46,6 +46,7 @@ export const common: Record<keyof typeof source, string> = {
   "validation.money": "Ingrese un monto como 125.50 (hasta 2 decimales).",
   "validation.positive": "El monto no puede ser negativo.",
   "validation.nonZero": "El monto no puede ser cero.",
+  "header.more": "Más acciones",
   "search.trigger": "Buscar…",
   "search.title": "Buscar en Agatha",
   "search.description": "Busca movimientos, configuraciones, secciones, cuentas y más.",
