@@ -106,6 +106,36 @@ bun run start           # API and UI on http://127.0.0.1:3001
 2. Set a strong `AGATHA_CAPTURE_TOKEN`.
 3. Send the request with `Authorization: Bearer <AGATHA_CAPTURE_TOKEN>`. Receipts must be JPEG, PNG, WebP or PDF, up to 10 MB, so convert HEIC photos to JPEG first.
 
+### Desktop app
+
+Agatha also ships as a desktop app built with Tauri, for Windows, macOS and Linux. It runs its own server on `127.0.0.1:47821` and starts with an empty database. You need [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+bun run desktop        # development window, uses ./data like bun run dev
+bun run desktop:build  # installer, needs TAURI_SIGNING_PRIVATE_KEY
+```
+
+The app keeps its data apart from `./data`:
+
+| System  | Data folder                                                 |
+| ------- | ----------------------------------------------------------- |
+| Windows | `%APPDATA%\dev.nzkdevsaider.agatha`                        |
+| macOS   | `~/Library/Application Support/dev.nzkdevsaider.agatha`     |
+| Linux   | `~/.local/share/dev.nzkdevsaider.agatha`                    |
+
+To use the MCP server on that data, set `AGATHA_DATA_DIR` to its `data` folder and `AGATHA_BACKUP_DIR` to its `backups` folder.
+
+### Releases
+
+Work flows from `feat/*` to `development` to `main`. To release, set `version` in `package.json`, merge into `main`, then tag it:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The `release` workflow checks the tag, runs the tests, builds every installer and publishes the release. Installed apps look for a new version on start and every six hours. The builds are not signed with Apple or Windows certificates, so the system warns about an unknown publisher.
+
 ## AI and MCP
 
 Register the stdio MCP server in your AI client, with `cwd` set to your copy of the repository:
