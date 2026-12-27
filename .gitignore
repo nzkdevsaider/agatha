@@ -18,3 +18,8 @@ storybook-static/
 .storybook/storybook.lock
 .claude/
 *.af~lock~
+
+src-tauri/target/
+src-tauri/server/
+src-tauri/binaries/
+src-tauri/gen/

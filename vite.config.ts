@@ -17,8 +17,14 @@ export default defineConfig({
     outDir: "dist/web",
     emptyOutDir: true,
   },
+  optimizeDeps: {
+    entries: ["index.html"],
+  },
   server: {
     host: "127.0.0.1",
+    watch: {
+      ignored: ["**/src-tauri/**"],
+    },
     port: 5173,
     proxy: {
       "/api": {
